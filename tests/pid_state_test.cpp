@@ -27,7 +27,7 @@ bool same_status(const ctl::PIDStatus &a, const ctl::PIDStatus &b) {
     return a.out_saturated_ == b.out_saturated_
         && a.i_saturated_ == b.i_saturated_
         && a.i_frozen_ == b.i_frozen_
-        && a.dt_rejected_ == b.dt_rejected_;
+        && a.dt_rejected_ == b.dt_rejected_ && a.i_blocked_ == b.i_blocked_;
 }
 
 struct Input {
@@ -47,7 +47,7 @@ const Input sequence[] = {
 ctl::PIDConfig stateful_config() {
     return ctl::PIDConfig{}.kp(2.0f).ki(4.0f).kd(0.5f)
         .limit_out(1.0f).limit_i(0.5f).thresh_i_sep(1.0f)
-        .max_rate_out(2.0f).d_filter_Tf(0.125f);
+        .max_rate_out(2.0f).d_filter_Tf(0.125f).conditional_integration(true);
 }
 
 void test_fault_preserves_state_and_history() {
@@ -105,6 +105,11 @@ void test_reset_restores_fresh_history() {
     reused.set_integral(0.25f);
     cfg.gains_.kp_ = 3.0f;
     reused.set_gains(cfg.gains_);
+    ctl::PIDPorts limits;
+    limits.limit_pos_ = true;
+    const float blocked = reused.calc(0.25f, 0.0f, 0.125f, &limits);
+    CHECK(blocked == reused.get_state().output_);
+    CHECK(reused.status().i_blocked_);
     const float held = reused.calc(
         std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.125f);
     CHECK(held == reused.get_state().output_);
@@ -172,6 +177,28 @@ void test_status_refreshes_each_tick() {
     CHECK(!pid.status().i_frozen_ && !pid.status().dt_rejected_);
 }
 
+void test_conditional_flag_lifecycle() {
+    ctl::PID pid(ctl::PIDConfig{}.ki(2.0f).conditional_integration(true));
+    ctl::PIDPorts ports;
+    ports.limit_pos_ = true;
+    const float blocked = pid.calc(1.0f, 0.0f, 0.125f, &ports);
+    CHECK(blocked == pid.get_state().output_);
+    CHECK(pid.status().i_blocked_);
+    const ctl::PIDState before = pid.get_state();
+    const ctl::PIDStatus status_before = pid.status();
+    const float held = pid.calc(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.125f);
+    CHECK(held == before.output_);
+    CHECK(same_state(pid.get_state(), before));
+    CHECK(same_status(pid.status(), status_before));
+
+    const float resumed = pid.calc(1.0f, 0.0f, 0.125f);
+    CHECK(resumed == pid.get_state().output_);
+    CHECK(!pid.status().i_blocked_);
+    CHECK(pid.input_fault());
+    pid.reset();
+    CHECK(!pid.status().i_blocked_ && !pid.input_fault());
+}
+
 }  // namespace
 
 int main() {
@@ -179,6 +206,7 @@ int main() {
     test_reset_restores_fresh_history();
     test_history_advances_during_freeze_and_external_derivative();
     test_status_refreshes_each_tick();
+    test_conditional_flag_lifecycle();
     std::printf("PID state properties: %d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

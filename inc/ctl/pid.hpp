@@ -32,9 +32,11 @@ private:
         float value_;
         bool frozen_;
         bool saturated_;
+        bool blocked_;
     };
 
-    IntegralResult calc_integral_candidate(float error, float dt) const;
+    IntegralResult calc_integral_candidate(float error, float dt, float pd_term,
+                                           const PIDPorts *ports) const;
     // Updates the derivative filter.
     float update_derivative(float measure, float dt, const float *meas_dot);
 

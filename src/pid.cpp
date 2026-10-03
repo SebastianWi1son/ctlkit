@@ -32,8 +32,8 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
     // Compute terms; only the derivative filter advances here.
     const float error = cmd - measure;
     const float p_term = cfg_.gains_.kp_ * error;
-    const IntegralResult i = calc_integral_candidate(error, dt);
     const float d_term = update_derivative(measure, dt, meas_dot);
+    const IntegralResult i = calc_integral_candidate(error, dt, p_term + d_term, ports);
 
     // Apply amplitude limits before the output ramp.
     const float requested = p_term + d_term + i.value_;
@@ -43,6 +43,7 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
     next_status.i_frozen_ = i.frozen_;
     next_status.i_saturated_ = i.saturated_;
     next_status.out_saturated_ = (limited != requested);
+    next_status.i_blocked_ = i.blocked_;
 
     // Store the selected integral, history and observation snapshot.
     // Filter and ramp states have already advanced.
@@ -60,17 +61,34 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
     return output;
 }
 
-PID::IntegralResult PID::calc_integral_candidate(float error, float dt) const {
-    const float candidate = integral_
-        + cfg_.gains_.ki_ * dt * 0.5f * (error + error_prev_);
+PID::IntegralResult PID::calc_integral_candidate(float error, float dt, float pd_term,
+                                                const PIDPorts *ports) const {
+    const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * (error + error_prev_);
+    const float candidate = integral_ + delta_i;
     const float limited = constrainf(candidate, cfg_.limits_.limit_i_);
     const bool accept = (cfg_.tunings_.thresh_i_sep_ <= 0.0f
         || fabs(error) <= cfg_.tunings_.thresh_i_sep_);
 
+    bool blocked = false;
+    if (accept && cfg_.tunings_.conditional_integration_) {
+        bool limit_pos = ports != nullptr && ports->limit_pos_;
+        bool limit_neg = ports != nullptr && ports->limit_neg_;
+
+        // Use current P/D and the stored integral, before this increment.
+        const float base_output = pd_term + integral_;
+        const float limit = cfg_.limits_.limit_out_;
+        if (limit > 0.0f) {
+            limit_pos = limit_pos || base_output >= limit;
+            limit_neg = limit_neg || base_output <= -limit;
+        }
+        blocked = (limit_pos && delta_i > 0.0f) || (limit_neg && delta_i < 0.0f);
+    }
+
     IntegralResult result;
-    result.value_ = accept ? limited : integral_;
+    result.value_ = accept && !blocked ? limited : integral_;
     result.frozen_ = !accept;
-    result.saturated_ = accept && (limited != candidate);
+    result.saturated_ = accept && !blocked && (limited != candidate);
+    result.blocked_ = blocked;
     return result;
 }
 

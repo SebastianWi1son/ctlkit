@@ -234,6 +234,71 @@ def validate_zero_semantics():
     check("PID max_rate_out=0 → 直通（不冻结）", abs(float(pid3.calc(5.0, 0.0, 0.01)) - 5.0) < 1e-15)
 
 
+def validate_conditional_integration():
+    """Exact arithmetic from the contract, independent of the float oracle."""
+    from gen_golden import build_cases, run_pid_conditional
+    from refctl import F32
+
+    print("\n③++++ 条件积分完整状态 vs Fraction（可精确表示的固定输入）")
+
+    def bound(value, limit):
+        return min(limit, max(-limit, value)) if limit > 0 else value
+
+    for case in build_cases():
+        if case["component"] != "pid_conditional":
+            continue
+        config = case["params"]
+        p = {name: Fr(str(config.get(name, 0))) for name in
+             ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
+              "max_rate_out", "d_filter_Tf")}
+        integral = previous_error = previous_measure = filtered_d = ramp = Fr(0)
+        exact = []
+        for row in case["rows"]:
+            cmd, measure, period, derivative = map(lambda value: Fr(str(value)), row[:4])
+            rejected = period < Fr(1, 10**9) or period > Fr(1, 2)
+            period = Fr(1, 1000) if rejected else period
+            error = cmd - measure
+            proportional = p["kp"] * error
+            raw_derivative = -p["kd"] * (derivative if row[4] else
+                                         (measure - previous_measure) / period)
+            alpha = period / (p["d_filter_Tf"] + period)
+            filtered_d = alpha * raw_derivative + (1 - alpha) * filtered_d
+            increment = p["ki"] * period * (error + previous_error) / 2
+            raw_integral = integral + increment
+            frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
+            blocked = False
+            if config["conditional_integration"] and not frozen:
+                request = proportional + filtered_d + integral
+                directions = [bool(row[5]), bool(row[6])]
+                if p["limit_out"] > 0:
+                    directions[0] |= request >= p["limit_out"]
+                    directions[1] |= request <= -p["limit_out"]
+                blocked = (increment > 0 and directions[0]) or (increment < 0 and directions[1])
+            clipped_i = False
+            if not frozen and not blocked:
+                integral = bound(raw_integral, p["limit_i"])
+                clipped_i = integral != raw_integral
+            request = proportional + filtered_d + integral
+            output = bound(request, p["limit_out"])
+            clipped_output = output != request
+            if p["max_rate_out"] > 0:
+                step = p["max_rate_out"] * period
+                output = min(ramp + step, max(ramp - step, output))
+            ramp = output
+            previous_error, previous_measure = error, measure
+            exact.append([output, error, proportional, integral, filtered_d,
+                          clipped_output, clipped_i, frozen, rejected, blocked])
+
+        expected = [[float(value) for value in row] for row in exact]
+        check(f"{case['name']} exact representation",
+              all(Fr.from_float(float(value)) == value for row in exact for value in row[:5]))
+        # Exact equality is warranted here: every tested state value is dyadic
+        # and exactly representable in both formats, including all filter steps.
+        for dtype in (F64, F32):
+            actual = run_pid_conditional(case, dtype)
+            check(f"{case['name']} {dtype.__name__}", actual == expected)
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -242,6 +307,7 @@ def main():
     validate_deadzone()
     validate_nan_guard()
     validate_zero_semantics()
+    validate_conditional_integration()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

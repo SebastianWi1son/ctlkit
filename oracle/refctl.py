@@ -93,7 +93,8 @@ class PID:
     """工业级 PID：微分先行 + 梯形积分 + 积分分离 + 静态抗饱和 + 输出斜坡 + dt 守卫。"""
 
     def __init__(self, kp, ki, kd, limit_out, limit_i, thresh_i_sep=0.0,
-                 max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64):
+                 max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64,
+                 conditional_integration=False):
         d = dtype
         self.dtype = dtype
         self.kp = d(kp)
@@ -103,6 +104,7 @@ class PID:
         self.limit_i = d(limit_i)
         self.thresh_i_sep = d(thresh_i_sep)
         self.max_rate_out = d(max_rate_out)
+        self.conditional_integration = bool(conditional_integration)
         self.integral = d(0.0)
         self.error_prev = d(0.0)
         self.measure_prev = d(0.0)
@@ -115,6 +117,8 @@ class PID:
         self.i_frozen = False
         self.dt_rejected = False
         self.input_fault = False
+        self.i_blocked = False
+        self.error = self.p_term = self.d_term = d(0.0)
 
     def reset(self):
         d = self.dtype
@@ -129,8 +133,10 @@ class PID:
         self.i_frozen = False
         self.dt_rejected = False
         self.input_fault = False
+        self.i_blocked = False
+        self.error = self.p_term = self.d_term = d(0.0)
 
-    def calc(self, cmd, measure, dt, measure_dot=None):
+    def calc(self, cmd, measure, dt, measure_dot=None, limit_pos=False, limit_neg=False):
         d = self.dtype
         cmd = d(cmd)
         measure = d(measure)
@@ -158,14 +164,10 @@ class PID:
         p_term = d(self.kp * error)
 
         # ③ I 项：梯形积分 + 预限幅 + 积分分离
-        i_temp = d(self.integral + d(d(d(self.ki * dt) * d(0.5)) * d(error + self.error_prev)))
+        increment = d(d(d(self.ki * dt) * d(0.5)) * d(error + self.error_prev))
+        i_temp = d(self.integral + increment)
         i_limited = d(clamp(i_temp, self.limit_i))
         i_commit = bool(self.thresh_i_sep <= d(0.0) or d(abs(error)) <= self.thresh_i_sep)
-        if i_commit:
-            self.integral = i_limited
-        # 两名 I 出口（与 C++ 同步）：冻结 = 本拍丢弃候选；饱和 = 被采纳的值真被削过
-        self.i_frozen = not i_commit
-        self.i_saturated = i_commit and bool(i_limited != i_temp)
 
         # ④ D 项：微分先行（外部微分优先，否则环内差分）+ LPF
         inv_dt = d(d(1.0) / dt)
@@ -174,6 +176,23 @@ class PID:
         else:
             d_term_raw = d(d(-self.kd) * d(inv_dt * d(measure - self.measure_prev)))
         d_term = self.d_filter.calc(d_term_raw, dt)
+
+        # Conditional integration follows the contract: current P/D with stored I.
+        blocked = False
+        if i_commit and self.conditional_integration:
+            base = d(d(p_term + d_term) + self.integral)
+            positive = bool(limit_pos)
+            negative = bool(limit_neg)
+            if self.limit_out > 0:
+                positive |= bool(base >= self.limit_out)
+                negative |= bool(base <= -self.limit_out)
+            blocked = bool((increment > 0 and positive) or (increment < 0 and negative))
+        if i_commit and not blocked:
+            self.integral = i_limited
+        self.i_frozen = not i_commit
+        self.i_blocked = blocked
+        self.i_saturated = i_commit and not blocked and bool(i_limited != i_temp)
+        self.error, self.p_term, self.d_term = error, p_term, d_term
 
         # ⑤ 状态更新
         self.error_prev = error

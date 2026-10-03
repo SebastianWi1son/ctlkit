@@ -91,6 +91,22 @@ class GoldenCLITest(unittest.TestCase):
             changed[index] = " ".join(row)
             self.assert_rejected("\n".join(changed))
 
+    def test_conditional_flags_and_switch_are_boolean(self):
+        lines = (GOLDEN / "pid_ci_external.csv").read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        for col in (4, 5, 6, 12, 13, 14, 15, 16):
+            with self.subTest(column=col):
+                changed = list(lines)
+                row = changed[index].split()
+                row[col] = "2"
+                changed[index] = " ".join(row)
+                self.assert_rejected("\n".join(changed))
+        text = "\n".join(lines)
+        for value in ("-1", "0.5", "2"):
+            with self.subTest(switch=value):
+                self.assert_rejected(text.replace("conditional_integration=1.0",
+                                                 "conditional_integration=" + value))
+
 
 if __name__ == "__main__":
     unittest.main(argv=[__file__, *UNITTEST_ARGS])
