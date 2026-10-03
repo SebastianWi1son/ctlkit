@@ -2,7 +2,7 @@
 """
 check_docs.py — 把「文档规矩」变成机器门禁
 
-规则的唯一来源是 `docs/README.md`（§6 六条硬规则 + §7「机器能判的，不要写成文字」）。
+规则的唯一来源是 `docs/README.md`（阅读路由与文档分类/门禁约定）。
 本脚本只负责把其中【机器判得了】的那几条跑一遍 —— 不判重要性，只判可判性。
 
 用法：
@@ -34,6 +34,23 @@ ROOT = Path(__file__).resolve().parent.parent
 #   legacy/    冻结的旧实现，只读参考（AGENTS.md：不许改）
 #   build/ 等  构建产物
 SKIP_DIRS = {"trash", "reference", "legacy", "build", "node_modules", ".git", ".venv"}
+
+# 现有路径对应 public/shared，不另建平行入口；只守结构，不判语义验收。
+REQUIRED_ENTRIES = (
+    "AGENTS.md", "README.md", "docs/README.md", "docs/TODO.md",
+    "docs/spec/README.md", "oracle/README.md",
+    "docs/spec/pid.md", "docs/spec/lpf.md", "docs/spec/ramp.md",
+    "docs/spec/smooth_planner.md", "docs/spec/deadzone.md",
+)
+
+
+def is_task_material(rel: Path) -> bool:
+    return is_under(rel, (Path("docs/agent"),))
+
+
+def is_isolated_material(rel: Path) -> bool:
+    return is_task_material(rel) or any(part in {"trash", "legacy"} for part in rel.parts)
+
 
 CLASSES = {"log", "fact", "status", "work"}
 GENERATED = {"true", "false"}
@@ -156,7 +173,8 @@ def collect(root: Path):
     subs = nested_repos(root)
     for p in sorted(root.rglob("*.md")):
         rel = p.relative_to(root)
-        if any(part in SKIP_DIRS for part in rel.parts) or is_under(rel, subs):
+        if (any(part in SKIP_DIRS for part in rel.parts)
+                or is_task_material(rel) or is_under(rel, subs)):
             skipped += 1
             continue
         managed.append(p)
@@ -277,6 +295,16 @@ def check(paths, root):
     tracked = tracked_files(root)
     basenames = {Path(t).name for t in tracked}
 
+    # R7 必需入口：忽略区里本地存在的文件不能冒充可交付入口。
+    for entry in REQUIRED_ENTRIES:
+        if entry not in tracked or not (root / entry).is_file():
+            errors.append(("R7", entry, "缺少可交付的必需阅读入口（阅读路由）"))
+
+    # R8 临时材料应被 Git 忽略；强行跟踪或漏 ignore 都要失败。
+    for entry in sorted(tracked):
+        if is_task_material(Path(entry)):
+            errors.append(("R8", entry, "Agent 临时材料不得进入交付文件集合"))
+
     # 先收集每份文件的名字，供 R5（孤儿）用
     names = {p: p.relative_to(root).as_posix() for p in paths}
 
@@ -287,6 +315,23 @@ def check(paths, root):
         body, fenced = split_fences(body_raw)
         in_log = "log" in p.relative_to(root).parts
         in_docs = "docs" in p.relative_to(root).parts
+
+        # 入口/契约不能依赖施工材料；代码示例与历史日志不充当阅读入口。
+        if rel in REQUIRED_ENTRIES or rel.startswith("docs/spec/"):
+            targets = [m.group(1).strip() for m in MD_LINK.finditer(body)]
+            targets.extend(tokens(body, allow_bare=False))
+            for target in set(targets):
+                if target.startswith(("http://", "https://", "mailto:", "#", "data:")):
+                    continue
+                target = target.split("#", 1)[0]
+                for base in (p.parent, root):
+                    try:
+                        dest = (base / target).resolve().relative_to(root.resolve())
+                    except ValueError:
+                        continue
+                    if is_isolated_material(dest):
+                        errors.append(("R8", rel, f"阅读入口/契约依赖隔离材料：`{target}`"))
+                        break
 
         # ── R1 文件头 ──
         # 注意：class 非法时【不 continue】—— 否则第一个错会把后面所有错遮住。
@@ -420,7 +465,7 @@ def apply_baseline(errors):
 # ───────────────────────── 主流程 ─────────────────────────
 
 WHY = """\
-规则来源：docs/README.md（§6 六条硬规则 / §7「机器能判的，不要写成文字」）
+规则来源：docs/README.md（§1 阅读路由 / §7 六条硬规则 / §8 机器门禁）
 
   R1  每份受管文档必须有 front-matter，class ∈ {log,fact,status,work}，
       generated ∈ {true,false}                                      §3 文件头模板
@@ -430,6 +475,8 @@ WHY = """\
   R4  markdown 本地链接的目标必须存在                                §7
   R5  反引号里的仓库内路径必须存在                                   §7
   R6  fact 类文档不许是孤儿（必须被别处引用）                        §4 事实归属表
+  R7  必需阅读入口与组件契约必须存在且可交付                        §1 阅读路由
+  R8  Agent 临时材料不入库；入口/契约不依赖 agent/trash/legacy       §1 阅读路由
 
 不受管：trash/（待裁决）· reference/（供应商）· legacy/（冻结参考）· build/
 

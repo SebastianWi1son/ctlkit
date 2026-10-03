@@ -11,6 +11,29 @@ generated: false
 
 ## 1. 唯一原则
 
+### 阅读路由与所有权
+
+沿用现有路径，按读者和生命周期分工；不为套用模板另建平行文档树。
+
+| 要做的事 | 先读什么 | 所有权与用途 |
+|---|---|---|
+| 使用 / 接入组件 | [项目入口](../README.md) → [契约索引](spec/README.md) → 相关组件契约 | public：产品事实与贡献者说明，随实现更新 |
+| 接手 / 选择下一项工作 | [仓库边界](../AGENTS.md) → 本页 → [开放问题](TODO.md) → 相关契约 | shared：维护者共享的缺口与验收条件；待办不授予源码修改权限 |
+| 讨论未来能力 | [路线图](roadmap.md) → 按需查设计与调研 | 候选方案；不能覆盖现状契约，也不代表已获实施授权 |
+| 维护测试 / oracle | [oracle 说明](../oracle/README.md) → 相关契约 | 期望值来源与验证流程 |
+
+`docs/agent/` 是预留的临时施工区（Git 忽略），任务验收后清理；入口与契约不得依赖其中材料或 legacy/trash。
+现有 `typing_WORK`、`migration_WORK` 和设计稿仍保留供审阅；其中的旧状态不作为接手入口。
+迁移旧材料前先核对未解决决策与证据，使用可恢复的 Git 移动；保留归档直到新流程通过三次实际任务、一次 push、一次零上下文恢复与用户认知负担检查。
+若用户需要维护自己的学习笔记，再创建 user 区：由用户拥有语义、修改需审阅；笔记不作产品契约或隐含指令。
+新建这类笔记的理由是随用户理解变化，区别于随实现变化的 spec；本次不创建。
+
+接手时只读开放问题与任务相关契约；结束时跑文档门禁及与改动相称的验证，报告环境跳过，不自动 commit/push。
+
+本地 CI 的命令失败或工具缺失会停止本组合的后续步骤；缺工具或未知平台 action 属于未完整验证，默认非零退出。
+显式 `--allow-skips` 可容许该情况退出 0，但报告仍说明未完整验证；已知 checkout/setup/cache 的平台准备不算缺工具。
+成功命令的输出文字不用于猜测失败。推送前仍须取得完整检查结果。
+
 > **同一条事实，只允许存在一处。**
 > **分文件按【变更频率】，不按主题。**
 
@@ -56,7 +79,8 @@ accepted: false            # 只有 class: work 需要
 
 | 事实 | 唯一归属 | 状态 |
 |---|---|---|
-| 每个组件**现在是什么行为**（契约） | `docs/spec/`（pid / lpf / ramp / smooth_planner） | ✅ |
+| 每个组件**现在是什么行为**（契约） | `docs/spec/`（见契约索引） | ✅ |
+| 有证据的开放问题 / 验收条件 / 阻塞 | `docs/TODO.md` | 接手先读开放问题，历史批次不作为待办 |
 | 期望值从哪来 / oracle 怎么用 | `oracle/README.md`（实现 `oracle/refctl.py`） | ✅ |
 | 优化路线 / 里程碑 / 决策点 / 工时 | `docs/roadmap.md` | ✅ |
 | 未实现的设计稿（施工单） | `docs/design/pid_config_and_ports.md` | ⏳ accepted: false |
@@ -119,14 +143,17 @@ accepted: false            # 只有 class: work 需要
 ctlkit/
 ├── inc/ctl/                   # 公开头（API 面）
 ├── src/                       # 实现
+│   └── pid.cpp                # 单拍：输入检查 → 分量 → 输出整形 → 历史与观测写回
 ├── examples/                  # 最小示例
-├── tests/                     # 单测：smoke_test + golden_test
+├── tests/                     # 组件 smoke/golden、PID 状态性质 + 文档、CI、黄金格式反例
 │   └── golden/                # oracle 生成的黄金向量（已提交，CI 无需 Python）
 ├── oracle/                    # 唯一可信 oracle（refctl / gen_golden / validate_oracle）
 ├── scripts/                   # 文档门禁（check_docs.py）+ 本地 CI（ci_local.py）
-├── .github/workflows/ci.yml   # docs-gate + build-test
+├── .github/workflows/ci.yml   # docs-gate + build-test + golden-sync
 ├── docs/
 │   ├── README.md              # 本文件（文档体系说明书）
+│   ├── TODO.md                # 开放问题入口（shared；含待整理的历史批次）
+│   ├── agent/                 # 临时施工区（预留、Git 忽略，验收后清理）
 │   ├── spec/                  # 现状契约（fact）
 │   ├── design/                # 设计稿（work；验收后移出）
 │   ├── typing_WORK.md         # 手敲代码缓冲区（一次一个模块；完成后移出 docs/）
@@ -135,6 +162,10 @@ ctlkit/
 ├── AGENTS.md                  # AI 工作规则（每次对话自动加载，≤ 一屏）
 └── CHANGELOG.md               # 版本历史（log 类，根目录行业惯例见 baseline 豁免）
 ```
+
+PID 的积分候选由私有 calc_integral_candidate 返回值与标志，不修改成员；
+update_derivative 推进 D 滤波状态，calc 内的输出斜坡随后推进自身状态。
+历史与观测集中写回不代表所有状态原子提交；公开接口与组件布局保持不变。
 
 **规则**：`log/` 目录永远和它所属的文档住在一起（组件级文档配组件级 `log/`），
 不要把所有日志堆到根。
@@ -189,6 +220,7 @@ scripts/check_docs.py --why    # 打印规则清单与各自依据
 - 存在性以 **`git ls-files`** 为准 —— 用 `rglob` 会把本地有、git 里没有的
   `reference/` 也算进去，造成「本地过、CI 挂」的假绿。
 - 不受管：`trash/` · `reference/` · `legacy/` · `build/`。
+- 必需入口由 R7 守门；R8 阻止临时材料入库，并阻止入口/契约引用临时或旧材料。语义一致性与旧施工单验收仍由人审阅。
 - **跳过嵌套 git 仓**（子库有自己的仓与 CI）—— 那是另一个项目。
   但**嵌套仓的文件算“存在”**，所以项目级文档可以如实画子库的目录树。
 - **`⬜` 的行不做存在性检查** —— 用它标注路线图（如结构树里 `⬜ mat3.hpp`）。
