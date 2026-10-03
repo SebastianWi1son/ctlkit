@@ -108,10 +108,11 @@ python3 scripts/downstream_diff.py <下游>                                     
 | `docs/design/` | 打算**怎么改**（设计稿） | ✅ 允许，实现后沉淀进 spec |
 | `docs/research/` | **为什么**这么设计（调研/对比/归档） | ✅ 允许，作为历史记录 |
 | `docs/roadmap.md` | 接下来做什么、多久 | ✅ 滚动更新 |
-| `docs/TODO.md` | 已核实但暂不影响使用的问题 | ✅ 滚动更新 |
+| `docs/TODO.md` | 有证据的开放问题、验收条件与阻塞 | ✅ 滚动更新 |
 
 文档的类与位置、命名、机器门禁的规矩见 [docs/README.md](docs/README.md) 与 [AGENTS.md](AGENTS.md)；
 改完任何文档跑 `python3 scripts/check_docs.py`。
+接手先按 [阅读路由](docs/README.md) 阅读 [开放问题](docs/TODO.md) 与任务相关契约；旧施工单和历史调研按需查阅。
 
 ## 版本与许可
 

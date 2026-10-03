@@ -1,0 +1,96 @@
+"""黄金读取器的黑盒校验：输入借已提交 CSV，坏文件必须明确失败。"""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+PARSER = argparse.ArgumentParser()
+PARSER.add_argument("executable")
+ARGS, UNITTEST_ARGS = PARSER.parse_known_args()
+EXECUTABLE = str(Path(ARGS.executable).resolve())
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN = ROOT / "tests/golden"
+
+
+class GoldenCLITest(unittest.TestCase):
+    def run_fixture(self, text):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fixture.csv"
+            path.write_text(text, encoding="utf-8")
+            return subprocess.run([EXECUTABLE, str(path)], capture_output=True, text=True)
+
+    def assert_rejected(self, text):
+        run = self.run_fixture(text)
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+        self.assertIn("FAIL", run.stdout)
+
+    def test_committed_vectors_still_pass(self):
+        paths = sorted(str(path) for path in GOLDEN.glob("*.csv"))
+        self.assertTrue(paths)
+        run = subprocess.run([EXECUTABLE, *paths], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_empty_and_comment_only_files_fail(self):
+        for text in ("", "# comment\n", "# case: empty\n# component: pid\n# tol: 0\n"):
+            with self.subTest(text=text):
+                self.assert_rejected(text)
+        text = (GOLDEN / "lpf_step.csv").read_text()
+        self.assert_rejected("\n".join(line for line in text.splitlines() if line.startswith("#")))
+
+    def test_missing_or_duplicate_metadata_fail(self):
+        lines = (GOLDEN / "lpf_step.csv").read_text().splitlines()
+        for key in ("case", "component", "params", "tol", "columns"):
+            with self.subTest(key=key):
+                self.assert_rejected("\n".join(line for line in lines if not line.startswith(f"# {key}:")))
+                header = next(line for line in lines if line.startswith(f"# {key}:"))
+                self.assert_rejected(header + "\n" + "\n".join(lines))
+
+    def test_numeric_junk_and_nonfinite_values_fail(self):
+        lines = (GOLDEN / "lpf_step.csv").read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        for token in ("junk", "nan", "inf", "1e999", "1e-999", "1e40", "1e-60"):
+            for column in range(3):
+                with self.subTest(token=token, column=column):
+                    changed = list(lines)
+                    row = changed[index].split()
+                    row[column] = token
+                    changed[index] = " ".join(row)
+                    self.assert_rejected("\n".join(changed))
+        changed = list(lines)
+        changed[index] += " trailing_junk"
+        self.assert_rejected("\n".join(changed))
+
+    def test_truncated_or_extra_columns_fail(self):
+        lines = (GOLDEN / "lpf_step.csv").read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        for row in (" ".join(lines[index].split()[:-1]), lines[index] + " 0"):
+            changed = list(lines)
+            changed[index] = row
+            self.assert_rejected("\n".join(changed))
+
+    def test_bad_tolerance_and_parameters_fail(self):
+        text = (GOLDEN / "lpf_step.csv").read_text()
+        tol = next(line for line in text.splitlines() if line.startswith("# tol:"))
+        params = next(line for line in text.splitlines() if line.startswith("# params:"))
+        for value in ("-1", "nan", "inf", "1e999", "0 trailing", ""):
+            with self.subTest(value=value):
+                self.assert_rejected(text.replace(tol, "# tol: " + value))
+        for value in ("", "Tf=nan", "Tf=0.01junk", "Tf", "Tf=0.01 Tf=0.02", "typo=0.01"):
+            with self.subTest(value=value):
+                self.assert_rejected(text.replace(params, "# params: " + value))
+
+    def test_flag_columns_are_boolean(self):
+        lines = (GOLDEN / "pid_flags_sat.csv").read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        for col in (4, 5):
+            changed = list(lines)
+            row = changed[index].split()
+            row[col] = "2"
+            changed[index] = " ".join(row)
+            self.assert_rejected("\n".join(changed))
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[__file__, *UNITTEST_ARGS])

@@ -9,3 +9,5 @@ __pycache__/
 *.pyc
 # 归档源码快照：本地保留，不入库（第三方无 LICENSE，不可再分发）
 docs/research/reference/
+# Agent 临时施工材料：任务验收后清理，不作为产品事实或执行授权
+docs/agent/

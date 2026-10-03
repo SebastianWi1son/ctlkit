@@ -8,6 +8,7 @@ ci_local.py — 在本地把 GitHub Actions 的 job 逐条跑一遍（推之前�
     scripts/ci_local.py --job aggregate  # 只跑一个 job
     scripts/ci_local.py --list           # 列出有哪些 job
     scripts/ci_local.py -v               # 失败时打印完整输出
+    scripts/ci_local.py --allow-skips    # 显式容许未验证步骤；仍不声称完整通过
 
 原理：解析 .github/workflows/ci.yml，对每个 job：
     · 展开 strategy.matrix（${{ matrix.xxx }} 用真实值替换）
@@ -20,7 +21,7 @@ ci_local.py — 在本地把 GitHub Actions 的 job 逐条跑一遍（推之前�
 
 已知局限：
     · 不模拟 GitHub 的 runner 镜像（本机工具链版本可能与 ubuntu-24.04 不同）
-    · 缺命令（如没装 pip）的步骤会显示为「跳过」而不是失败 —— 看汇总表里的 ⚠️
+    · 缺命令的步骤记为「未验证」，默认非零退出；--allow-skips 仅显式容许，不补做验证
 """
 
 import argparse
@@ -103,7 +104,7 @@ def run_script(script: str, cwd: pathlib.Path, verbose: bool):
     lines = text.splitlines() if text else []
 
     # 缺命令 → 记为跳过（例如本机没装 pip，而 CI 有 setup-python）
-    if r.returncode == 127 or "command not found" in text:
+    if r.returncode == 127:
         return "skip", lines
     return ("ok" if r.returncode == 0 else "fail"), lines
 
@@ -132,10 +133,13 @@ def run_job(name: str, spec: dict, root: pathlib.Path, clean: bool, verbose: boo
             status, lines = run_script(script, ws, verbose)
             results.append((tag, step_name or script.splitlines()[0][:50], status))
 
-            if status == "fail" and not verbose and lines:
-                print("       失败输出（末 8 行）：")
-                for ln in lines[-8:]:
+            if lines and (verbose or status in ("fail", "skip")):
+                print("       步骤输出：" if verbose else "       未通过步骤输出（末 8 行）：")
+                for ln in (lines if verbose else lines[-8:]):
                     print("         " + ln[:150])
+
+            if status != "ok":
+                break  # 本组合后续步骤依赖前一步；不把它们当作已经验证
 
     return results
 
@@ -147,6 +151,8 @@ def main():
                     help="用 git HEAD 全新建 clone（查「有东西忘了提交」）")
     ap.add_argument("--list", action="store_true", help="列出所有 job")
     ap.add_argument("-v", "--verbose", action="store_true", help="失败时打印完整输出")
+    ap.add_argument("--allow-skips", action="store_true",
+                    help="容许未验证步骤并退出 0；汇总仍明确说明验证不完整")
     args = ap.parse_args()
 
     wf = load_workflow()
@@ -161,9 +167,9 @@ def main():
                   f"{len(combos)} 组合 × ~{n_steps} 步")
         return 0
 
-    targets = {args.job: jobs[args.job]} if args.job else jobs
     if args.job and args.job not in jobs:
-        sys.exit(f"没有这个 job：{args.job}（用 --list 看有哪些）")
+        ap.error(f"没有这个 job：{args.job}（用 --list 看有哪些）")
+    targets = {args.job: jobs[args.job]} if args.job else jobs
 
     mode = "git HEAD 全新建 clone" if args.clean else "工作区当前状态（含未提交改动）"
     print(f"本地 CI：{len(targets)} 个 job · 工作区来源 = {mode}")
@@ -188,13 +194,16 @@ def main():
     print("汇总")
     print("═" * 62)
     failed = 0
+    incomplete = 0
     for name, res in all_results.items():
         bad = [r for r in res if r[2] == "fail"]
         skip = [r for r in res if r[2] == "skip"]
+        if skip:
+            incomplete += 1
         if bad:
             mark, failed = "❌ 失败", failed + 1
         elif skip:
-            mark = "⚠️  通过（有跳过）"
+            mark = "⚠️  未完整验证"
         else:
             mark = "✅ 通过"
         extra = ""
@@ -207,9 +216,13 @@ def main():
     print()
     if failed:
         print(f"❌ {failed} 个 job 失败 —— 别推，先修")
+    elif incomplete:
+        print(f"⚠️ {incomplete} 个 job 未完整验证；缺工具或未知平台步骤不能算通过")
+        if args.allow_skips:
+            print("已显式选择 --allow-skips；退出 0 仅表示容许跳过，验证仍不完整")
     else:
         print("✅ 全部通过 —— 可以推了")
-    return failed
+    return failed or (2 if incomplete and not args.allow_skips else 0)
 
 
 if __name__ == "__main__":

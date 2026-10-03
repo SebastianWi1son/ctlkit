@@ -12,7 +12,7 @@ generated: false
 
 | 成员 | 说明 |
 |---|---|
-| `PID(const PIDConfig &)` | 配置一次注入，构造后不可变 |
+| `PID(const PIDConfig &)` | 配置一次注入；构造后只有增益可通过 `set_gains` 改变 |
 | `CTL_NODISCARD float calc(cmd, measure, dt, const PIDPorts *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `PIDPorts` 加字段。返回值不可丢弃（C++17 标准属性，C++11 用 `__attribute__((warn_unused_result))` 兜底）。⚠ 兼容性提醒：C++11 路径下 GCC **不认 `(void)calc(...)` 显式丢弃**（clang 与 C++17 的 `[[nodiscard]]` 认），必须把返回值赋给变量再用 |
 | `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_` |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；注入值 **clamp 到 `limit_i_`**（`limit_i_ <= 0` 则不限幅） |
@@ -21,12 +21,14 @@ generated: false
 | `PIDStatus status() const` | 观测出口：按值返回（本拍两个饱和标志，语义见「观测出口」节） |
 | `bool input_fault() const` | 观测出口：**粘滞**故障标志（NaN/Inf 回退那拍置位，只有 `reset()` 清） |
 
-## 配置（`PIDConfig`，构造后不可变）
+## 配置（`PIDConfig`，构造后仅增益可变）
 
 `PIDConfig` 按域分三组（`PIDGains` / `PIDLimits` / `PIDTunings`）；**字段名与旧版一致，无旧路径别名**（分组设计见 `../design/pid_config_and_ports.md`）。
 
 构造推荐**具名链式设置器**（`PIDConfig{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，名字 = 字段名去掉尾下划线）；
-结构与字段顺序**冻结且保持聚合**，故既有的位置初始化（`PIDConfig{a, b, ...}`）仍可用（理由与约束见 design 文档 §3.3）。
+结构与字段顺序冻结；C++17 下保持聚合并支持位置初始化。
+C++11 下配置子类型含默认成员初始化，平铺的位置初始化不能编译；使用上述具名设置器或逐字段赋值。
+设计稿 §3.3 的位置初始化描述仅适用于支持该写法的语言版本。
 
 | 字段 | 默认 | 语义 |
 |---|---|---|
@@ -89,7 +91,12 @@ struct PIDStatus { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_; }
 - 内部状态：`integral_`、`error_prev_`、`measure_prev_`、`last_output_`、`state_` / `status_` / `input_fault_`（观测缓存）、`d_filter_`（LPF）、`ramp_out_`（Ramp）；全部私有。
 - `reset()`：上述状态全清零（含观测缓存与 `input_fault_`，等价于"从未运行过"）；**不触碰** `cfg_`。
 - 注意：`reset()` 后 `measure_prev_ = 0`，若首拍 measure 非 0，D 项会出现一拍脉冲
-  （微分先行的正常语义；bumpless 场景用 `set_integral` / 外部微分注入解决）。
+  （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时使用外部微分端口）。
+
+状态性质由 `tests/pid_state_test.cpp` 覆盖：非法输入拍保持完整快照与瞬态标志，恢复后隐藏的滤波/斜坡历史
+与省略故障拍的运行一致；reset 后与相同配置的新对象一致；积分分离冻结和外部微分期间仍更新历史；
+瞬态标志逐拍刷新。固定输入不依赖 PID 输出；等价历史精确比较，无数值容差。
+数值输出及 output_ 快照另由现有独立 oracle 黄金向量验证。
 
 ## 每拍端口（`PIDPorts`，模块 5 · A1）
 
@@ -136,6 +143,9 @@ struct PIDPorts {
 | 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 在**构造期**归一化（换成无上限速率）——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |
 
 ## 已知缺口（候选清单，未实现）
+
+输入守卫只检查 `calc` 的入口值，不检查有限数运算后的溢出，也不校验配置、`set_integral` / `set_gains` 注入值。
+故有限输入或非法注入仍可能污染状态而不置 `input_fault()`；证据与待定策略见 [开放问题](../TODO.md) N3。
 
 > 完整定义见 `../research/optimization_considerations.md`，排期见 `../roadmap.md`。
 

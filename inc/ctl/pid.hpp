@@ -12,41 +12,47 @@
 #  define CTL_NODISCARD
 #endif
 
-// ctlkit —— 嵌入式实时控制原语（上游库）
-// 来源：cyclotron/foc 的 foc::algo::PID（其自身复用搬运自 lunokhod/actuator/wheel）
-// 行为契约：docs/spec/pid.md ｜ 优化路线：docs/roadmap.md
-// 工业级 PID：微分先行（无微分冲击）+ 梯形积分 + 积分分离 + 抗饱和 + 输出斜坡
-// 支撑类型（PIDConfig / PIDPorts / PIDState / PIDStatus）在 ctl/pid_types.hpp
+// Contract: docs/spec/pid.md. Supporting types: ctl/pid_types.hpp.
 
 namespace ctl {
 
 class PID {
 public:
-    explicit PID(const PIDConfig &cfg);     // 显式确保PIDConfig作为参数参与构造
+    explicit PID(const PIDConfig &cfg);
     CTL_NODISCARD float calc(float cmd, float measure, float dt, const PIDPorts *ports = nullptr);
     void reset();
     void set_integral(float x);
     void set_gains(const PIDGains &g);
     const PIDState &get_state() const;
     PIDStatus status() const { return status_; }
-    bool input_fault() const { return input_fault_; }   // 粘滞：置位后保持到 reset()（与 status() 的本拍瞬态不同）
+    bool input_fault() const { return input_fault_; }   // Sticky until reset().
 
 private:
-    // ----- Math Tools -----
+    struct IntegralResult {
+        float value_;
+        bool frozen_;
+        bool saturated_;
+    };
+
+    IntegralResult calc_integral_candidate(float error, float dt) const;
+    // Updates the derivative filter.
+    float update_derivative(float measure, float dt, const float *meas_dot);
+
+    // Math helpers.
     static float fabs(float val);
     static float constrainf(float val, float limit);
     static bool is_finite(float x);
-    // --- property ---
+    // Configuration and control history.
     PIDConfig cfg_;
     float integral_;
     float error_prev_;
     float measure_prev_;
     float last_output_;
-    // --- observe ---
+    // Last observation and sticky fault.
     PIDState state_;
     PIDStatus status_;
-    bool input_fault_ = false;   // 粘滞 fault（A 方案拆出）：只有 reset() 清
-    // --- dsp tools ---
+    bool input_fault_ = false;
+    // Stateful signal processing.
     LPF d_filter_;
     Ramp ramp_out_;
 };

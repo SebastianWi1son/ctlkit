@@ -15,6 +15,8 @@
 #include <ctl/smooth_planner.hpp>
 
 #include <cmath>
+#include <cerrno>
+#include <set>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -42,42 +44,130 @@ struct Case {
     Case() : tol(0.0) {}
 };
 
+// 文件是测试输入；拒绝截断、缺字段和非有限数，不能把坏数据洗成默认值。
+bool parse_number(const std::string &token, double &value) {
+    char *end = nullptr;
+    errno = 0;
+    value = std::strtod(token.c_str(), &end);
+    return !token.empty() && end != token.c_str() && *end == '\0'
+            && errno != ERANGE && std::isfinite(value);
+}
+
+bool parse_float(const std::string &token, float &value) {
+    double parsed;
+    if (!parse_number(token, parsed)) return false;
+    value = static_cast<float>(parsed);
+    return std::isfinite(value) && (parsed == 0.0 || value != 0.0f);
+}
+
 bool parse_file(const std::string &path, Case &c) {
     std::ifstream in(path.c_str());
     if (!in) {
         std::printf("FAIL 无法打开黄金文件：%s\n", path.c_str());
         return false;
     }
+    std::set<std::string> seen;
+    std::string columns;
     std::string line;
+    std::size_t line_no = 0;
+    const auto invalid = [&](const char *reason) {
+        std::printf("FAIL 黄金文件格式：%s:%zu: %s\n", path.c_str(), line_no, reason);
+        return false;
+    };
     while (std::getline(in, line)) {
-        if (trim(line).empty()) continue;
+        ++line_no;
+        line = trim(line);
+        if (line.empty()) continue;
         if (line[0] == '#') {
             const std::size_t colon = line.find(':');
             if (colon == std::string::npos) continue;
             const std::string key = trim(line.substr(1, colon - 1));
             const std::string val = trim(line.substr(colon + 1));
+            if (key != "case" && key != "component" && key != "tol"
+                    && key != "params" && key != "columns") continue;
+            if (!c.rows.empty()) return invalid("数据之后不许重新定义元数据");
+            if (!seen.insert(key).second) return invalid("重复元数据");
             if (key == "case") {
+                if (val.empty()) return invalid("case 不能为空");
                 c.name = val;
             } else if (key == "component") {
                 c.component = val;
             } else if (key == "tol") {
-                c.tol = std::strtod(val.c_str(), nullptr);
+                if (!parse_number(val, c.tol) || c.tol < 0.0)
+                    return invalid("tol 必须是完整、有限、非负数");
+            } else if (key == "columns") {
+                columns = val;
             } else if (key == "params") {
                 std::istringstream ss(val);
                 std::string kv;
                 while (ss >> kv) {
                     const std::size_t eq = kv.find('=');
-                    if (eq == std::string::npos) continue;
-                    c.params[kv.substr(0, eq)] = std::strtof(kv.substr(eq + 1).c_str(), nullptr);
+                    float value;
+                    if (eq == std::string::npos || eq == 0
+                            || !parse_float(kv.substr(eq + 1), value))
+                        return invalid("参数必须是 name=有限数值");
+                    if (!c.params.insert(std::make_pair(kv.substr(0, eq), value)).second)
+                        return invalid("重复参数");
                 }
             }
             continue;
         }
         std::istringstream ss(line);
         std::vector<float> row;
-        float v;
-        while (ss >> v) row.push_back(v);
-        if (!row.empty()) c.rows.push_back(row);
+        std::string token;
+        while (ss >> token) {
+            float value;
+            if (!parse_float(token, value)) return invalid("数据行包含非法/非有限数值");
+            row.push_back(value);
+        }
+        c.rows.push_back(row);
+    }
+    if (in.bad()) return invalid("读取失败");
+    for (const char *key : {"case", "component", "tol", "params", "columns"}) {
+        if (!seen.count(key)) return invalid("缺少必需元数据");
+    }
+    if (c.rows.empty()) return invalid("没有测试数据");
+
+    std::string expected_columns;
+    std::set<std::string> allowed;
+    std::set<std::string> required;
+    if (c.component == "pid" || c.component == "pid_flags" || c.component == "pid_ports") {
+        expected_columns = c.component == "pid" ? "cmd measure dt expected"
+                : c.component == "pid_flags" ? "cmd measure dt expected out_sat i_sat"
+                : "cmd measure dt measure_dot expected";
+        allowed = {"kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
+                   "max_rate_out", "d_filter_Tf"};  // 缺省配置仍为 0；拼错字段必须拒绝
+    } else if (c.component == "lpf") {
+        expected_columns = "raw dt expected";
+        allowed = required = {"Tf"};
+    } else if (c.component == "ramp") {
+        expected_columns = "cmd dt expected";
+        allowed = required = {"max_rate"};
+    } else if (c.component == "smooth_planner") {
+        expected_columns = "cmd dt expected";
+        allowed = required = {"max_rate", "Tf"};
+    } else if (c.component == "deadzone") {
+        expected_columns = "error expected";
+        allowed = {"range", "soft"};
+    } else {
+        return invalid("未知 component");
+    }
+    if (columns != expected_columns) return invalid("columns 与组件契约不符");
+    for (const auto &kv : c.params) {
+        if (!allowed.count(kv.first)) return invalid("未知参数名");
+    }
+    for (const auto &key : required) {
+        if (!c.params.count(key)) return invalid("缺少组件必需参数");
+    }
+    std::istringstream column_stream(columns);
+    std::string column;
+    std::size_t width = 0;
+    while (column_stream >> column) ++width;
+    for (const auto &row : c.rows) {
+        if (row.size() != width) return invalid("数据列数与 columns 不符");
+        if (c.component == "pid_flags"
+                && ((row[4] != 0.0f && row[4] != 1.0f) || (row[5] != 0.0f && row[5] != 1.0f)))
+            return invalid("标志列必须是 0 或 1");
     }
     return true;
 }
@@ -126,6 +216,7 @@ bool run_case(const Case &c, Outcome &o) {
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 4) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1], c.rows[i][2]), c.rows[i][3], c.tol, o);
+            check_row(inst.get_state().output_, c.rows[i][3], c.tol, o);
         }
     } else if (c.component == "pid_flags") {
         // 观测用例：末两列是本拍饱和标志（0/1），精确比对（不进容差）；粘滞的 input_fault 不在黄金向量里（见 smoke）
@@ -135,6 +226,7 @@ bool run_case(const Case &c, Outcome &o) {
             if (r.size() != 6) return false;
             const float got = inst.calc(r[0], r[1], r[2]);
             check_row(got, r[3], c.tol, o);
+            check_row(inst.get_state().output_, r[3], c.tol, o);
             const ctl::PIDStatus st = inst.status();
             const float sat = st.out_saturated_ ? 1.0f : 0.0f;
             const float isat = st.i_saturated_ ? 1.0f : 0.0f;
@@ -156,6 +248,7 @@ bool run_case(const Case &c, Outcome &o) {
             ctl::PIDPorts ports;
             ports.meas_dot_ = &r[3];
             check_row(inst.calc(r[0], r[1], r[2], &ports), r[4], c.tol, o);
+            check_row(inst.get_state().output_, r[4], c.tol, o);
         }
     } else if (c.component == "lpf") {
         ctl::LPF inst(param(c, "Tf"));

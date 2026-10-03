@@ -5,6 +5,8 @@ accepted: false
 ---
 # PID 配置与端口设计（设计稿 v0.1）
 
+> 接手提示（2026-10-03）：本文混有早期草案与已落地记录，接口与 C++ 版本约束以 [PID 契约](../spec/pid.md) 为准；开放问题见 [TODO](../TODO.md)。未确认事项不构成执行授权。
+
 > **状态**：**配置分组已落地**（v0.1.0 冻结面）。实际命名以源码为准：`PIDGains` / `PIDLimits` / `PIDTunings`
 > + `PIDConfig` 成员 `gains_` / `limits_` / `tunings_`；**字段名与旧版一致、不保留旧路径别名**。
 > **支撑类型已拆到 `inc/ctl/pid_types.hpp`**（v0.1.0 冻结面之一；`pid.hpp` 只留类）。
@@ -203,3 +205,87 @@ const PIDConfig cfg = PIDConfig{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0
 - ArduPilot AC_PID：`update_all(target, measurement, dt, limit, pd_scale, i_scale)` —— 端口化 + 外部饱和反馈的现实先例
 - ODrive：input filter / trajectory 与 controller 分离 —— "外置组合"先例
 - 本库：`docs/roadmap.md` §2 对照表、§5 新候选 F1~F8；`docs/research/optimization_considerations.md` 候选 A~D
+
+
+## 10. 下游两项增量（2026-10-03，待源码授权的具体提案）
+
+本节供审阅，尚未实现；现状以 [PID 契约](../spec/pid.md) 为准。只增接口与字段，旧默认路径保持黄金行为，
+按兼容政策属于 minor；不改 calc 签名，不修改下游 vendor，不自动同步下游。
+
+### 10.1 电流环饱和恢复前：执行器反馈与条件积分
+
+现状证据：下游 `CurrentLoop::update` 算 d/q PID 后，`FOC::modulation_tick` 再调 SVPWM，限制信息没有反馈给积分器。
+PID 自己的幅值钳位标志不能代表母线/矢量/调制器的实际限制。
+
+在 `PIDPorts` 末尾新增 `bool limit_pos_ = false`、`bool limit_neg_ = false`，表示对应轴正/负输出方向受限。
+积分判断采用实际梯形候选增量 `delta_i = ki * dt * (error + error_prev) / 2`：
+
+- 正向受限且 delta_i > 0：不采纳增量，允许负向增量；负向受限时相反。
+- 两方向都受限：挡住非零增量；两者 false 或端口缺省：旧行为。
+- 用 delta_i 而非仅看本拍 error，正确覆盖负 ki 和梯形跨拍误差变化。
+- 积分分离仍独立：旧 i_frozen_ 只报分离，旧 i_saturated_ 只报生效的积分钳位。
+  新增 `PIDStatus::i_external_limited_`，仅在分离允许积分但执行器反馈挡住非零增量时置位；reset 清零。
+- 正常误差/测量/D/斜坡更新继续；非法输入早退保留现有状态规则。
+
+下游比较同一坐标系的 requested dq 与最终 applied dq，按每轴削减方向产生限制位，送下一拍。
+首次运行/重新使能清零反馈，无限制时及时清掉旧标志；不能把“整个矢量限幅”一律变成两个轴都冻结，
+也不能拿 out_saturated_ 替代最终执行器限制。如果存在前馈或后续调制约束，残差须按最终输出归属计算。
+本方案有一拍延迟：首次受限仍可能积分，母线突变和快速换向须在下游验证。
+库里端口实现完成并不等于电流环饱和恢复完成；下游必须暴露最终有效限幅信息并接通反馈。
+
+上游验收：固定独立输入/限制序列，覆盖正负限制、零积分起步、反向恢复、负 ki、梯形跨符号、双向限制、
+分离/积分钳位组合、旧路径一致性；按 spec 重写 oracle，用 Fraction 精确验证积分分支后生成黄金。
+下游验收：母线变化、矢量缩放、饱和到解除限制的恢复；指标由真实工况提供，不在上游拍阈值。
+
+语义参考：[ArduPilot 方向限制接口](https://firmware.ardupilot.org/coverage/AC_PID/AC_PID_Basic.cpp.gcov.html)
+与 [MathWorks 抗饱和说明](https://www.mathworks.com/help/simulink/slref/anti-windup-control-using-a-pid-controller.html)。
+只参考语义；梯形增量、状态出口和跨拍接法是本库提案，不复制第三方实现。
+
+### 10.2 非优先边界能力：完整状态初始化
+
+用户认可补齐必要性但暂不优先。正常从零启动且测量历史匹配时，不仅因启用了 D 就立即实现；
+先核对下游启停/复位流程，接管非零状态或要求运行时连续切换时再推进。
+
+在已有类型头增加 PIDInitialState，给 PID 增加 `CTL_NODISCARD bool initialize(const PIDInitialState &)`：
+
+```cpp
+struct PIDInitialState {
+    float error_prev_ = 0.0f;
+    float measure_prev_ = 0.0f;
+    float integral_ = 0.0f;          // 输出单位的 I 项贡献
+    float d_filter_output_ = 0.0f;   // 已滤波 D 项贡献，不是测量导数
+    float output_ = 0.0f;            // 斜坡状态和上一拍输出的共同种子
+};
+```
+
+一次完整写入误差/测量历史、积分、D 滤波器、斜坡、上一拍输出和观测缓存；瞬态 status 清零，
+缓存 error/p/d/integral/output 与初始化值一致；不改配置，成功不清粘滞 input_fault（仍只有 reset 清）。
+“一次”不承诺跨 ISR/线程原子性，调用方必须在控制拍边界或自己的互斥保护内使用。
+原 reset/set_integral 语义不变。字段都必须有限；积分/输出须满足启用的限幅，缓存 P 计算也必须有限。
+不合格就返回 false 并置 input_fault，数值状态不部分写入，也不悄悄截断切换输出。
+原配置/注入入口与 calc 中间溢出的完整防护另见 [TODO](../TODO.md) N3，不借新接口悄悄改变旧路径。
+
+常用方法：测量历史设当前测量、误差历史设当前误差；静止 D 种子为 0，运动时按已知导数准备一致的 D 种子；
+用 `I = 接管输出 - P - D` 配平并检查积分限幅可实现性，output 种子设实际接管输出。
+这消除错误历史造成的 D 脉冲和从零开始的斜坡；下一拍仍有正常积分与测量变化，
+不保证任意输入下输出不变，也不等同于持续 tracking 控制。
+
+验收：非零测量首拍不凭空产生差分脉冲、D/斜坡种子分别生效、完整状态/缓存一致、非法初值拒绝且无部分写入、
+fault/reset 生命周期、常值输入第一拍的独立离散公式，以及旧 API/默认行为兼容。
+参考概念：[MathWorks 无扰切换](https://www.mathworks.com/help/simulink/slref/bumpless-control-transfer-between-manual-and-pid-control.html)。
+
+## 11. PID 单拍实现的维护性（2026-10-04，结构调整）
+
+用户已审阅并授权本次整理。原 calc 的难点是跨阶段状态写入：积分段改成员与标志，
+历史在输出合成前更新，观测缓存再单独写入；新增条件需要追踪已经修改过的状态。
+保留一个公开 calc，把复杂的积分决策与微分处理放进少量私有函数，使主流程可顺序阅读。
+实现地图见 [文档目录地图](../README.md) §6，现有行为仍以 [PID 契约](../spec/pid.md) 为准。
+
+P 公式、输出限幅和缓存赋值直接留在主函数，不为一步操作建立包装或通用策略框架。
+积分计算保留旧浮点表达式与分离/钳位规则，返回选定值后供本拍输出使用；
+历史延后写回，因为积分与微分都已读完上一拍数据，输出整形不使用这两个历史值。
+LPF/Ramp 继续复用现有组件；若以后要求计算中途失败也不污染，再考虑工作副本，
+本次不引入全状态提交机制，也不更改故障语义、公开 API、reset 或限幅/斜坡顺序。
+
+先整理结构，验证后再单独扩展算法。条件积分、执行器反馈和完整初始化仍是 §10 的候选，未随本次加入。
+公开出口的状态性质与独立黄金回归用于验收；黄金容差不等于逐位一致，完整数值状态轨迹缺口仍见 TODO N4。
