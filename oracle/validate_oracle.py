@@ -345,6 +345,99 @@ def validate_initialization_lifecycle():
         check(f"initialize {dtype.__name__} reset", not pid.input_fault and snapshot(pid) == snapshot(fresh))
 
 
+def validate_numeric_protection():
+    """Independent bounds and state-identity properties, with no DUT dependency."""
+    from copy import deepcopy
+    from refctl import F32
+
+    print("\n③++++++ 数值保护：IEEE 上界 / Fraction / 拒绝恒等性质")
+    maximum = Fr((2**24 - 1) * 2**104)  # IEEE binary32: (2-2^-23)*2^127.
+    check("binary32 upper bound", Fr.from_float(float(np.finfo(np.float32).max)) == maximum)
+    check("overflow fixture proof", 2 * maximum > maximum and maximum / Fr(1, 8) > maximum)
+
+    def snapshot(pid):
+        return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
+                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked)
+
+    def make(dtype, **values):
+        return PID(**dict(dict(kp=0, ki=0, kd=0, limit_out=0, limit_i=0,
+                               dtype=dtype), **values))
+
+    for dtype in (F32, F64):
+        invalid = (float("nan"), float("inf"), -float("inf"))
+        for field in ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
+                      "max_rate_out", "d_filter_Tf"):
+            valid = True
+            for value in invalid:
+                pid = make(dtype, **{field: value})
+                before = snapshot(pid)
+                valid &= pid.input_fault and pid.calc(1, 0, 0.125) == 0
+                valid &= snapshot(pid) == before and not pid.initialize()
+                pid.reset()
+                valid &= pid.input_fault
+            check(f"config {field} {dtype.__name__}", valid)
+        pid = make(dtype, d_filter_Tf=-0.125)
+        check(f"negative Tf {dtype.__name__}", pid.input_fault and not pid.initialize())
+
+        valid = True
+        pid = make(dtype, kp=1, ki=2, kd=0.5, max_rate_out=1, d_filter_Tf=0.125)
+        pid.calc(1, 0.25, 0.125)
+        before = snapshot(pid)
+        for value in invalid:
+            pid.set_integral(value)
+            valid &= snapshot(pid) == before and pid.input_fault
+            for field in range(3):
+                gains = [4, 8, 2]
+                gains[field] = value
+                pid.set_gains(*gains)
+                valid &= snapshot(pid) == before and (pid.kp, pid.ki, pid.kd) == (1, 2, 0.5)
+        check(f"injection identity {dtype.__name__}", valid)
+
+        # Only exact, binary-representable inputs; each fault follows a bound proof.
+        m = float(maximum)
+        cases = [
+            (dict(kp=1), {}, (m, -m, 0.125), None),
+            (dict(kp=m, limit_out=1), {}, (2, 0, 0.125), None),
+            (dict(kd=m), {}, (0, 0, 0.125), None),
+            (dict(kd=m), {}, (0, 0, 0.125), 2),
+            ({}, dict(error_prev=m), (m, 0, 0.125), None),
+            (dict(ki=m, limit_i=1), {}, (8, 0, 0.5), None),
+            (dict(ki=4, limit_i=m), dict(integral=m), (m, 0, 0.5), None),
+            (dict(ki=m, thresh_i_sep=1), {}, (8, 0, 0.5), None),
+            (dict(kp=m, kd=m, limit_out=1), {}, (1, 0, 0.125), -1),
+            (dict(kp=m, limit_out=1), dict(integral=m), (1, 0, 0.125), None),
+            (dict(max_rate_out=m), dict(output=m), (0, 0, 0.5), None),
+            (dict(max_rate_out=m), dict(output=-m), (0, 0, 0.5), None),
+            (dict(ki=m, kd=0.5, d_filter_Tf=0.125), {}, (8, 0.25, 0.5), None),
+        ]
+        valid = True
+        for cfg, seed, row, derivative in cases:
+            pid = make(dtype, **cfg)
+            valid &= pid.initialize(**seed)
+            before = snapshot(pid)
+            valid &= pid.calc(*row, measure_dot=derivative) == before[3]
+            valid &= pid.input_fault and snapshot(pid) == before
+            pid.reset()
+            valid &= not pid.input_fault
+        check(f"arithmetic rejection identity {dtype.__name__}", valid)
+
+        pid = make(dtype, kp=1)
+        check(f"disabled ramp extreme {dtype.__name__}", pid.calc(m, 0, 0.125) == m
+              and not pid.input_fault)
+        check(f"error sum fault {dtype.__name__}", pid.calc(m, 0, 0.125) == m
+              and pid.input_fault)
+        check(f"recovery {dtype.__name__}", pid.calc(0, 0, 0.125) == 0 and pid.input_fault)
+
+        pid = make(dtype, kp=1, ki=2, kd=0.5, max_rate_out=1, d_filter_Tf=0.125)
+        pid.calc(0.5, 0.25, 0.125)
+        control = deepcopy(pid)
+        pid.calc(float("nan"), 0, 0.125)
+        check(f"hidden history continuation {dtype.__name__}",
+              pid.calc(0.25, 0.125, 0.125) == control.calc(0.25, 0.125, 0.125)
+              and snapshot(pid) == snapshot(control))
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -355,6 +448,7 @@ def main():
     validate_zero_semantics()
     validate_conditional_integration()
     validate_initialization_lifecycle()
+    validate_numeric_protection()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

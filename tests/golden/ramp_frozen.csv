@@ -2,7 +2,7 @@
 # case: ramp_frozen
 # component: ramp
 # oracle: oracle/refctl.py
-# oracle-sha256: 0fd331ccfb3f
+# oracle-sha256: 875b90942aa0
 # params: max_rate=0.0
 # tol: 1e-06
 # dev: 0.0

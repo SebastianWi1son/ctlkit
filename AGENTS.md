@@ -16,7 +16,7 @@ generated: false
 - **不许静默吞错。** 出错要么返回错误码，要么响亮地失败（NaN / 断言 / 崩溃），
   不许悄悄回退成默认值 —— 静默错比响亮错危险得多。
 - **改代码必须同步改描述它的文档**，且要在**同一次改动**里完成：
-  改行为 → 改 `docs/spec/`；改结构 → 改 `docs/README.md` §6 目录地图。
+  改行为 → 改 `docs/public/spec/`；改结构 → 改 `docs/README.md` §6 目录地图。
 - **已冻结的 API 只增不改**（v0.1.0 起，见 README「兼容政策」）：`calc` 签名、
   PID 配置/端口/状态的既有字段、五个组件公开接口、模块公开头布局。
   破坏性改动要用户明确点头并进 major。
@@ -42,7 +42,7 @@ generated: false
 
 每条测试都要过"**改坏一行 → 必须变红**"。
 
-**本项目的 oracle**：`oracle/refctl.py`（按 `docs/spec/` 独立重写，不读不调 C++ 源码）。
+**本项目的 oracle**：`oracle/refctl.py`（按 `docs/public/spec/` 独立重写，不读不调 C++ 源码）。
 规矩：
 
 - 测试只读它生成的 `tests/golden/*.csv`（已提交，CI 无需 Python）；改 oracle 后必须
@@ -54,8 +54,8 @@ generated: false
 
 ## 3. 文档
 
-- **按任务加载**：本文件 → `docs/README.md` 的阅读路由 → `docs/TODO.md` 的开放问题 → 相关组件 spec。
-  设计/调研只按需读；施工单不是执行授权。用户学习笔记若存在，只在解释/规划任务中读，修改需用户审阅。
+- **按任务加载**：本文件 → `docs/shared/README.md` → `docs/shared/OPEN_GAPS.md` → 任务相关 `docs/public/spec/`。
+  设计/调研只按需读；`docs/agent/` 是临时施工区、Git 忽略，施工单不是执行授权。解释/规划时按需读 `docs/user/`，修改需用户审阅。
 
 四类（详见 `docs/README.md`）：
 
@@ -75,7 +75,7 @@ D 施工单 用完即弃                  → 验收后移出 docs/
 
 - 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间为 `ctl` 下对应模块作用域。
 - 函数/变量 `snake_case`；类成员尾下划线 `foo_`；文件名 `snake_case`。
-- PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史原因，见 `docs/design/pid_config_and_ports.md` 的重命名计划）。
+- PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史兼容约定；以 `docs/public/spec/pid.md` 为准）。
 
 ## 5. 目录边界
 
@@ -93,6 +93,7 @@ D 施工单 用完即弃                  → 验收后移出 docs/
   CI 在 GitHub 上，拿日志要等 1~2 分钟；本地几秒就有完整输出。
 - 任何 git 操作前先 `git status`；文件移动用 `git mv`。
 - topic 分支用 `feature/`、`fix/`、`refactor/` 等用途前缀，不用 `codex/`；保留分支，只有用户明确要求才删。
+- 用户要求“收尾 topic / 分支”时，提交已验收改动并 merge 回对应 develop 分支，保留 topic 分支；push 仍需用户指示。
 
 ## 7. 错误账本
 

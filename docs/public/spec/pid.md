@@ -12,11 +12,11 @@ generated: false
 
 | 成员 | 说明 |
 |---|---|
-| `PID(const Config &)` | 配置一次注入；构造后只有增益可通过 `set_gains` 改变 |
+| `PID(const Config &)` | 配置一次注入并校验；构造后只有增益可通过 `set_gains` 改变 |
 | `CTL_NODISCARD float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
-| `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_` |
-| `void set_integral(float x)` | 积分注入（bumpless transfer）；注入值 **clamp 到 `limit_i_`**（`limit_i_ <= 0` 则不限幅） |
-| `void set_gains(const Gains &g)` | 在线改增益：**成组替换**；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
+| `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_`；配置仍非法时故障保持置位 |
+| `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值 **clamp 到 `limit_i_`**；非有限值或非法配置拒绝并置故障（`limit_i_ <= 0` 则不限幅） |
+| `void set_gains(const Gains &g)` | 在线改增益：全部有限时**成组替换**；否则整组拒绝并置故障；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
 | `CTL_NODISCARD bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
 | `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
 | `Status status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
@@ -24,7 +24,7 @@ generated: false
 
 ## 配置（`Config`，构造后仅增益可变）
 
-`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；**字段名与旧版一致，无旧路径别名**（分组设计见 `../design/pid_config_and_ports.md`）。
+`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；**字段名与旧版一致，无旧路径别名**（以本契约为准）。
 
 构造推荐**具名链式设置器**（`Config{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，名字 = 字段名去掉尾下划线）；
 结构与字段顺序冻结；C++17 下保持聚合并支持位置初始化。
@@ -35,8 +35,8 @@ generated: false
 | `limits_.limit_out_` | 0 | 输出对称限幅；**<= 0 = 不限幅**（0 语义统一，roadmap D-1） |
 | `limits_.limit_i_` | 0 | 积分项预限幅；**<= 0 = 不限幅** |
 | `tunings_.thresh_i_sep_` | 0 | 积分分离阈值；`<= 0` = 关闭分离（恒积分） |
-| `tunings_.max_rate_out_` | 0 | 输出斜坡（输出单位/秒）；`> 0` 启用，`0` = 关闭（构造期归一化为“无上限速率”传给 `Ramp`，不依赖 `Ramp` 的 `0=冻结`） |
-| `tunings_.d_filter_Tf_` | 0 | D 项一阶 LPF 时间常数；`0` = 直通 |
+| `tunings_.max_rate_out_` | 0 | 输出斜坡（输出单位/秒）；`> 0` 启用，`<= 0` = 关闭并直接旁路，不依赖 `Ramp` 的 `0=冻结` |
+| `tunings_.d_filter_Tf_` | 0 | D 项一阶 LPF 时间常数；`0` = 直通；负数拒绝 |
 | `tunings_.conditional_integration_` | false | 启用按输出限制方向判断的条件积分；false 时忽略该策略及方向反馈，保留旧路径 |
 
 具名设置器 `Config::conditional_integration(bool)` 设置上述开关。
@@ -44,17 +44,19 @@ generated: false
 ## 每拍计算（`calc(cmd, measure, dt)`）
 
 ```
-⓪ NaN/Inf 守卫：cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
+⓪ 配置/输入守卫：配置非法或 cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
                  直接返回上一拍输出（`last_output_`；代码里写成自实现的 `is_finite`，不引 <cmath>）
      ⚠ 这一拍 `state()` / `status()` 也**保持上一拍内容不变**（含 `dt_rejected_`）——早退发生在写状态之前
 ① dt 守卫：dt < 1e-9 或 dt > 0.5（含 dt <= 0）→ dt := 0.001，并置 status().dt_rejected_
-     （下界防 1/dt 溢出污染 D 状态；上界防垃圾 dt —— 见 docs/TODO.md T2）
+     （下界防 1/dt 溢出污染 D 状态；上界防垃圾 dt）
 ② error = cmd - measure;  p_term = kp · error
-③ D 项（微分先行 + LPF）：微分来源二选一
+③ D 项（微分先行 + LPF 候选副本）：微分来源二选一
      if ports 提供了 measure_dot:                          # A1 外部微分（观测器）
          d_raw = -kd · measure_dot                         # 直接替代环内差分；符号约定 = d(measure)/dt
      else:
-         d_raw = -kd · (measure - measure_prev) / dt       # 环内差分（旧行为）；设定值不进 D
+         difference = measure - measure_prev
+         factor = -kd · (1 / dt)
+         d_raw = factor · difference                      # 保留原 float 运算顺序；设定值不进 D
      d_term = d_filter.calc(d_raw, dt)                     # Tf=0 → 直通（两条来源同样过滤波）
 ④ I 项（梯形/Tustin）：
      delta_i = ki · dt · 0.5 · (error + error_prev)
@@ -65,8 +67,8 @@ generated: false
      两者均允许时采用 i_limit
 ⑤ 合成输出：
      output = clamp(p_term + d_term + integral, ±limit_out)   # limit_out <= 0 → 不限幅
-     output = ramp_out.calc(output, dt)                       # 斜坡恒开启（关闭 → 无上限速率，直通）
-⑥ 状态更新：error_prev = error;  measure_prev = measure
+     output = ramp_candidate.calc(output, dt)                 # max_rate_out > 0 时；否则直接旁路
+⑥ 全部候选通过数值校验后一起写回：积分、滤波、斜坡、error_prev、measure_prev、state/status
 ⑦ 记录输出：last_output = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
 ```
 
@@ -107,7 +109,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `status().i_frozen_` | 本拍因**积分分离**而冻结（`\|error\| > thresh_i_sep_`）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
 | `status().dt_rejected_` | 本拍 `dt` 非法（`< 1e-9` 或 `> 0.5`，含 `<= 0`）已被替换为 `1ms`；用来区分"正常周期"与"守卫兜底" | 本拍瞬态 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
-| `input_fault()` | `calc` 收到 NaN/Inf（含外部导数），或 `initialize` 拒绝初值时置位 | **粘滞**，只有 `reset()` 清 |
+| `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，只有 `reset()` 清 |
 
 - 报告限幅钳位（`out_saturated_` / `i_saturated_`）、分离冻结（`i_frozen_`）、dt 兜底（`dt_rejected_`）与条件积分拒绝（`i_blocked_`）；
   **不报**输出斜坡（`tunings_.max_rate_out_`）—— 斜坡限的是变化率，是设计意图（roadmap D-3 的延伸：只报客观发生的事，不报设计意图）。
@@ -115,7 +117,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 ## 状态与复位
 
 - 内部状态：`integral_`、`error_prev_`、`measure_prev_`、`last_output_`、`state_` / `status_` / `input_fault_`（观测缓存）、`d_filter_`（LPF）、`ramp_out_`（Ramp）；全部私有。
-- `reset()`：上述状态全清零（含观测缓存与 `input_fault_`，等价于"从未运行过"）；**不触碰** `cfg_`。
+- `reset()`：运行状态与观测缓存清零，故障由配置有效性重设；等价于相同配置的新对象；**不触碰** `cfg_`。
 - 注意：`reset()` 后 `measure_prev_ = 0`，若首拍 measure 非 0，D 项会出现一拍脉冲
   （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时初始化测量历史或使用外部微分端口）。
 
@@ -145,17 +147,17 @@ status 全清，已有 input_fault 保留；配置保持不变。
 接管时可设误差/测量历史为当前值，用 I=实际输出−P−D 配平并检查可实现性；
 实际输出必须属于该环的坐标系与单位，外部方向反馈仍由调用方清理或重新计算。
 下一拍继续普通梯形积分、D 滤波、条件积分及输出整形，不跳过首拍积分，也不保证输出绝对不变。
-其他配置/旧注入入口与 calc 中间运算的数值守卫仍按「已知缺口」处理。
+初始化同时要求完整配置有效；拒绝策略与下节数值异常保护一致。
 
 初始化数值轨迹由 pid_initialized 黄金向量核对完整快照与瞬态标志；
 拒绝保持历史、故障生命周期、默认初始化与 reset 的等价关系由 pid_state_test 的性质验证。
-独立期望及精确预算见 [oracle 说明](../../oracle/README.md)。
+独立期望及精确预算见 [oracle 说明](../../../oracle/README.md)。
 
 状态性质由 `tests/pid_state_test.cpp` 覆盖：非法输入拍保持完整快照与瞬态标志，恢复后隐藏的滤波/斜坡历史
 与省略故障拍的运行一致；reset 后与相同配置的新对象一致；积分分离冻结和外部微分期间仍更新历史；
 瞬态标志逐拍刷新。固定输入不依赖 PID 输出；等价历史精确比较，无数值容差。
 数值输出及 output_ 快照另由现有独立 oracle 黄金向量验证。
-条件积分的 pid_conditional 黄金序列同时验证完整数值快照与全部瞬态标志；期望值的 Fraction 验证与零容差依据见 [oracle 说明](../../oracle/README.md)。
+条件积分的 pid_conditional 黄金序列同时验证完整数值快照与全部瞬态标志；期望值的 Fraction 验证与零容差依据见 [oracle 说明](../../../oracle/README.md)。
 
 ## 每拍端口（`Ports`，模块 5 · A1）
 
@@ -179,7 +181,36 @@ struct Ports {
 若系统已有观测器/状态估计器提供高质量导数（如 FOC 的速度估计），环内再差分一次是**重复劳动 + 额外噪声 + 额外相位滞后**。
 注入外部导数 = 让 D 项直接用"更干净的同一信息"，同时保留 D 滤波与微分先行的无冲击特性。
 
-## 非法输入（NaN / Inf）行为（M0 · C1）
+## 完整数值异常保护
+
+本策略覆盖 PID，包括内部 LPF/Ramp 候选；独立使用的信号/规划组件仍遵循各自契约。
+保持公开签名及字段不变，`input_fault()` 统一表示输入、配置、注入或内部运算故障。
+
+- 配置所有浮点字段必须有限，`d_filter_Tf_ >= 0`；负增益允许，有限的非正限幅/分离阈值/斜坡速率沿用关闭语义。
+  构造发现非法配置立即置故障；不会使用替代配置，`calc`、`initialize`、`set_integral` 在配置非法时拒绝更新。
+- `set_gains` 先校验三个增益，非有限时整组拒绝，旧增益和运行历史保持；有效组可以修复构造期非法增益。
+  不可在线更改的非法配置需要重建对象。有效注入不会清除已置位的故障。
+- `set_integral` 先拒绝 NaN/Inf，再对有限值执行原有限幅；拒绝时连隐藏积分都保持。
+  此入口仍仅注入积分，不刷新观测缓存；完整注入使用 `initialize`。
+- `calc` 在限幅/冻结/条件阻止之前校验已计算的中间量：误差与 P，内部差分与 D 系数/raw/滤波结果，
+  P+D，梯形误差和/积分增量/原始候选，条件积分基准，以及输出原始请求。
+  非有限候选即使本来会被限幅或丢弃，也拒绝整拍，不能靠钳位掩盖溢出。
+- 启用输出斜坡时检查 step 与两个 `last_output ± step` 边界，并校验最终输出；关闭时直接旁路并同步斜坡候选状态。
+  这消除了极大速率哨兵在极端有限输出下产生的人工限制。
+- D 滤波和斜坡只推进副本；任何拒绝均返回有限的上一拍输出，只置粘滞故障，全部数值、隐藏历史和瞬态状态不变。
+  合法输入恢复后可继续；若既有合法历史仍导致溢出，可通过完整初始化或 reset 修复运行历史。
+- `reset` 清运行历史与瞬态状态，然后按配置有效性设置故障：有效配置清故障，非法配置仍置位。
+  构造配置非法时尚无成功拍，保持输出 0；该值由初始状态定义，故障同时可见。
+- 有限但越界的 dt 保留原有显式 1ms 替代与 `dt_rejected_`；若该拍随后运算失败，瞬态标志也不写回。
+- 编译 PID 时禁止 `-ffast-math` / `-ffinite-math-only`，编译期报错；这些假设会删除非有限检查，不能承诺本契约。
+
+性质回归见 `tests/pid_numeric_test.cpp`：配置各字段、非法注入、限幅前溢出、冻结/阻止候选溢出、隐藏历史保持与恢复。
+后段拒绝用例先形成饱和/分离/条件阻止及 dt 拒绝标志，再分别触发 P、积分候选或斜坡边界失败；
+恢复时保留非零 I/D 增益，核对误差与测量历史、滤波/斜坡、完整快照和原有非零瞬态标志未被改写。
+固定输入由 IEEE binary32 上界与恒等性质构造；精确比较不使用容差。
+oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄金向量与外借尺子验收。
+
+### 非法输入（NaN / Inf）
 
 - `cmd` / `measure` / `dt` 任一非有限 → **本拍不发散**：不更新任何状态（积分、误差、测量、D 滤波、输出斜坡内部状态全部保持），
   返回上一拍输出；下一拍给合法输入即可继续，无需 `reset()`。
@@ -199,15 +230,14 @@ struct Ports {
 | 积分预限幅（而非只限输出） | 饱和期间限制积分增长（静态抗饱和） |
 | 输出斜坡在限幅之后 | 斜坡限"变化率"、限幅限"幅值"，顺序固定；饱和判定必须用在**斜坡前、限幅后**的量 |
 | dt 逐次传入（非构造固定 Ts） | 多环共用、变周期现实；守卫防除零/垃圾 dt |
-| NaN/Inf 时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；代价是多存一个 `last_output_` |
+| 数值异常时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；代价是多存一个 `last_output_` |
 | `set_integral` 注入值 clamp 到 `limit_i_` | 防"注入即 windup"；与内部预限幅语义一致（AC_PID 同款） |
 | `0` 语义统一（D-1） | 限幅类 `<= 0` = 不限幅（原来"钳死到 0"，`Config{}` 默认配置下输出恒 0，是陷阱）；阈值/速率类 `0` = 关闭；`Tf`/`range` 类 `0` 本就是自然退化值 |
-| 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 在**构造期**归一化（换成无上限速率）——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |
+| 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 由 PID 在**计算时**旁路——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |
 
 ## 已知缺口（候选清单，未实现）
 
-输入守卫只检查 `calc` 的入口值，不检查有限数运算后的溢出，也不校验配置、`set_integral` / `set_gains` 注入值。
-故有限输入或非法注入仍可能污染状态而不置 `input_fault()`；证据与待定策略见 [开放问题](../TODO.md) N3。
+数值保护已覆盖配置、注入及内部运算；下游仍负责故障后的执行器处置与物理边界验收。
 
 > 完整定义见 `../research/optimization_considerations.md`，排期见 `../roadmap.md`。
 

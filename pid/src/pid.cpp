@@ -1,50 +1,65 @@
 #include "pid/pid.hpp"
 
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
+#  error "PID numerical guards require finite-math assumptions to be disabled"
+#endif
+
 namespace ctl::pid {
 
 PID::PID(const Config &cfg)
     : cfg_(cfg),
       integral_(0.0f), error_prev_(0.0f), measure_prev_(0.0f), last_output_(0.0f),
       d_filter_(cfg.tunings_.d_filter_Tf_),
-      // PID disables the ramp with an effectively unlimited rate.
-      ramp_out_((cfg.tunings_.max_rate_out_ > 0.0f)
-                    ? cfg.tunings_.max_rate_out_ : 3.402823466e+38f) {}
+      ramp_out_(cfg.tunings_.max_rate_out_) {
+    input_fault_ = !config_valid();
+}
 
 float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
-    // Reject non-finite inputs before updating control state.
-    if (!is_finite(cmd) || !is_finite(measure) || !is_finite(dt)) {
-        input_fault_ = true;
-        return last_output_;
+    // Reject invalid configuration and inputs before touching control history.
+    if (!config_valid() || !is_finite(cmd) || !is_finite(measure) || !is_finite(dt)) {
+        return reject_tick();
     }
 
     const float *meas_dot = (ports != nullptr) ? ports->meas_dot_ : nullptr;
     if (meas_dot != nullptr && !is_finite(*meas_dot)) {
-        input_fault_ = true;
-        return last_output_;
+        return reject_tick();
     }
 
     Status next_status;
     next_status.dt_rejected_ = (dt < 1e-9f || dt > 0.5f);
     if (next_status.dt_rejected_) { dt = 0.001f; }
 
-    // Compute terms; only the derivative filter advances here.
+    // Advance local candidates; a rejected tick leaves all history untouched.
+    signal::LPF next_filter = d_filter_;
+    signal::Ramp next_ramp = ramp_out_;
     const float error = cmd - measure;
     const float p_term = cfg_.gains_.kp_ * error;
-    const float d_term = update_derivative(measure, dt, meas_dot);
-    const IntegralResult i = calc_integral_candidate(error, dt, p_term + d_term, ports);
+    float d_term;
+    if (!is_finite(error) || !is_finite(p_term)
+        || !calc_derivative(measure, dt, meas_dot, next_filter, d_term)) {
+        return reject_tick();
+    }
+    const float pd_term = p_term + d_term;
+    if (!is_finite(pd_term)) { return reject_tick(); }
 
-    // Apply amplitude limits before the output ramp.
-    const float requested = p_term + d_term + i.value_;
-    const float limited = constrainf(requested, cfg_.limits_.limit_out_);
-    const float output = ramp_out_.calc(limited, dt);
+    IntegralResult i{};
+    if (!calc_integral_candidate(error, dt, pd_term, ports, i)) {
+        return reject_tick();
+    }
 
-    next_status.i_frozen_ = i.frozen_;
-    next_status.i_saturated_ = i.saturated_;
-    next_status.out_saturated_ = (limited != requested);
-    next_status.i_blocked_ = i.blocked_;
+    float output;
+    if (!calc_output_candidate(pd_term + i.value_, dt, next_ramp,
+                               output, next_status.out_saturated_)) {
+        return reject_tick();
+    }
+
+    next_status.i_frozen_ = i.is_frozen_;
+    next_status.i_saturated_ = i.is_saturated_;
+    next_status.i_blocked_ = i.is_blocked_;
 
     // Store the selected integral, history and observation snapshot.
-    // Filter and ramp states have already advanced.
+    d_filter_ = next_filter;
+    ramp_out_ = next_ramp;
     integral_ = i.value_;
     error_prev_ = error;
     measure_prev_ = measure;
@@ -59,10 +74,14 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     return output;
 }
 
-PID::IntegralResult PID::calc_integral_candidate(float error, float dt, float pd_term,
-                                                const Ports *ports) const {
-    const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * (error + error_prev_);
+bool PID::calc_integral_candidate(float error, float dt, float pd_term,
+                                 const Ports *ports, IntegralResult &result) const {
+    const float error_sum = error + error_prev_;
+    const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * error_sum;
     const float candidate = integral_ + delta_i;
+    if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {
+        return false;
+    }
     const float limited = constrainf(candidate, cfg_.limits_.limit_i_);
     const bool accept = (cfg_.tunings_.thresh_i_sep_ <= 0.0f
         || fabs(error) <= cfg_.tunings_.thresh_i_sep_);
@@ -74,6 +93,9 @@ PID::IntegralResult PID::calc_integral_candidate(float error, float dt, float pd
 
         // Use current P/D and the stored integral, before this increment.
         const float base_output = pd_term + integral_;
+        if (!is_finite(base_output)) {
+            return false;
+        }
         const float limit = cfg_.limits_.limit_out_;
         if (limit > 0.0f) {
             limit_pos = limit_pos || base_output >= limit;
@@ -82,20 +104,67 @@ PID::IntegralResult PID::calc_integral_candidate(float error, float dt, float pd
         blocked = (limit_pos && delta_i > 0.0f) || (limit_neg && delta_i < 0.0f);
     }
 
-    IntegralResult result;
     result.value_ = accept && !blocked ? limited : integral_;
-    result.frozen_ = !accept;
-    result.saturated_ = accept && !blocked && (limited != candidate);
-    result.blocked_ = blocked;
-    return result;
+    result.is_frozen_ = !accept;
+    result.is_saturated_ = accept && !blocked && (limited != candidate);
+    result.is_blocked_ = blocked;
+    return true;
 }
 
-float PID::update_derivative(float measure, float dt, const float *meas_dot) {
-    const float inv_dt = 1.0f / dt;
-    const float raw = (meas_dot != nullptr)
-        ? -cfg_.gains_.kd_ * (*meas_dot)
-        : -cfg_.gains_.kd_ * inv_dt * (measure - measure_prev_);
-    return d_filter_.calc(raw, dt);
+bool PID::calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
+                               float &output, bool &saturated) const {
+    // Validate before clamping: saturation must not hide arithmetic overflow.
+    if (!is_finite(requested)) { return false; }
+    const float limited = constrainf(requested, cfg_.limits_.limit_out_);
+    output = limited;
+    if (cfg_.tunings_.max_rate_out_ > 0.0f) {
+        const float step = cfg_.tunings_.max_rate_out_ * dt;
+        if (!is_finite(step) || !is_finite(last_output_ + step)
+            || !is_finite(last_output_ - step)) {
+            return false;
+        }
+        output = ramp.calc(limited, dt);
+    } else {
+        // Disabled means direct output, without artificial large-rate bounds.
+        ramp.set_state(limited);
+    }
+    if (!is_finite(output)) { return false; }
+    saturated = (limited != requested);
+    return true;
+}
+
+float PID::reject_tick() {
+    input_fault_ = true;
+    return last_output_;
+}
+
+bool PID::calc_derivative(float measure, float dt, const float *meas_dot,
+                          signal::LPF &filter, float &term) const {
+    float raw;
+    if (meas_dot != nullptr) {
+        raw = -cfg_.gains_.kd_ * (*meas_dot);
+    } else {
+        const float difference = measure - measure_prev_;
+        const float factor = -cfg_.gains_.kd_ * (1.0f / dt);
+        if (!is_finite(difference) || !is_finite(factor)) { return false; }
+        raw = factor * difference;
+    }
+    if (!is_finite(raw)) { return false; }
+    term = filter.calc(raw, dt);
+    return is_finite(term);
+}
+
+bool PID::gains_valid(const Gains &g) {
+    return is_finite(g.kp_) && is_finite(g.ki_) && is_finite(g.kd_);
+}
+
+bool PID::config_valid() const {
+    const Limits &l = cfg_.limits_;
+    const Tunings &t = cfg_.tunings_;
+    return gains_valid(cfg_.gains_)
+        && is_finite(l.limit_out_) && is_finite(l.limit_i_)
+        && is_finite(t.thresh_i_sep_) && is_finite(t.max_rate_out_)
+        && is_finite(t.d_filter_Tf_) && t.d_filter_Tf_ >= 0.0f;
 }
 
 void PID::reset() {
@@ -107,14 +176,24 @@ void PID::reset() {
     ramp_out_.reset();
     state_ = State();
     status_ = Status();
-    input_fault_ = false;
+    // Reset cannot repair immutable invalid configuration.
+    input_fault_ = !config_valid();
 }
 
 void PID::set_integral(float x) {
+    if (!config_valid() || !is_finite(x)) {
+        input_fault_ = true;
+        return;
+    }
     integral_ = constrainf(x, cfg_.limits_.limit_i_);
 }
 
 void PID::set_gains(const Gains &g) {
+    // Reject the whole group, preserving all previously accepted gains.
+    if (!gains_valid(g)) {
+        input_fault_ = true;
+        return;
+    }
     cfg_.gains_ = g;
 }
 
@@ -128,11 +207,8 @@ bool PID::initialize(const InitialState &initial) {
         && is_finite(initial.output_)
         && is_finite(p_term);
 
-    const bool valid_limits = is_finite(cfg_.limits_.limit_i_)
-                           && is_finite(cfg_.limits_.limit_out_);
-
     // Reject out-of-range seeds instead of silently clamping them.
-    if (!finite || !valid_limits
+    if (!config_valid() || !finite
         || constrainf(initial.integral_, cfg_.limits_.limit_i_) != initial.integral_
         || constrainf(initial.output_, cfg_.limits_.limit_out_) != initial.output_) {
 

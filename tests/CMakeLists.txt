@@ -6,6 +6,10 @@ add_executable(pid_state_test pid_state_test.cpp)
 target_link_libraries(pid_state_test PRIVATE ctlkit::ctl)
 add_test(NAME pid_state COMMAND pid_state_test)
 
+add_executable(pid_numeric_test pid_numeric_test.cpp)
+target_link_libraries(pid_numeric_test PRIVATE ctlkit::pid)
+add_test(NAME pid_numeric COMMAND pid_numeric_test)
+
 # Namespace ownership and interface checks run in every compiler/standard job.
 add_executable(namespace_test namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE ctlkit::ctl)

@@ -29,23 +29,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # 不受管的目录：
-#   trash/     待裁决，即将整目录删除，给它补元数据没有意义
+#   trash/     可恢复的日期归档；保留原文，不作为现状入口
 #   reference/ 供应商代码（不入 git）
 #   legacy/    冻结的旧实现，只读参考（AGENTS.md：不许改）
 #   build/ 等  构建产物
+#   docs/user/ 用户自己的笔记与入口，不纳入自动门禁
 SKIP_DIRS = {"trash", "reference", "legacy", "build", "node_modules", ".git", ".venv"}
 
-# 现有路径对应 public/shared，不另建平行入口；只守结构，不判语义验收。
+# 按所有权划分的阅读入口；只守结构，不判语义验收。
 REQUIRED_ENTRIES = (
-    "AGENTS.md", "README.md", "docs/README.md", "docs/TODO.md",
-    "docs/spec/README.md", "oracle/README.md",
-    "docs/spec/pid.md", "docs/spec/lpf.md", "docs/spec/ramp.md",
-    "docs/spec/smooth_planner.md", "docs/spec/deadzone.md",
+    "AGENTS.md", "README.md", "docs/README.md", "oracle/README.md",
+    "docs/public/README.md", "docs/shared/README.md",
+    "docs/shared/OPEN_GAPS.md", "docs/public/spec/README.md",
+    "docs/public/spec/pid.md", "docs/public/spec/lpf.md", "docs/public/spec/ramp.md",
+    "docs/public/spec/smooth_planner.md", "docs/public/spec/deadzone.md",
 )
 
 
 def is_task_material(rel: Path) -> bool:
     return is_under(rel, (Path("docs/agent"),))
+
+
+def is_user_material(rel: Path) -> bool:
+    return is_under(rel, (Path("docs/user"),))
 
 
 def is_isolated_material(rel: Path) -> bool:
@@ -174,7 +180,7 @@ def collect(root: Path):
     for p in sorted(root.rglob("*.md")):
         rel = p.relative_to(root)
         if (any(part in SKIP_DIRS for part in rel.parts)
-                or is_task_material(rel) or is_under(rel, subs)):
+                or is_task_material(rel) or is_user_material(rel) or is_under(rel, subs)):
             skipped += 1
             continue
         managed.append(p)
@@ -316,8 +322,14 @@ def check(paths, root):
         in_log = "log" in p.relative_to(root).parts
         in_docs = "docs" in p.relative_to(root).parts
 
+        # R9 正式文档必须落入读者分区；旧入口不能与新入口并存。
+        parts = p.relative_to(root).parts
+        if parts[0] == "docs" and rel != "docs/README.md":
+            if len(parts) < 3 or parts[1] not in {"public", "shared", "user"}:
+                errors.append(("R9", rel, "正式文档必须归入 public/shared/user 分区"))
+
         # 入口/契约不能依赖施工材料；代码示例与历史日志不充当阅读入口。
-        if rel in REQUIRED_ENTRIES or rel.startswith("docs/spec/"):
+        if rel in REQUIRED_ENTRIES or rel.startswith("docs/public/"):
             targets = [m.group(1).strip() for m in MD_LINK.finditer(body)]
             targets.extend(tokens(body, allow_bare=False))
             for target in set(targets):
@@ -331,6 +343,10 @@ def check(paths, root):
                         continue
                     if is_isolated_material(dest):
                         errors.append(("R8", rel, f"阅读入口/契约依赖隔离材料：`{target}`"))
+                        break
+                    if (is_user_material(dest)
+                            and dest != Path("docs/user/README.md")):
+                        errors.append(("R8", rel, f"权威入口/契约依赖用户笔记：`{target}`"))
                         break
 
         # ── R1 文件头 ──
@@ -356,6 +372,8 @@ def check(paths, root):
             if cls in ("fact", "status") and in_log:
                 errors.append(("R2", rel, f"class: {cls} 不许住在 log/（log/ 只放只增不改的日志）"))
             if cls == "work":
+                if in_docs:
+                    errors.append(("R9", rel, "施工材料应放 Git 忽略的 agent/，旧稿保留在日期归档"))
                 acc = meta.get("accepted")
                 if acc not in GENERATED:
                     warnings.append(("R2", rel, "class: work 缺少 accepted: true/false（验收了吗？）"))
@@ -477,8 +495,11 @@ WHY = """\
   R6  fact 类文档不许是孤儿（必须被别处引用）                        §4 事实归属表
   R7  必需阅读入口与组件契约必须存在且可交付                        §1 阅读路由
   R8  Agent 临时材料不入库；入口/契约不依赖 agent/trash/legacy       §1 阅读路由
+      用户笔记不能成为权威入口/契约的依据                          §2 所有权
+  R9  正式文档归入 public/shared/user；施工材料隔离                 §2 分类
 
-不受管：trash/（待裁决）· reference/（供应商）· legacy/（冻结参考）· build/
+不受管：trash/（日期归档）· reference/（供应商）· legacy/（冻结参考）· build/ · docs/agent/
+        docs/user/（用户笔记与入口）；正式文档中的引用仍检查存在性与权威归属
 
 存量违规记在 scripts/doc_lint_baseline.txt（豁免清单）：只该装【有理由的例外】，
 不该装【还没修的债】—— 债要还，例外要写清理由。
@@ -506,7 +527,7 @@ def main():
     paths, skipped = collect(ROOT)
 
     if args.list:
-        print(f"受管文档 {len(paths)} 个（跳过 {skipped} 个：trash/ reference/ legacy/ build/）\n")
+        print(f"受管文档 {len(paths)} 个（跳过 {skipped} 个：归档/外部/构建/agent/user）\n")
         print(f"{'类':8s} {'生成':6s} 路径")
         for p in paths:
             meta, _ = parse_front_matter(p.read_text(encoding="utf-8", errors="replace"))
@@ -519,7 +540,7 @@ def main():
     remaining, shrunk, fixed = apply_baseline(errors)
 
     print(f"文档门禁  {ROOT.name}")
-    print(f"受管 {len(paths)} 个 md（跳过 {skipped} 个：trash/ reference/ legacy/ build/）")
+    print(f"受管 {len(paths)} 个 md（跳过 {skipped} 个：归档/外部/构建/agent/user）")
     if load_baseline():
         n_debt = sum(load_baseline().values())
         print(f"豁免清单 {len(load_baseline())} 条 / 共 {n_debt} 处（有理由的例外，不是未修的债）")

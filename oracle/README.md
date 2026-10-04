@@ -11,10 +11,10 @@ generated: false
 
 | | 内容 |
 |---|---|
-| **是** | `oracle/refctl.py` —— 按 `docs/spec/` **独立重写**的参考实现（float64 主源 + float32 仅用于推导容差） |
+| **是** | `oracle/refctl.py` —— 按 `docs/public/spec/` **独立重写**的参考实现（float64 主源 + float32 仅用于推导容差） |
 | **是** | `tests/golden/*.csv` —— 由它生成、已提交的黄金向量；CI 不需要 Python 即可回归 |
 | **不是** | 不是被测代码的另一种写法：它**不读、不调** `inc/` 下的 C++ 源码，也不把 C++ 输出当输入 |
-| **不是** | 不是规范本身：规范在 `docs/spec/`；oracle 是规范的**可执行版本**（两者不一致时以 spec 为准并修 oracle） |
+| **不是** | 不是规范本身：规范在 `docs/public/spec/`；oracle 是规范的**可执行版本**（两者不一致时以 spec 为准并修 oracle） |
 
 ## 2. 三条铁律（对应 AGENTS.md §2）
 
@@ -49,7 +49,7 @@ cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on
 - `simple_pid`（MIT，Python 生态最常用的 PID）：本机无 pip、装不上；且它是**矩形积分**，
   与本库的梯形积分不同源，即使装上也只能做受限子集对比。不列为 oracle。
 - SimpleFOC `PIDController`（MIT）：语义最近（同为 Tustin + 限幅 + 斜坡），但与本库血缘过近
-  （本地实现极可能受其影响）——**同源风险**，只作语义参考（见 `docs/research/`），不作 oracle。
+  （本地实现极可能受其影响）——**同源风险**，只作语义参考（见 `docs/shared/research/`），不作 oracle。
 - ArduPilot `AC_PID`：**GPLv3**，代码不可借用；只作语义参考（条件积分/外部 limit 反馈）。
 - 精确有理数版虽在 `validate_oracle.py` 内，但它是**验证工具**不是第二 oracle：
   黄金向量只由 `refctl.py` 生成，保持"唯一"。
@@ -120,7 +120,7 @@ pid_conditional 与 pid_initialized 固定序列单独使用 tol=0：Fraction �
 - **精度**：oracle 主源是 float64；float32 仅用于推导容差，不是被测实现的镜像。
 
 PID 黄金回归同时核对返回值与 output_ 快照，沿用 CSV 的独立容差。
-状态关系另见 [PID 契约](../docs/spec/pid.md)「状态与复位」及 `tests/pid_state_test.cpp`：
+状态关系另见 [PID 契约](../docs/public/spec/pid.md)「状态与复位」及 `tests/pid_state_test.cpp`：
 它验证不变性与等价历史，不生成数值期望或控制输入，也不把两个实现互相当 oracle。
 
 条件积分的黄金组件 pid_conditional 覆盖完整快照和五个瞬态标志，固定输入还携带外部导数来源与正/负限制位。
@@ -131,6 +131,13 @@ PID 黄金回归同时核对返回值与 output_ 快照，沿用 CSV 的独立�
 条件积分、分离/钳位与不限幅；全部数值状态和瞬态标志借 Fraction 逐拍交叉验证。
 初始缓存、拒绝不部分写入、限幅边界、默认初始化和故障/reset 生命周期另有状态性质验证；
 黄金读取器要求五个初值参数完整，缺任何一项均拒绝。
+
+数值异常由 `tests/pid_numeric_test.cpp` 验证 IEEE binary32 上界、拒绝恒等性质、隐藏历史恢复与配置/注入生命周期。
+`tests/test_pid_numeric_mutations.py` 在临时目录编译单处缺陷，要求性质测试退出非零；另验证不安全数学编译模式被明确拒绝。
+后段拒绝性质测试使用非零 I/D 增益恢复，并在故障前形成非零瞬态标志；变异另注入后段误差/测量历史写入及标志清空，验证这些缺陷被检出。
+变异依赖源码锚点，内部重命名或提取函数时必须同步更新；运行前检查全部锚点，失效显式报错。
+CI 在 GCC/Clang C++17 下执行两者。oracle 的 validate_numeric_protection 独立借 Fraction 推导最大有限值与溢出输入，
+在 float32/float64 下核对拒绝恒等性质。异常用例无需添加含 NaN 的 CSV；正常黄金序列继续生成并回归。
 
 ## 8. 可复现性
 

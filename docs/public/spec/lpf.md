@@ -29,7 +29,7 @@ return prev_
 ```
 
 - `Tf = 0` → `alpha = 1` → **直通**（`dt/(0+dt)`，无除零）；这是 0=disabled 语义的原始出处。
-- **无 dt 守卫**：`calc` 不检查 `dt`；调用方必须保证 `dt > 0`（`dt = 0` 会得到 `alpha = 0`，输出冻结；`dt = NaN` → 输出 NaN（无守卫，见 docs/TODO.md T8）；
+- **无 dt 守卫**：`calc` 不检查 `dt`；调用方必须保证 `dt > 0`（`dt = 0` 会得到 `alpha = 0`，输出冻结；`dt = NaN` → 输出 NaN（无守卫）；
   `dt < 0` 行为未定义）。这是与 PID 的刻意差异——LPF 是最底层原语，不做策略性兜底。
 
 ## 状态与复位
@@ -39,9 +39,9 @@ return prev_
 
 ## 用法约定
 
-- PID 的 D 项滤波（`d_filter_Tf_` 透传给内部 LPF）。
+- PID 的 D 项滤波（`d_filter_Tf_` 校验后用于内部 LPF；PID 的候选/拒绝策略见 [PID 契约](pid.md)）。
 - SmoothPlanner 的两级圆角（同一 `Tf` 先用两级，构成二阶低通）。
-- 与 Ramp 的 0 语义**不同**：LPF 的 0 = 直通；Ramp 的 0 = 冻结（见 `ramp.md`；0 语义已定案，docs/roadmap.md §6 D-1）。
+- 与 Ramp 的 0 语义**不同**：LPF 的 0 = 直通；Ramp 的 0 = 冻结（见 `ramp.md`；0 语义已定案，docs/shared/roadmap.md §6 D-1）。
 
 ## 变更历史
 

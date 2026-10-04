@@ -6,7 +6,7 @@ generated: false
 
 > 本目录是 ctlkit 的**唯一事实源**：描述每个组件「现在是什么行为」。
 > 与源码不一致时以源码为准，并**立即**修正本目录；任何行为改动必须同步更新本目录 + `tests/`。
-> 未来打算怎么做（设计稿）在 `../design/`；为什么这么做（调研）在 `../research/`；排期在 `../roadmap.md`。
+> 能力候选与调研从 [维护者入口](../../shared/README.md) 按需加载；旧草案不是现状契约。
 >
 > **期望值来源**：`tests/` 里的数值期望**只**从 `oracle/` 生成的黄金向量（`tests/golden/*.csv`）读；
 > oracle 的定义、外借尺子与容差推导见 `oracle/README.md`（规则见 `AGENTS.md` §2）。

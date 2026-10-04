@@ -50,6 +50,8 @@ jobs:
         run: cmake --build build --parallel
       - name: 测试
         run: ctest --test-dir build --output-on-failure
+      - name: 数值保护变异与编译模式反例
+        run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
       - name: 黄金读取器损坏输入反例
         run: python3 tests/test_golden_cli.py build/tests/golden_test
       - name: 单模块消费构建
