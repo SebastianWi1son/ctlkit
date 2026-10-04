@@ -2,7 +2,7 @@
 
 // ctlkit —— 嵌入式实时控制原语（上游库）
 // PID 支撑类型（配置 / 每拍端口 / 观测记录）：与类定义分离，下游读类型不必翻类实现
-// 行为契约：docs/spec/pid.md ｜ 设计：docs/design/pid_config_and_ports.md
+// 行为契约：docs/public/spec/pid.md
 //
 // 命名与冻结：对外数据记录（配置 / 端口 / 观测）字段沿用尾下划线；
 // 自 v0.1.0 起字段名与语义**冻结** —— 只增不改，破坏进 major（见 README「兼容政策」）。
@@ -24,7 +24,7 @@ struct Limits {
 
 struct Tunings {
     float thresh_i_sep_ = 0.0f;
-    float max_rate_out_ = 0.0f; // 输出斜坡速率；0 = 关闭（构造函数内归一化为“无上限速率”传给 Ramp：PID 层 0=关闭，Ramp 层 0=冻结，语义不串层）
+    float max_rate_out_ = 0.0f; // Nonpositive disables the PID output ramp.
     float d_filter_Tf_ = 0.0f;
     bool conditional_integration_ = false; // Reject increments into a limited output direction.
 };

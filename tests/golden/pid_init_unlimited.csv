@@ -2,7 +2,7 @@
 # case: pid_init_unlimited
 # component: pid_initialized
 # oracle: oracle/refctl.py
-# oracle-sha256: 0fd331ccfb3f
+# oracle-sha256: 875b90942aa0
 # params: conditional_integration=0.0 kp=2.0 ki=2.0 kd=0.25 d_filter_Tf=0.125 limit_out=-1.0 limit_i=0.0 initial_error_prev=-1.0 initial_measure_prev=2.0 initial_integral=2.0 initial_d_filter_output=0.5 initial_output=3.0
 # tol: 0.0
 # dev: 0.0

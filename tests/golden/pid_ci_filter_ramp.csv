@@ -2,7 +2,7 @@
 # case: pid_ci_filter_ramp
 # component: pid_conditional
 # oracle: oracle/refctl.py
-# oracle-sha256: 0fd331ccfb3f
+# oracle-sha256: 875b90942aa0
 # params: conditional_integration=1.0 ki=4.0 kd=0.25 limit_out=1.0 d_filter_Tf=0.125 max_rate_out=2.0
 # tol: 0.0
 # dev: 0.0

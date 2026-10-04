@@ -1,8 +1,8 @@
 // ctlkit 冒烟测试（主机端）
 //
-// 定位：验证「库能编、基本行为符合 docs/spec/」的快速回归。
+// 定位：验证「库能编、基本行为符合 docs/public/spec/」的快速回归。
 // 正式的黄金向量回归（逐拍快照、dt 扰动、饱和恢复、NaN 注入等）在 M0 建立，
-// 见 docs/roadmap.md §8 验证与回归策略。
+// 见 docs/shared/roadmap.md §8 验证与回归策略。
 //
 // 注意：本文件中的断言即当前行为契约的可执行版本；行为变更时必须同步改这里。
 
@@ -97,7 +97,7 @@ static void test_ramp() {
     CHECK(near(ramp.calc(-100.0f, 0.1f), 1.0f));   // 反向同样限速
 
     // ⚠ 现状语义：max_rate=0 → 输出冻结在 prev_（不是直通）。
-    // 0 语义定案见 docs/roadmap.md §6 D-1；定案后本断言会变。
+    // 0 语义定案见 docs/shared/roadmap.md §6 D-1；定案后本断言会变。
     ctl::signal::Ramp frozen(0.0f);
     CHECK(near(frozen.calc(5.0f, 0.1f), 0.0f));
 }

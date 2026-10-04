@@ -6,7 +6,7 @@ generated: false
 
 > 针对本库 `ctl::pid::PID`（库化前 `foc::algo::PID`）的优化候选，按"借鉴 GitHub 库 → 补全工业级能力 → 健壮性 → 诊断性"组织。
 > 每条含：动机 / 参考来源 / 改动建议（签名或伪码）/ 风险与注意 / 优先级（P0=建议近期做, P1=有场景再做, P2=可选）。
-> 落地时同步更新本库 `docs/spec/pid.md`（并参照 `docs/design/pid_config_and_ports.md`），保持"源码 + spec = 唯一事实源"。
+> 落地时同步更新本库 `docs/public/spec/pid.md`（未决事项见维护者开放问题入口），保持"源码 + spec = 唯一事实源"。
 
 ---
 
@@ -192,7 +192,7 @@ struct PIDFlags {
 PIDFlags flags() const;   // 或逐字段 const getter
 ```
 
-- **只报「钳位」，**不报**「斜坡」与「积分分离」**（v0.1.1 修订：分离冻结已作为客观事件上报 `status().i_frozen_`；斜坡仍不报 —— 以 `docs/spec/pid.md` 为准）：
+- **只报「钳位」，**不报**「斜坡」与「积分分离」**（v0.1.1 修订：分离冻结已作为客观事件上报 `status().i_frozen_`；斜坡仍不报 —— 以 `docs/public/spec/pid.md` 为准）：
   `ramp_out_` 削的是变化率、`thresh_i_sep_` 冻结积分 —— **两者都是设计意图**（故意的慢 / 故意的冻结），
   不是饱和。把它们一起报出来只会当噪声，把真饱和淹没。
 
@@ -209,7 +209,7 @@ PIDFlags flags() const;   // 或逐字段 const getter
 - **落地位置（⚠ 上游库定案后已变更）**：`reference/` 下两份是 **本地保留的只读归档快照**（不随仓库分发），不落地。
   落地目标是 **上游库 ctlkit**（`pid/inc/pid/pid.hpp` + `pid/src/pid.cpp`）；下游消费副本为
   `cyclotron/foc/inc/foc/algo/pid.hpp` 与 `lunokhod/actuator/wheel/inc/pid.hpp`，由库统一演化后同步
-  （策略见库 `docs/roadmap.md` §6 D-6）。落地时同步本库 `docs/spec/pid.md` 与 `docs/design/pid_config_and_ports.md`。
+  （策略见库 `docs/shared/roadmap.md` §6 D-6）。落地时同步本库 `docs/public/spec/pid.md`，并核对维护者开放问题。
 
 - **优先级**：**P1**（与 B1 / D1 同期）；若先在底盘侧做残差监测，则**升 P0**。
 

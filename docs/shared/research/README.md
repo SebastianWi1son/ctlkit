@@ -6,8 +6,8 @@ generated: false
 
 > 归档目的：对比 [Liu-Curiousity/pid](https://github.com/Liu-Curiousity/pid)（GitHub 公开库）与本库
 > `ctlkit`（原 `cyclotron/foc` 自研 PID，源自 lunokhod wheel）的实现差异，沉淀**优化考量**清单。
-> 本目录是 `docs/research/`：回答「为什么这么设计」（允许过期）；
-> 现状契约在 `../spec/`，设计稿在 `../design/`，排期在 `../roadmap.md`。
+> 本目录是 `docs/shared/research/`：回答「为什么这么设计」（允许过期）；
+> 现状契约见 [契约索引](../../public/spec/README.md)，能力候选见 [路线图](../roadmap.md)。
 
 **归档日期**：2026（本次分析）
 **上游源码版本**：
@@ -17,14 +17,14 @@ generated: false
 ## 目录结构
 
 ```
-docs/research/
+docs/shared/research/
 ├── README.md                      # 本文件（归档索引）
 ├── comparison_report.md           # 对比报告（架构 / 公式 / 行为逐项对照 + 结论）
 └── optimization_considerations.md # 优化考量（可落地的改进点 + 伪码 + 风险 + 优先级）
 ```
 
 > 活代码在 各模块的公开头与实现。源码快照（第三方 `Liu-Curiousity/pid` 与历史 `cyclotron_foc` 副本）**不随仓库分发**：
-> 本地保留在 `reference/`（已 gitignore，含各自的溯源 README），仅供血缘考古， **不以它们为准**。
+> 本地仍保留在仓库根相对路径 `docs/research/reference/`（已 gitignore，含各自的溯源 README），仅供血缘考古， **不以它们为准**。
 
 ## 快速结论
 
@@ -53,4 +53,4 @@ MathWorks 等）的分层目标架构（原语 → 核心 → 增强 → 系统�
 
 - GitHub 仓库**未附带 LICENSE 文件**（头文件标注 `(c) 2025 QDrive`），此处仅作内部学习/对比归档，不直接引入商用代码。
 - 本地源码为 cyclotron 内原样快照（本地保留、不入库）；自 v0.0.1 起 **上游库 ctlkit 为准**（活代码 各模块的公开头与实现，
-  行为契约 `docs/spec/`），下游（cyclotron / lunokhod）改为从本库同步，不再各自演化。
+  行为契约 `docs/public/spec/`），下游（cyclotron / lunokhod）改为从本库同步，不再各自演化。

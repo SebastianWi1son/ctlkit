@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Compile real one-line defects in temporary sources; each must fail a property.
+
+The test never alters the working source or derives numerical expectations from it.
+Fast-math flags must fail compilation with the documented guard diagnostic.
+"""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "pid/src/pid.cpp"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cxx", required=True)
+    args = parser.parse_args()
+    source = SOURCE.read_text()
+    mutants = {
+        "constructor fault": ("input_fault_ = !config_valid();", "input_fault_ = false;", 1),
+        "calc configuration": ("!config_valid() || !is_finite(cmd)", "!is_finite(cmd)", 1),
+        "reset configuration fault": ("// Reset cannot repair immutable invalid configuration.\n    input_fault_ = !config_valid();", "// Reset cannot repair immutable invalid configuration.\n    input_fault_ = false;", 1),
+        "negative Tf": (" && t.d_filter_Tf_ >= 0.0f", "", 1),
+        "integral injection": ("!config_valid() || !is_finite(x)", "false", 1),
+        "gain group injection": ("if (!gains_valid(g))", "if (false)", 1),
+        "initialization configuration": ("!config_valid() || !finite", "!finite", 1),
+        "P clamp masks overflow": ("cfg_.gains_.kp_ * error;", "constrainf(cfg_.gains_.kp_ * error, cfg_.limits_.limit_out_);", 1),
+        "D difference clamp": ("measure - measure_prev_;", "constrainf(measure - measure_prev_, 3.402823466e+38f);", 1),
+        "D factor clamp": ("-cfg_.gains_.kd_ * (1.0f / dt);", "constrainf(-cfg_.gains_.kd_ * (1.0f / dt), 3.402823466e+38f);", 1),
+        "D raw clamp": ("if (!is_finite(raw))", "raw = constrainf(raw, cfg_.limits_.limit_out_); if (!is_finite(raw))", 1),
+        "integral candidates": ("!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)", "false", 1),
+        "conditional baseline": ("if (!is_finite(base_output))", "if (false)", 1),
+        "P/D clamp masks overflow": ("p_term + d_term;", "constrainf(p_term + d_term, cfg_.limits_.limit_out_);", 1),
+        "output request before clamp": ("if (!is_finite(requested))", "if (false)", 1),
+        "ramp boundaries": ("!is_finite(step) || !is_finite(last_output_ + step)\n            || !is_finite(last_output_ - step)", "step < 0.0f", 1),
+        "filter partial write": ("next_filter, d_term)", "d_filter_, d_term)", 1),
+        "integral fault accepted": (
+            "if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {\n        return false;",
+            "if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {\n        return true;", 1),
+        "reject error history reset": (
+            "float PID::reject_tick() {\n    input_fault_ = true;",
+            "float PID::reject_tick() {\n    input_fault_ = true; error_prev_ = 0.0f;", 1),
+        "reject measurement history reset": (
+            "float PID::reject_tick() {\n    input_fault_ = true;",
+            "float PID::reject_tick() {\n    input_fault_ = true; measure_prev_ = 0.0f;", 1),
+        "reject status reset": (
+            "float PID::reject_tick() {\n    input_fault_ = true;",
+            "float PID::reject_tick() {\n    input_fault_ = true; status_ = Status();", 1),
+        "reject fault omitted": (
+            "float PID::reject_tick() {\n    input_fault_ = true;",
+            "float PID::reject_tick() {\n    input_fault_ = false;", 1),
+        "reject output changed": (
+            "float PID::reject_tick() {\n    input_fault_ = true;\n    return last_output_;",
+            "float PID::reject_tick() {\n    input_fault_ = true;\n    return 0.0f;", 1),
+        "early dt status write": ("if (next_status.dt_rejected_) { dt = 0.001f; }", "if (next_status.dt_rejected_) { dt = 0.001f; status_ = next_status; }", 1),
+        "disabled ramp bypass": ("output = limited;", "output = ramp.calc(limited, dt);", 1),
+    }
+    # Each configuration component has its own rejection witness.
+    for term in ("g.kp_", "g.ki_", "g.kd_", "l.limit_out_", "l.limit_i_",
+                 "t.thresh_i_sep_", "t.max_rate_out_", "t.d_filter_Tf_"):
+        mutants["configuration " + term] = (f"is_finite({term})", "true", 1)
+
+    late_fault = "if (!calc_integral_candidate(error, dt, pd_term, ports, i)) {"
+    for name, write in (("error history", "error_prev_ = error;"),
+                        ("measurement history", "measure_prev_ = measure;"),
+                        ("status", "status_ = Status();")):
+        mutants["late " + name + " write"] = (late_fault, late_fault + " " + write, 1)
+
+    # Diagnose outdated anchors before compiling any mutant.
+    for name, (old, new, count) in mutants.items():
+        if source.count(old) < count:
+            raise RuntimeError("stale mutation anchor: " + name)
+
+    with tempfile.TemporaryDirectory(prefix="ctlkit_numeric_mutants_") as directory:
+        temp = Path(directory)
+        unit, binary = temp / "pid.cpp", temp / "numeric"
+        base = [args.cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
+                "-I" + str(ROOT / "pid/inc"), "-I" + str(ROOT / "signal/inc")]
+        command = base + [str(ROOT / "tests/pid_numeric_test.cpp"), str(unit),
+                          str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
+                          "-o", str(binary)]
+
+        def compile_and_run(text):
+            unit.write_text(text)
+            compiled = subprocess.run(command, capture_output=True, text=True)
+            if compiled.returncode:
+                raise RuntimeError("mutant failed to compile:\n" + compiled.stderr)
+            return subprocess.run([str(binary)], capture_output=True, text=True)
+
+        baseline = compile_and_run(source)
+        if baseline.returncode:
+            raise RuntimeError("baseline failed:\n" + baseline.stdout)
+        for name, (old, new, count) in mutants.items():
+            if old not in source:
+                raise RuntimeError("stale mutation anchor: " + name)
+            result = compile_and_run(source.replace(old, new, count))
+            if not result.returncode or "FAIL " not in result.stdout:
+                raise RuntimeError("surviving mutant: " + name)
+
+        unit.write_text(source)
+        for flag in ("-ffast-math", "-ffinite-math-only"):
+            result = subprocess.run(base + [flag, "-c", str(unit), "-o", str(temp / "guard.o")],
+                                    capture_output=True, text=True)
+            if result.returncode == 0 or "PID numerical guards require" not in result.stderr:
+                raise RuntimeError("missing finite-math build rejection: " + flag)
+    print(f"{args.cxx}: {len(mutants)} compiled mutations rejected; 2 unsafe math modes rejected")
+
+
+if __name__ == "__main__":
+    main()

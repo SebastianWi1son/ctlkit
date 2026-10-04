@@ -4,7 +4,7 @@ generated: false
 ---
 # 上游基础算法优化概念蓝图（PID 优先）
 
-> 接手入口：[开放问题与验收条件](TODO.md)。本文保留早期对照与能力候选，不作为实现状态清单；组件事实以 [契约索引](spec/README.md) 为准。
+> 接手入口：[开放问题与验收条件](OPEN_GAPS.md)。本文保留早期对照与能力候选，不作为实现状态清单；组件事实以 [契约索引](../public/spec/README.md) 为准。
 
 ### 能力扩展的开工条件
 
@@ -12,8 +12,8 @@ generated: false
 
 | 下游出现什么证据 | 才考虑什么 | 如何判断值得做 |
 |---|---|---|
-| 输出已经顶到执行器上限，误差回落后仍恢复很慢 | 接通可选条件积分的下游反馈；不够时再评估 back-calculation | 上游入口与下游验收边界见 [开放问题](TODO.md) N6；同工况比较恢复时间和误差 |
-| 暂停后恢复、重新使能或切换控制路径，需要接管非零测量/输出 | 接通已有完整初始化；精确快照和持续 tracking 另按需考虑 | 上游接口见 [PID 契约](spec/pid.md)，下游验收边界见 [开放问题](TODO.md) N7 |
+| 输出已经顶到执行器上限，误差回落后仍恢复很慢 | 接通可选条件积分的下游反馈；不够时再评估 back-calculation | 上游入口与下游验收边界见 [开放问题](OPEN_GAPS.md) N6；同工况比较恢复时间和误差 |
+| 暂停后恢复、重新使能或切换控制路径，需要接管非零测量/输出 | 接通已有完整初始化；精确快照和持续 tracking 另按需考虑 | 上游接口见 [PID 契约](../public/spec/pid.md)，下游验收边界见 [开放问题](OPEN_GAPS.md) N7 |
 | 运动或电流目标变化快，反馈滞后明显，且已有可解释的补偿量 | 前馈通道 | 对比同一轨迹的跟踪误差及限幅行为；先核对补偿与总输出限幅的顺序 |
 | 正反方向允许的输出确实不同 | 非对称限幅 | 明确正负边界并验证两方向都满足实际限制 |
 | 测量或指令出现可重复的抖动、谐振 | 按问题选信号整形或滤波组件 | 现有 LPF/Ramp/SmoothPlanner 先验证是否足够；新增滤波要比较抖动减小与响应滞后的代价 |
@@ -24,9 +24,9 @@ generated: false
 ### 近期顺序与长期候选
 
 先完成 N7 的下游生命周期/初始化验收与 N6 的下游反馈/饱和恢复联调；
-新增接口使用之前评估 N3 的配置与注入数值保护，行为改动同步收敛 N4 的独立期望与容差纪律。
+数值保护按 [PID 契约](../public/spec/pid.md) 维护；行为改动同步收敛 N4 的独立期望与容差纪律。
 N5 的文档归档要保留未解决决策，不能将旧施工单自动当成已验收。
-具体问题与完成条件只在 [开放问题](TODO.md) 维护。
+具体问题与完成条件只在 [开放问题](OPEN_GAPS.md) 维护。
 
 前馈、目标滤波、非对称限幅、分离迟滞、dt 可配置属于工况触发候选；
 持续 tracking、back-calculation、增益调度、自整定需先证明简单方案不足，不因蓝图列出就全部实施。
@@ -35,11 +35,11 @@ N5 的文档归档要保留未解决决策，不能将旧施工单自动当成�
 > 回答一个问题：把 `cyclotron/foc` 的基础算法组件（PID / LPF / Ramp）从"现状 + 候选清单"
 > 演进成一个什么样的体系？本蓝图给出 **分层目标架构、主流库对照、里程碑、关键设计决策、验证策略**。
 >
-> 输入：`docs/research/comparison_report.md`（现状）、`docs/research/optimization_considerations.md`（候选 A~E）
+> 输入：`docs/shared/research/comparison_report.md`（现状）、`docs/shared/research/optimization_considerations.md`（候选 A~E）
 > 调研：主流嵌入式/工业 PID 实现（ArduPilot、SimpleFOC、ODrive、VESC、STM32 MCSDK、MathWorks 等，见 §2）
-> 定位：本库（ctlkit）自 v0.0.1 起为 **唯一事实源**——算法源码在 `../inc` + `src/`，
-> 行为契约在 `docs/spec/`；`cyclotron/foc` 与 `lunokhod/actuator/wheel` 退化为 **下游消费副本**（同步策略见 §6 D-6）。
-> 设计稿：`docs/design/pid_config_and_ports.md`（配置分组 + 端口结构，M0~M2 落地）。
+> 定位：本库（ctlkit）自 v0.0.1 起为 **唯一事实源**——源码位置见 [目录地图](../README.md#6-目录地图)，
+> 行为契约见 [契约索引](../public/spec/README.md)；`cyclotron/foc` 与 `lunokhod/actuator/wheel` 为 **下游消费副本**（同步策略见 §6 D-6）。
+> 设计稿：旧配置与端口草案（已保留在日期归档中）（配置分组 + 端口结构，M0~M2 落地）。
 
 ---
 
@@ -174,7 +174,7 @@ N5 的文档归档要保留未解决决策，不能将旧施工单自动当成�
 
 - **D-1 `0` 语义统一 —— 已定案并落地（v0.1.0 冻结面）**
   分类：① **`0` = 不限幅**（`limit_out_` / `limit_i_`，原为“钳死到 0”）；② **`0` = 关闭特性**（`thresh_i_sep_` / `max_rate_out_`，PID 层）；
-  ③ **`0` = 自然退化值**（`d_filter_Tf_=0` 直通、`Deadzone.range=0` 直通）。原语层不动：`Ramp(0)` 仍是冻结，PID 关闭斜坡时在构造期归一化。
+  ③ **`0` = 自然退化值**（`d_filter_Tf_=0` 直通、`Deadzone.range=0` 直通）。原语层不动：`Ramp(0)` 仍是冻结，PID 关闭斜坡的当前实现以 [PID 契约](../public/spec/pid.md) 为准。
   ⚠ 行为变更点：`limit = 0` 的既有配置（包括 `Config{}` 全零——现在它是“无限制”，不再是“输出恒 0”）。下游迁移时需检查是否有依赖旧行为的配置。
 - **D-2 抗饱和路线**：条件积分（外部 limit 反馈）优先于 back-calculation。理由：
   ① 无新增调参自由度（Kb 需整定）；② 与现有"积分分离/预限幅"正交叠加容易；③ AC_PID 在
@@ -195,7 +195,7 @@ N5 的文档归档要保留未解决决策，不能将旧施工单自动当成�
 - **D-7 配置/端口结构（M0~M2 的落地形态）**：PID 配置按 `gains/limits/tuning` 分组、
   每拍输入收进 `Ports`（`calc(..., const Ports * = nullptr)`，签名从此冻结）。
   完整草案、备选方案取舍、边界判据（什么进 PID、什么外置）与迁移对照见
-  `docs/design/pid_config_and_ports.md`。
+  旧配置与端口草案（已保留在日期归档中）。
 
 ## 7. 里程碑
 
@@ -236,13 +236,13 @@ M4 依赖 M1+M2 的注入口与调参口就绪。
 
 1. **黄金向量**：固定输入序列（阶跃/斜坡 + dt 扰动）下逐拍比对。
    **已建立**（`oracle/` → `tests/golden/*.csv` → `tests/golden_test.cpp`，容差逐例推导、条数以目录为准）；
-   数值黄金快照仍主要覆盖输出；分量与完整状态序列的覆盖缺口见 [开放问题](TODO.md) N4。
+   数值黄金快照仍主要覆盖输出；分量与完整状态序列的覆盖缺口见 [开放问题](OPEN_GAPS.md) N4。
    任何 L1/L2 改动必须证明"默认关闭 = 旧版逐位一致"。
 2. **特性测试**：饱和注入（看恢复拍数）、积分分离边界抖动（B2 前后对比）、NaN 注入
    （3 拍内恢复）、bumpless 切换（注入 vs 不注入的输出跳变）。
 3. **硬件验收**（cyclotron 实机）：电流环阶跃 + 速度环打滑/堵转场景
    （D3 饱和标志 + 残差监测是判定依据，对应 lunokhod TODO P19）。
-4. **文档同步**：行为契约以本库 `docs/spec/` 为唯一事实源（本库改动先改 spec 再加回归）；
+4. **文档同步**：行为契约以本库 `docs/public/spec/` 为唯一事实源（本库改动先改 spec 再加回归）；
    下游（cyclotron 侧的 FOC_MATH_SPEC 等）改为**引用**本库 spec，不再各自维护公式副本。
 
 ## 9. 参考来源
@@ -254,8 +254,8 @@ M4 依赖 M1+M2 的注入口与调参口就绪。
 - MathWorks 2-DOF PID（设定值加权）：https://www.mathworks.com/help/control/ug/two-degree-of-freedom-2-dof-pid-controllers.html
 - Arduino PID 改进系列（Brett Beauregard，微分先行/无扰调参/积分钳制的经典出处）：http://brettbeauregard.com/blog/2011/04/improving-the-beginners-pid-introduction/
 - ESPHome PID autotuner（继电法实例）：https://api-docs.esphome.io/pid__autotuner_8cpp_source
-- 本地已有：`docs/research/comparison_report.md`、`docs/research/optimization_considerations.md`（候选 A~E 原始定义）
-- 设计稿：`docs/design/pid_config_and_ports.md`（配置分组 + 端口结构）
+- 本地已有：`docs/shared/research/comparison_report.md`、`docs/shared/research/optimization_considerations.md`（候选 A~E 原始定义）
+- 设计稿：旧配置与端口草案（已保留在日期归档中）（配置分组 + 端口结构）
 
 ## 10. 终点线判定（2026-09-17）
 
@@ -278,12 +278,12 @@ M4 依赖 M1+M2 的注入口与调参口就绪。
 | 地基要求 | 状态 |
 |---|---|
 | 组件可用且被验证 | ✅ 5 组件 · 黄金向量全绿 · smoke · 判别力实测（改坏必红） |
-| 行为契约（下游读什么） | ✅ `docs/spec/` 五份 + 全局约定 |
+| 行为契约（下游读什么） | ✅ `docs/public/spec/` 五份 + 全局约定 |
 | 下游消费方式 | ✅ 拷贝 inc 与 src 加来源戳 + diff 校验（README「下游消费方式」） |
 | 未来只拓展不破坏 | ✅ 机制已定：新特性 = config 新字段（0 = 默认关闭）+ `calc` 尾部默认参数端口；破坏性改动（分组改名 / 0 语义）已在 v0.0.x 付清 |
 | 版本与兼容承诺 | ✅ v0.1.0 冻结 + 兼容政策（minor 只增不改；breaking → major；见 README 兼容政策节） |
 | 许可 | ✅ MIT（LICENSE 为 MIT 原文；第三方范围说明在 README 许可节） |
-| 下游接入演练 | ✅ 两个仓（2026-09-17）：cyclotron/foc · lunokhod/actuator/wheel —— 均 vendor + 转发头，三条验收 + 行为逐字节复现，记录见 `docs/migration_WORK.md` §4 |
+| 下游接入演练 | ✅ 两个仓（2026-09-17）：cyclotron/foc · lunokhod/actuator/wheel —— 均 vendor + 转发头，三条验收 + 行为逐字节复现，原记录保留在日期归档中；后续迁移验收见开放问题 N9 |
 
 **判定**：🟢 **地基全部达标（2026-09-17）** —— 三项收尾（版本 / 许可 / 接入演练）已完成，下游验证做了两个仓
 （lunokhod 一侧用的是平铺具名字段写法，正好验证了迁移的机械成本）。此后只按「只增不改」拓展；

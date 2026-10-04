@@ -1,0 +1,300 @@
+#include <pid/pid.hpp>
+
+#include <cmath>
+#include <cstdio>
+#include <initializer_list>
+#include <limits>
+
+namespace {
+int failures = 0;
+#define CHECK(condition) do { if (!(condition)) { \
+    std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; \
+} } while (0)
+
+constexpr float largest = std::numeric_limits<float>::max();
+const float invalid[] = {std::numeric_limits<float>::quiet_NaN(),
+    std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
+
+bool same_state(const ctl::pid::State &a, const ctl::pid::State &b) {
+    return a.error_ == b.error_ && a.p_term_ == b.p_term_
+        && a.integral_ == b.integral_ && a.d_term_ == b.d_term_ && a.output_ == b.output_;
+}
+bool same_status(const ctl::pid::Status &a, const ctl::pid::Status &b) {
+    return a.out_saturated_ == b.out_saturated_ && a.i_saturated_ == b.i_saturated_
+        && a.i_frozen_ == b.i_frozen_ && a.dt_rejected_ == b.dt_rejected_
+        && a.i_blocked_ == b.i_blocked_;
+}
+void check_unchanged(const ctl::pid::PID &pid, const ctl::pid::PID &before) {
+    CHECK(same_state(pid.get_state(), before.get_state()));
+    CHECK(same_status(pid.status(), before.status()));
+    CHECK(pid.input_fault());
+}
+void check_continuation(ctl::pid::PID &pid, ctl::pid::PID &control) {
+    // Fixed inputs, identical accepted histories: exact equality, no tolerance.
+    const float inputs[][2] = {{0.5f, 0.25f}, {-0.25f, 0.125f}};
+    for (const auto &input : inputs) {
+        CHECK(pid.calc(input[0], input[1], 0.125f)
+            == control.calc(input[0], input[1], 0.125f));
+        CHECK(same_state(pid.get_state(), control.get_state()));
+        CHECK(same_status(pid.status(), control.status()));
+        CHECK(!control.input_fault());
+    }
+}
+
+void test_configuration() {
+    using ctl::pid::Config;
+    using Setter = Config &(Config::*)(float);
+    const Setter fields[] = {&Config::kp, &Config::ki, &Config::kd,
+        &Config::limit_out, &Config::limit_i, &Config::thresh_i_sep,
+        &Config::max_rate_out, &Config::d_filter_Tf};
+    for (Setter field : fields) {
+        for (float value : invalid) {
+            Config cfg;
+            (cfg.*field)(value);
+            ctl::pid::PID pid(cfg);
+            CHECK(pid.input_fault());
+            ctl::pid::PID before = pid;
+            CHECK(pid.calc(1.0f, 0.0f, 0.125f) == 0.0f); // No accepted tick yet.
+            check_unchanged(pid, before);
+            CHECK(!pid.initialize(ctl::pid::InitialState{}));
+            check_unchanged(pid, before);
+            pid.set_integral(1.0f);
+            check_unchanged(pid, before);
+            pid.reset();
+            CHECK(pid.input_fault());
+            CHECK(pid.calc(1.0f, 0.0f, 0.125f) == 0.0f);
+        }
+    }
+    // Negative Tf is outside the physical filter domain, including tiny values.
+    for (float tf : {-0.125f, -std::numeric_limits<float>::denorm_min()}) {
+        ctl::pid::PID pid(Config{}.d_filter_Tf(tf));
+        CHECK(pid.input_fault());
+        CHECK(!pid.initialize(ctl::pid::InitialState{}));
+        CHECK(pid.calc(1.0f, 0.0f, 0.125f) == 0.0f);
+        pid.reset();
+        CHECK(pid.input_fault());
+    }
+    // Existing finite negative gains/disabled limits and tunings remain valid.
+    ctl::pid::PID negative(Config{}.kp(-1.0f).ki(-1.0f).kd(-1.0f)
+        .limit_out(-1.0f).limit_i(-1.0f).thresh_i_sep(-1.0f).max_rate_out(-1.0f));
+    CHECK(!negative.input_fault());
+    CHECK(std::isfinite(negative.calc(0.5f, 0.25f, 0.125f)));
+    CHECK(!negative.input_fault());
+
+    // Only bad gains can be repaired in place; immutable bad tunings cannot.
+    ctl::pid::PID repaired(Config{}.kp(invalid[0]));
+    repaired.set_integral(1.0f); // Bad configuration must reject even finite injection.
+    repaired.set_gains(ctl::pid::Gains{1.0f, 0.0f, 0.0f});
+    CHECK(repaired.input_fault());
+    CHECK(repaired.calc(1.0f, 0.0f, 0.125f) == 1.0f); // P=1*1, I=D=0.
+    repaired.reset();
+    CHECK(!repaired.input_fault());
+}
+
+void test_injection() {
+    for (float limit : {0.0f, -1.0f, 0.5f}) {
+        for (float value : invalid) {
+            ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
+                .limit_i(limit).d_filter_Tf(0.125f).max_rate_out(1.0f));
+            (void)pid.calc(1.0f, 0.25f, 0.125f);
+            ctl::pid::PID before = pid;
+            pid.set_integral(value);
+            check_unchanged(pid, before);
+            check_continuation(pid, before);
+        }
+    }
+    using ctl::pid::Gains;
+    float Gains::* fields[] = {&Gains::kp_, &Gains::ki_, &Gains::kd_};
+    for (auto field : fields) {
+        for (float value : invalid) {
+            ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
+                .d_filter_Tf(0.125f).max_rate_out(1.0f));
+            (void)pid.calc(1.0f, 0.25f, 0.125f);
+            ctl::pid::PID before = pid;
+            Gains gains{4.0f, 8.0f, 2.0f}; // All differ: exposes partial group writes.
+            gains.*field = value;
+            pid.set_gains(gains);
+            check_unchanged(pid, before);
+            check_continuation(pid, before);
+        }
+    }
+    ctl::pid::PID clamp(ctl::pid::Config{}.limit_i(0.5f));
+    clamp.set_integral(largest);
+    CHECK(clamp.calc(0.0f, 0.0f, 0.125f) == 0.5f); // I clamped, P=D=0.
+    CHECK(!clamp.input_fault());
+}
+
+struct FaultCase {
+    const char *name;
+    ctl::pid::Config config;
+    ctl::pid::InitialState seed;
+    float cmd;
+    float measure;
+    float dt;
+    bool external = false;
+    float derivative = 0.0f;
+};
+void test_arithmetic() {
+    using ctl::pid::Config;
+    using ctl::pid::InitialState;
+    // Overflow fixtures follow IEEE binary32 bounds, not measured PID results:
+    // FLT_MAX*2 and FLT_MAX+FLT_MAX exceed the largest representable finite value.
+    // The same principle covers derivative factor (dt=1/8) and ramp endpoints.
+    const FaultCase cases[] = {
+        {"error", Config{}.kp(1.0f), {}, largest, -largest, 0.125f},
+        {"proportional before clamp", Config{}.kp(largest).limit_out(1.0f), {}, 2.0f, 0.0f, 0.125f},
+        {"rejected dt then overflow", Config{}.kp(largest), {}, 2.0f, 0.0f, 0.0f},
+        {"measurement difference", Config{}.kd(0.125f), InitialState{0.0f, -largest}, largest, largest, 0.125f},
+        {"derivative factor with zero difference", Config{}.kd(largest), {}, 0.0f, 0.0f, 0.125f},
+        {"internal raw derivative", Config{}.kd(0.25f).limit_out(1.0f), {}, 0.0f, largest, 0.125f},
+        {"external raw derivative", Config{}.kd(largest).limit_out(1.0f), {}, 0.0f, 0.0f, 0.125f, true, 2.0f},
+        {"error sum even with zero ki", Config{}, InitialState{largest}, largest, 0.0f, 0.125f},
+        {"integral increment before clamp", Config{}.ki(largest).limit_i(1.0f), {}, 8.0f, 0.0f, 0.5f},
+        {"integral candidate before clamp", Config{}.ki(4.0f).limit_i(largest), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
+        {"frozen candidate still checked", Config{}.ki(largest).thresh_i_sep(1.0f), {}, 8.0f, 0.0f, 0.5f},
+        {"blocked candidate still checked", Config{}.ki(largest).limit_out(1.0f).conditional_integration(true), {}, 8.0f, 0.0f, 0.5f},
+        {"P plus D before clamp", Config{}.kp(largest).kd(largest).limit_out(1.0f), {}, 1.0f, 0.0f, 0.125f, true, -1.0f},
+        {"conditional base", Config{}.kp(1.0f).ki(-4.0f).conditional_integration(true), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
+        {"final request before clamp", Config{}.kp(largest).limit_out(1.0f), InitialState{0.0f, 0.0f, largest}, 1.0f, 0.0f, 0.125f},
+        {"positive ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, largest}, 0.0f, 0.0f, 0.5f},
+        {"negative ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, -largest}, 0.0f, 0.0f, 0.5f},
+        // D filter advances locally before the later I/output fault is discovered.
+        {"late fault after filtering", Config{}.ki(largest).kd(0.5f).d_filter_Tf(0.125f).max_rate_out(1.0f), {}, 8.0f, 0.25f, 0.5f},
+    };
+    for (const FaultCase &c : cases) {
+        std::printf("arithmetic: %s\n", c.name);
+        ctl::pid::PID pid(c.config);
+        CHECK(pid.initialize(c.seed));
+        ctl::pid::PID before = pid;
+        ctl::pid::Ports ports;
+        ports.meas_dot_ = c.external ? &c.derivative : nullptr;
+        ports.limit_pos_ = true;
+        CHECK(pid.calc(c.cmd, c.measure, c.dt, &ports)
+            == c.seed.output_);
+        // Internal cases must actually use the difference path.
+        check_unchanged(pid, before);
+        // Replace large gains on both histories, preserving the filter/ramp state.
+        pid.set_gains(ctl::pid::Gains{1.0f, 0.0f, 0.0f});
+        before.set_gains(ctl::pid::Gains{1.0f, 0.0f, 0.0f});
+        if (c.config.tunings_.max_rate_out_ != largest) {
+            check_continuation(pid, before);
+        }
+        CHECK(pid.input_fault());
+        pid.reset();
+        CHECK(!pid.input_fault());
+        ctl::pid::Config restored = c.config;
+        restored.gains_ = {1.0f, 0.0f, 0.0f};
+        ctl::pid::PID fresh(restored);
+        CHECK(same_state(pid.get_state(), fresh.get_state()));
+        check_continuation(pid, fresh);
+    }
+}
+
+void test_entry_fault_history() {
+    for (float value : invalid) {
+        for (int field = 0; field < 4; ++field) {
+            ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
+                .d_filter_Tf(0.125f).max_rate_out(1.0f));
+            (void)pid.calc(1.0f, 0.25f, 0.125f);
+            ctl::pid::PID before = pid;
+            ctl::pid::Ports ports;
+            ports.meas_dot_ = &value;
+            CHECK(pid.calc(field == 0 ? value : 0.5f,
+                           field == 1 ? value : 0.25f,
+                           field == 2 ? value : 0.125f,
+                           field == 3 ? &ports : nullptr) == before.get_state().output_);
+            check_unchanged(pid, before);
+            check_continuation(pid, before);
+        }
+    }
+}
+
+void test_late_fault_preserves_history() {
+    // Nonzero I/D gains during continuation expose finite history writes.
+    // Warm each mutually exclusive I flag, plus output clipping and rejected dt.
+    // With substituted dt=1/1000, P+D=2-125/126 > 1 and delta_I=16/125 > 1/8.
+    // Separation uses error=1/2 > 1/4; the external positive limit blocks mode 2.
+    for (int mode = 0; mode < 3; ++mode) {
+        for (int stage = 0; stage < 2; ++stage) {
+            ctl::pid::Config cfg = ctl::pid::Config{}.kp(4.0f).ki(512.0f).kd(0.5f)
+                .limit_i(0.125f).limit_out(1.0f).max_rate_out(1.0f)
+                .d_filter_Tf(0.125f).thresh_i_sep(mode == 1 ? 0.25f : 0.0f)
+                .conditional_integration(mode == 2);
+            ctl::pid::PID pid(cfg);
+            ctl::pid::Ports ports;
+            ports.limit_pos_ = true;
+            (void)pid.calc(0.75f, 0.25f, 0.0f, &ports);
+            CHECK(pid.status().out_saturated_ && pid.status().dt_rejected_);
+            CHECK(pid.status().i_saturated_ == (mode == 0));
+            CHECK(pid.status().i_frozen_ == (mode == 1));
+            CHECK(pid.status().i_blocked_ == (mode == 2));
+
+            const ctl::pid::Gains fault_gains = stage == 0
+                ? ctl::pid::Gains{largest, 512.0f, 0.5f}
+                : ctl::pid::Gains{4.0f, largest, 0.5f};
+            pid.set_gains(fault_gains);
+            ctl::pid::PID before = pid;
+            // Stage 0: P overflows. Stage 1: I overflows after local D advancement.
+            CHECK(pid.calc(stage == 0 ? 2.0f : 8.5f, 0.5f, 0.5f)
+                == before.get_state().output_);
+            check_unchanged(pid, before);
+
+            const ctl::pid::Gains continuation{1.0f, 2.0f, 0.25f};
+            pid.set_gains(continuation);
+            before.set_gains(continuation);
+            check_continuation(pid, before);
+            CHECK(pid.input_fault());
+        }
+    }
+
+    // A later ramp-boundary failure must preserve previously accepted flags
+    // and ramp/filter history too. FLT_MAX/2 + FLT_MAX*0.001 is finite, while
+    // adding the next half-range step exceeds the IEEE binary32 upper bound.
+    ctl::pid::PID pid(ctl::pid::Config{}.max_rate_out(largest).d_filter_Tf(0.125f));
+    ctl::pid::InitialState seed;
+    seed.integral_ = largest;
+    seed.output_ = largest * 0.5f;
+    CHECK(pid.initialize(seed));
+    (void)pid.calc(0.0f, 0.0f, 0.0f);
+    CHECK(pid.status().dt_rejected_ && !pid.input_fault());
+    ctl::pid::PID before = pid;
+    CHECK(pid.calc(0.5f, 0.25f, 0.5f) == before.get_state().output_);
+    check_unchanged(pid, before);
+    const ctl::pid::Gains continuation{1.0f, 2.0f, 0.25f};
+    pid.set_gains(continuation);
+    before.set_gains(continuation);
+    check_continuation(pid, before);
+}
+
+void test_finite_extremes_and_recovery() {
+    // A disabled ramp is a true bypass even for outputs above its old sentinel step.
+    ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f));
+    CHECK(pid.calc(largest, 0.0f, 0.125f) == largest); // P identity, first error sum finite.
+    CHECK(!pid.input_fault());
+    // Second large error overflows the trapezoidal error sum, even with ki=0.
+    CHECK(pid.calc(largest, 0.0f, 0.125f) == largest);
+    CHECK(pid.input_fault());
+    CHECK(pid.calc(0.0f, 0.0f, 0.125f) == 0.0f);
+    CHECK(pid.input_fault());
+    pid.reset();
+    CHECK(!pid.input_fault());
+    CHECK(pid.calc(-largest, 0.0f, 0.125f) == -largest);
+    CHECK(!pid.input_fault());
+
+    // Finite rejected dt keeps the existing explicit substitution policy.
+    ctl::pid::PID timing(ctl::pid::Config{}.kp(1.0f));
+    CHECK(timing.calc(1.0f, 0.0f, -1.0f) == 1.0f);
+    CHECK(timing.status().dt_rejected_ && !timing.input_fault());
+}
+} // namespace
+
+int main() {
+    test_configuration();
+    test_injection();
+    test_arithmetic();
+    test_entry_fault_history();
+    test_late_fault_preserves_history();
+    test_finite_extremes_and_recovery();
+    std::printf("numeric protection failures: %d\n", failures);
+    return failures ? 1 : 0;
+}

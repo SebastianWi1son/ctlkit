@@ -12,7 +12,7 @@
 #  define CTL_NODISCARD
 #endif
 
-// Contract: docs/spec/pid.md. Supporting types: pid/pid_types.hpp.
+// Contract: docs/public/spec/pid.md. Supporting types: pid/pid_types.hpp.
 
 namespace ctl::pid {
 
@@ -26,20 +26,25 @@ public:
     CTL_NODISCARD bool initialize(const InitialState &initial);
     const State &get_state() const;
     Status status() const { return status_; }
-    bool input_fault() const { return input_fault_; }   // Sticky until reset().
+    bool input_fault() const { return input_fault_; }   // Reset clears the fault only with valid configuration.
 
 private:
     struct IntegralResult {
         float value_;
-        bool frozen_;
-        bool saturated_;
-        bool blocked_;
+        bool is_frozen_;
+        bool is_saturated_;
+        bool is_blocked_;
     };
 
-    IntegralResult calc_integral_candidate(float error, float dt, float pd_term,
-                                           const Ports *ports) const;
-    // Updates the derivative filter.
-    float update_derivative(float measure, float dt, const float *meas_dot);
+    bool calc_integral_candidate(float error, float dt, float pd_term,
+                                 const Ports *ports, IntegralResult &result) const;
+    bool calc_derivative(float measure, float dt, const float *meas_dot,
+                         signal::LPF &filter, float &term) const;
+    bool calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
+                               float &output, bool &saturated) const;
+    float reject_tick();
+    bool config_valid() const;
+    static bool gains_valid(const Gains &g);
 
     // Math helpers.
     static float fabs(float val);
