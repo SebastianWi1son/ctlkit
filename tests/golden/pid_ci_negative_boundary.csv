@@ -1,0 +1,18 @@
+# ctlkit-golden v1
+# case: pid_ci_negative_boundary
+# component: pid_conditional
+# oracle: oracle/refctl.py
+# oracle-sha256: 37bb529e725f
+# params: conditional_integration=1.0 ki=4.0 limit_out=0.25
+# tol: 0.0
+# dev: 0.0
+# scale: 1.0
+# columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked
+-1.0 0.0 0.125 0.0 0.0 0.0 0.0 -0.25 -1.0 -0.0 -0.25 0.0 0.0 0.0 0.0 0.0 0.0
+-1.0 0.0 0.125 0.0 0.0 0.0 0.0 -0.25 -1.0 -0.0 -0.25 0.0 0.0 0.0 0.0 0.0 1.0
+0.25 0.0 0.125 0.0 0.0 0.0 0.0 -0.25 0.25 0.0 -0.25 0.0 0.0 0.0 0.0 0.0 1.0
+1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0625 1.0 0.0 0.0625 0.0 0.0 0.0 0.0 0.0 0.0
+1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.25 1.0 0.0 0.5625 0.0 1.0 0.0 0.0 0.0 0.0
+1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.25 1.0 0.0 0.5625 0.0 1.0 0.0 0.0 0.0 1.0
+-1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.25 -1.0 -0.0 0.5625 0.0 1.0 0.0 0.0 0.0 0.0
+-1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0625 -1.0 -0.0 0.0625 0.0 0.0 0.0 0.0 0.0 0.0

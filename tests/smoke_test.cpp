@@ -402,6 +402,11 @@ static void test_config_chain_setters() {
     CHECK(near(part.limits_.limit_out_, 0.0f) && near(part.limits_.limit_i_, 0.0f));
     CHECK(near(part.tunings_.thresh_i_sep_, 0.0f) && near(part.tunings_.max_rate_out_, 0.0f) &&
           near(part.tunings_.d_filter_Tf_, 0.0f));
+    CHECK(!part.tunings_.conditional_integration_);
+    ctl::PIDConfig conditional;
+    CHECK(&conditional.conditional_integration(true) == &conditional);
+    CHECK(conditional.tunings_.conditional_integration_);
+    CHECK(!conditional.conditional_integration(false).tunings_.conditional_integration_);
 
     // 链式表达式作聚合初始化器的元素（下游 foc::Config 那种嵌套聚合的用法）
     struct Wrapper { ctl::PIDConfig pid_; float k; };
