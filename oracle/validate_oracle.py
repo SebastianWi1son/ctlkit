@@ -239,19 +239,23 @@ def validate_conditional_integration():
     from gen_golden import build_cases, run_pid_conditional
     from refctl import F32
 
-    print("\n③++++ 条件积分完整状态 vs Fraction（可精确表示的固定输入）")
+    print("\n③++++ 条件积分/初始化完整状态 vs Fraction（可精确表示的固定输入）")
 
     def bound(value, limit):
         return min(limit, max(-limit, value)) if limit > 0 else value
 
     for case in build_cases():
-        if case["component"] != "pid_conditional":
+        if case["component"] not in ("pid_conditional", "pid_initialized"):
             continue
         config = case["params"]
         p = {name: Fr(str(config.get(name, 0))) for name in
              ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
               "max_rate_out", "d_filter_Tf")}
         integral = previous_error = previous_measure = filtered_d = ramp = Fr(0)
+        if case["component"] == "pid_initialized":
+            previous_error, previous_measure, integral, filtered_d, ramp = (
+                Fr(str(config["initial_" + name])) for name in
+                ("error_prev", "measure_prev", "integral", "d_filter_output", "output"))
         exact = []
         for row in case["rows"]:
             cmd, measure, period, derivative = map(lambda value: Fr(str(value)), row[:4])
@@ -299,6 +303,48 @@ def validate_conditional_integration():
             check(f"{case['name']} {dtype.__name__}", actual == expected)
 
 
+def validate_initialization_lifecycle():
+    from copy import deepcopy
+    from refctl import F32
+
+    print("\n③+++++ 初始化缓存、拒绝与故障生命周期")
+    seed = dict(error_prev=0.25, measure_prev=0.5, integral=0.125,
+                d_filter_output=0.125, output=0.5)
+
+    def snapshot(pid):
+        return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
+                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked)
+
+    for dtype in (F64, F32):
+        pid = PID(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
+        pid.calc(float("nan"), 0.0, 0.125)
+        check(f"initialize {dtype.__name__} accepted", pid.initialize(**seed))
+        expected_cache = tuple(map(float, (Fr(1, 4), Fr(1, 2), Fr(1, 8), Fr(1, 8), Fr(1, 2))))
+        check(f"initialize {dtype.__name__} Fraction cache",
+              tuple(map(float, (pid.error, pid.p_term, pid.integral, pid.d_term, pid.last_output)))
+              == expected_cache)
+        check(f"initialize {dtype.__name__} sticky fault", pid.input_fault)
+        rejected = True
+        for field in seed:
+            for value in (float("nan"), float("inf"), -float("inf")):
+                bad = {**seed, field: value}
+                before = snapshot(pid)
+                rejected &= not pid.initialize(**bad) and snapshot(pid) == before
+        for field in ("integral", "output"):
+            for value in (-2.0, 2.0):
+                before = snapshot(pid)
+                rejected &= not pid.initialize(**{**seed, field: value}) and snapshot(pid) == before
+        check(f"initialize {dtype.__name__} rejects without partial writes", rejected)
+        control = deepcopy(pid)
+        check(f"initialize {dtype.__name__} continuation",
+              pid.calc(1.0, 0.5, 0.125) == control.calc(1.0, 0.5, 0.125)
+              and snapshot(pid) == snapshot(control))
+        pid.reset()
+        fresh = PID(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
+        check(f"initialize {dtype.__name__} reset", not pid.input_fault and snapshot(pid) == snapshot(fresh))
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -308,6 +354,7 @@ def main():
     validate_nan_guard()
     validate_zero_semantics()
     validate_conditional_integration()
+    validate_initialization_lifecycle()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

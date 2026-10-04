@@ -2,7 +2,7 @@
 # case: pid_ci_exact_boundary
 # component: pid_conditional
 # oracle: oracle/refctl.py
-# oracle-sha256: 37bb529e725f
+# oracle-sha256: 0fd331ccfb3f
 # params: conditional_integration=1.0 ki=4.0 limit_out=0.25
 # tol: 0.0
 # dev: 0.0

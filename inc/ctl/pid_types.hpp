@@ -76,4 +76,13 @@ struct PIDStatus {
     bool i_blocked_ = false;                // This tick's increment was rejected by conditional integration.
 };
 
+struct PIDInitialState {
+    float error_prev_ = 0.0f;
+    float measure_prev_ = 0.0f;
+    float integral_ = 0.0f;
+    float d_filter_output_ = 0.0f;
+    float output_ = 0.0f;
+};
+
+
 }  // namespace ctl

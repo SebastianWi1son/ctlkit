@@ -1,0 +1,14 @@
+# ctlkit-golden v1
+# case: pid_init_trapezoid
+# component: pid_initialized
+# oracle: oracle/refctl.py
+# oracle-sha256: 0fd331ccfb3f
+# params: conditional_integration=0.0 ki=2.0 initial_error_prev=1.0 initial_measure_prev=0.0 initial_integral=0.25 initial_d_filter_output=0.0 initial_output=0.25
+# tol: 0.0
+# dev: 0.0
+# scale: 1.0
+# columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked
+0.5 0.0 0.125 0.0 0.0 0.0 0.0 0.4375 0.5 0.0 0.4375 0.0 0.0 0.0 0.0 0.0 0.0
+0.5 0.0 0.125 0.0 0.0 0.0 0.0 0.5625 0.5 0.0 0.5625 0.0 0.0 0.0 0.0 0.0 0.0
+-0.5 0.0 0.125 0.0 0.0 0.0 0.0 0.5625 -0.5 -0.0 0.5625 0.0 0.0 0.0 0.0 0.0 0.0
+-0.5 0.0 0.125 0.0 0.0 0.0 0.0 0.4375 -0.5 -0.0 0.4375 0.0 0.0 0.0 0.0 0.0 0.0
