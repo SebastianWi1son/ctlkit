@@ -4,32 +4,30 @@ generated: false
 ---
 # PID — 行为契约
 
-> 源码：`inc/ctl/pid.hpp`（类）+ `inc/ctl/pid_types.hpp`（配置/端口/观测类型）+ `src/pid.cpp`
-> 血缘：lunokhod `control/wheel` → cyclotron `foc::algo::PID` → ctlkit `ctl::PID`（库化时行为未变，M0 起按本文件演进）
+> 源码：`pid/inc/pid/pid.hpp`（类）+ `pid/inc/pid/pid_types.hpp`（配置/端口/观测类型）+ `pid/src/pid.cpp`
+> 血缘：lunokhod `control/wheel` → cyclotron `foc::algo::PID` → ctlkit `ctl::pid::PID`（库化时行为未变，M0 起按本文件演进）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.4（该文档已随本库独立而退役）；精确定义**以本文为准**
 
 ## 接口
 
 | 成员 | 说明 |
 |---|---|
-| `PID(const PIDConfig &)` | 配置一次注入；构造后只有增益可通过 `set_gains` 改变 |
-| `CTL_NODISCARD float calc(cmd, measure, dt, const PIDPorts *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `PIDPorts` 加字段。返回值不可丢弃（C++17 标准属性，C++11 用 `__attribute__((warn_unused_result))` 兜底）。⚠ 兼容性提醒：C++11 路径下 GCC **不认 `(void)calc(...)` 显式丢弃**（clang 与 C++17 的 `[[nodiscard]]` 认），必须把返回值赋给变量再用 |
+| `PID(const Config &)` | 配置一次注入；构造后只有增益可通过 `set_gains` 改变 |
+| `CTL_NODISCARD float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
 | `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_` |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；注入值 **clamp 到 `limit_i_`**（`limit_i_ <= 0` 则不限幅） |
-| `void set_gains(const PIDGains &g)` | 在线改增益：**成组替换**；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
-| `CTL_NODISCARD bool initialize(const PIDInitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
-| `const PIDState &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
-| `PIDStatus status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
+| `void set_gains(const Gains &g)` | 在线改增益：**成组替换**；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
+| `CTL_NODISCARD bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
+| `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
+| `Status status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
 | `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，只有 `reset()` 清 |
 
-## 配置（`PIDConfig`，构造后仅增益可变）
+## 配置（`Config`，构造后仅增益可变）
 
-`PIDConfig` 按域分三组（`PIDGains` / `PIDLimits` / `PIDTunings`）；**字段名与旧版一致，无旧路径别名**（分组设计见 `../design/pid_config_and_ports.md`）。
+`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；**字段名与旧版一致，无旧路径别名**（分组设计见 `../design/pid_config_and_ports.md`）。
 
-构造推荐**具名链式设置器**（`PIDConfig{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，名字 = 字段名去掉尾下划线）；
+构造推荐**具名链式设置器**（`Config{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，名字 = 字段名去掉尾下划线）；
 结构与字段顺序冻结；C++17 下保持聚合并支持位置初始化。
-C++11 下配置子类型含默认成员初始化，平铺的位置初始化不能编译；使用上述具名设置器或逐字段赋值。
-设计稿 §3.3 的位置初始化描述仅适用于支持该写法的语言版本。
 
 | 字段 | 默认 | 语义 |
 |---|---|---|
@@ -41,7 +39,7 @@ C++11 下配置子类型含默认成员初始化，平铺的位置初始化不�
 | `tunings_.d_filter_Tf_` | 0 | D 项一阶 LPF 时间常数；`0` = 直通 |
 | `tunings_.conditional_integration_` | false | 启用按输出限制方向判断的条件积分；false 时忽略该策略及方向反馈，保留旧路径 |
 
-具名设置器 `PIDConfig::conditional_integration(bool)` 设置上述开关。
+具名设置器 `Config::conditional_integration(bool)` 设置上述开关。
 
 ## 每拍计算（`calc(cmd, measure, dt)`）
 
@@ -79,7 +77,7 @@ C++11 下配置子类型含默认成员初始化，平铺的位置初始化不�
 
 - limit_out_ > 0 且该请求 >= limit_out_：正方向受限；请求 <= -limit_out_：负方向受限。
 - limit_out_ <= 0：没有 PID 内部幅值限制；仍可使用端口反馈。
-- 将内部限制方向与 PIDPorts 的 limit_pos_ / limit_neg_ 分别取或。
+- 将内部限制方向与 Ports 的 limit_pos_ / limit_neg_ 分别取或。
 - 正向受限且 delta_i > 0，或负向受限且 delta_i < 0：拒绝本拍增量，保留旧积分。
   两方向均受限时阻止非零增量；delta_i == 0 不算阻止。依据增量而非 error 的符号，覆盖负 ki 与梯形跨拍误差。
 - 积分分离优先：生效时只报告 i_frozen_，不再报告条件阻止；候选未采用时 i_saturated_ 为 false。
@@ -96,9 +94,9 @@ max_rate_out_ 的斜坡不自动生成条件积分反馈。
 ## 观测出口（M1）
 
 ```cpp
-struct PIDState  { float error_, p_term_, d_term_, integral_, output_; };   // 数值快照（integral_ 即 I 项贡献）
-struct PIDStatus { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_blocked_; };  // 本拍瞬态布尔量
-// 粘滞的 input_fault 不在 PIDStatus 里（生命周期不同）—— 单独出口 bool input_fault()
+struct State  { float error_, p_term_, d_term_, integral_, output_; };   // 数值快照（integral_ 即 I 项贡献）
+struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_blocked_; };  // 本拍瞬态布尔量
+// 粘滞的 input_fault 不在 Status 里（生命周期不同）—— 单独出口 bool input_fault()
 ```
 
 | 出口 | 语义 | 生命周期 |
@@ -123,7 +121,7 @@ struct PIDStatus { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i
 
 ## 完整状态初始化
 
-PIDInitialState 提供五个有限初值：
+InitialState 提供五个有限初值：
 
 | 字段 | 用途与单位 |
 |---|---|
@@ -159,10 +157,10 @@ status 全清，已有 input_fault 保留；配置保持不变。
 数值输出及 output_ 快照另由现有独立 oracle 黄金向量验证。
 条件积分的 pid_conditional 黄金序列同时验证完整数值快照与全部瞬态标志；期望值的 Fraction 验证与零容差依据见 [oracle 说明](../../oracle/README.md)。
 
-## 每拍端口（`PIDPorts`，模块 5 · A1）
+## 每拍端口（`Ports`，模块 5 · A1）
 
 ```cpp
-struct PIDPorts {
+struct Ports {
     const float *meas_dot_ = nullptr;   // 外部微分（观测器提供）；nullptr → 用环内差分
     bool limit_pos_ = false;           // 增加输出的方向受限
     bool limit_neg_ = false;           // 减少输出的方向受限
@@ -203,7 +201,7 @@ struct PIDPorts {
 | dt 逐次传入（非构造固定 Ts） | 多环共用、变周期现实；守卫防除零/垃圾 dt |
 | NaN/Inf 时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；代价是多存一个 `last_output_` |
 | `set_integral` 注入值 clamp 到 `limit_i_` | 防"注入即 windup"；与内部预限幅语义一致（AC_PID 同款） |
-| `0` 语义统一（D-1） | 限幅类 `<= 0` = 不限幅（原来"钳死到 0"，`PIDConfig{}` 默认配置下输出恒 0，是陷阱）；阈值/速率类 `0` = 关闭；`Tf`/`range` 类 `0` 本就是自然退化值 |
+| `0` 语义统一（D-1） | 限幅类 `<= 0` = 不限幅（原来"钳死到 0"，`Config{}` 默认配置下输出恒 0，是陷阱）；阈值/速率类 `0` = 关闭；`Tf`/`range` 类 `0` 本就是自然退化值 |
 | 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 在**构造期**归一化（换成无上限速率）——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |
 
 ## 已知缺口（候选清单，未实现）
@@ -223,12 +221,12 @@ struct PIDPorts {
 
 | 版本 | 变更 |
 |---|---|
-| 0.1.1 | 新增 `PIDConfig` 具名链式设置器（8 个字段各一个；只增不改，结构仍为聚合，位置初始化不失效） |
+| 0.1.1 | 新增 `Config` 具名链式设置器（8 个字段各一个；只增不改，结构仍为聚合，位置初始化不失效） |
 | 0.1.1 | 新增 `status().i_frozen_`（分离冻结出口，与 `i_saturated_` 互补：一个答"顶住了吗"、一个答"这拍积分了吗"） |
 | 0.1.1 | 审计修复：`dt` 守卫加下界（`dt < 1e-9`）+ `status().dt_rejected_`；`i_saturated_` 改为"只报被采纳的钳位"（TODO T2/T3） |
-| 0.1.0 | M1 观测出口：`PIDState` / `PIDStatus` + `get_state()` / `status()` / `input_fault()` / `set_gains`（纯新增，行为不变） |
-| 0.1.0 | M2/A1：`PIDPorts` 首次登场（`meas_dot_` 外部微分注入）+ `calc` 签名冻结（尾部默认参数端口） |
-| 0.1.0 | 配置分组：`PIDConfig` → `PIDGains` / `PIDLimits` / `PIDTunings`（字段名不变、无旧路径别名；行为逐字等价） |
+| 0.1.0 | M1 观测出口：`State` / `Status` + `get_state()` / `status()` / `input_fault()` / `set_gains`（纯新增，行为不变） |
+| 0.1.0 | M2/A1：`Ports` 首次登场（`meas_dot_` 外部微分注入）+ `calc` 签名冻结（尾部默认参数端口） |
+| 0.1.0 | 配置分组：`Config` → `Gains` / `Limits` / `Tunings`（字段名不变、无旧路径别名；行为逐字等价） |
 | 0.1.0 | M0：「`0` 语义统一（D-1）——限幅类 `<= 0` = 不限幅；斜坡 0=关闭在构造期归一化；**行为变更点：`limit = 0` 的既有配置** |
 | 0.1.0 | M0 部分：NaN/Inf 守卫（返回上一拍输出、零污染）、`set_integral`（clamp 注入）、`CTL_NODISCARD` |
 | v0.0.1 | 库化（`foc::algo` → `ctl`），行为未变 |

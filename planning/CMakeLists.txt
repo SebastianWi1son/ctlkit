@@ -1,0 +1,5 @@
+add_library(ctl_planning STATIC src/smooth_planner.cpp)
+add_library(ctlkit::planning ALIAS ctl_planning)
+target_include_directories(ctl_planning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc)
+target_compile_features(ctl_planning PUBLIC cxx_std_17)
+target_link_libraries(ctl_planning PUBLIC ctlkit::signal)

@@ -9,7 +9,7 @@
 // 区外原样；range <= 0 时软分支恒不成立 → 天然直通，无除零。
 // 注意：这是库内唯一直接使用 <cmath> 的组件（其余组件自带 float 原语）。
 
-namespace ctl {
+namespace ctl::signal {
 
 class Deadzone {
 public:
@@ -20,6 +20,4 @@ private:
     bool soft_;
 };
 
-
-
-}  // namespace ctl
+}  // namespace ctl::signal

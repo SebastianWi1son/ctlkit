@@ -36,8 +36,8 @@ git rev-parse HEAD                  # 记到 §4 记录表（回滚用）
 | 方式 | 做法 | 校验 |
 |---|---|---|
 | ① 散拷贝（roadmap D-6 原方案） | 按下游现有布局散放文件，每个文件头加来源戳 `// from ctlkit vX.Y.Z` | `scripts/downstream_diff.py`（无 vendor 目录时全树按文件名比对） |
-| ② 整目录 vendor | 下游建 `third_party/ctlkit/`，上游 `inc/` + `src/` 整个放进去 + `VERSION` 记来源（**记实际来源**：发布版记 `vX.Y.Z (sha)`，未发布就记分支 + sha，别写成版本号骗人） | 同上（vendor 目录逐字比对） |
-| ③ **vendor + 转发头（本次采用）** | 在 ② 基础上，把下游旧位置的 `algo/*.hpp` 改成**转发头**：`#include "ctl/x.hpp"` + `using ctl::X;`，文件里带标记行 `// ctlkit-forwarder` | 校验脚本除 vendor 比对，还要求旧位置的同名文件**要么删掉、要么带标记且真转发** |
+| ② 整目录 vendor | 下游建 `third_party/ctlkit/`，上游模块目录与版本头整个放进去 + `VERSION` 记来源（**记实际来源**：发布版记 `vX.Y.Z (sha)`，未发布就记分支 + sha，别写成版本号骗人） | 同上（vendor 目录逐字比对） |
+| ③ **vendor + 转发头（本次采用）** | 在 ② 基础上，把下游旧位置的 `algo/*.hpp` 改成**转发头**：`#include "pid/pid.hpp"` + `using ctl::pid::PID;`（其他类型按模块映射），文件里带标记行 `// ctlkit-forwarder` | 校验脚本除 vendor 比对，还要求旧位置的同名文件**要么删掉、要么带标记且真转发** |
 
 **③ 相对 ② 多买到两样**：下游调用点（含应用侧）的 `#include "algo/pid.hpp"` 与 `foc::algo::PID` 等名字**都不用改**；
 升级上游 = 只重拷 vendor 目录。代价是多一层 5 个文件的转发头（每个 ~10 行，不含逻辑）。
@@ -45,25 +45,25 @@ git rev-parse HEAD                  # 记到 §4 记录表（回滚用）
 回滚：删 `third_party/ctlkit/` + `git checkout <基线 sha> -- .`。
 
 **变体 ③b：下游组件在全局命名空间时**（lunokhod 的 `actuator/wheel` 即如此 —— 历史上就没有 namespace）。
-转发头里的 `using` 就写成全局的（`using ctl::PID;`）→ 消费方（`wheel.hpp` / `chassis_loop` / `fw_poc`）零改动。
+转发头里的 `using` 就写成全局的（`using ctl::pid::PID;`）→ 消费方（`wheel.hpp` / `chassis_loop` / `fw_poc`）零改动。
 这是**继承历史**而非新增风险（迁移前这些名字本来就在全局）；要根治得给下游组件加 namespace，属它自己的破坏性变更。
 
 ### 2.2 接构建
 
-- include 指向 `.../ctlkit/inc`；编译 `.../ctlkit/src/*.cpp`。
+- 新模块目录与目标依赖统一见 [契约索引](spec/README.md)，旧整体 inc/src 布局已在 1.0.0 迁移。
 - **用转发头（③）时**：下游源码的 include 与命名空间都不用改，只需把上游 `inc/` 加进 include 路径。
-- 不用转发头时：包含路径从 `foc/algo/pid.hpp` 改成 `ctl/pid.hpp`（其余组件同理）。
+- 不用转发头时：包含路径从 `foc/algo/pid.hpp` 改成 `pid/pid.hpp`（其余组件同理）。
 
 ### 2.3 改调用点（唯一要动业务代码的地方）
 
-- 命名空间：`foc::algo::PID` → `ctl::PID`（LPF/Ramp/SmoothPlanner/Deadzone 同理）。**用转发头方案时这步免了**：
-  旧名保留为别名（`using ctl::PID;`）。
+- 命名空间：`foc::algo::PID` → `ctl::pid::PID`（LPF/Ramp/SmoothPlanner/Deadzone 同理）。**用转发头方案时这步免了**：
+  旧名保留为别名（`using ctl::pid::PID;`）。
 - ⚠ **裸 `calc()` 调用要补断言**：上游 `calc` 带 `nodiscard` → 下游「只驱动不断言」的写法在 `-Werror` 下直接报错。
   cyclotron/foc 没有这种调用（返回值都用）；lunokhod 有 3 处，迁移时补成可解析推导的断言（与同文件既有算例一致）。
 - ⚠ **配置写法要动**（③ 也躲不掉）：字段从平铺变分组（`cfg.limit_out_` → `cfg.limits_.limit_out_`）。
   两种可选写法：① 逐字段（`cfg.limits_.limit_out_ = 3.0f;`，编译器逐条点名，散点最省心）；
-  ② 上游 v0.1.1 起的**具名链式**（`PIDConfig{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，密集块最清楚）。
-  位置初始化（`PIDConfig{a, b, ...}`）**仍能编译**（组内顺序 = 老顺序），但只能靠数位置读 → 新代码别再这么写。
+  ② 上游 v0.1.1 起的**具名链式**（`Config{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，密集块最清楚）。
+  位置初始化（`Config{a, b, ...}`）**仍能编译**（组内顺序 = 老顺序），但只能靠数位置读 → 新代码别再这么写。
 - 已知调用点（cyclotron）：`current_loop.cpp` 的 iq/id 电流环 —— **签名向后兼容，`calc(cmd, measure, dt)` 不用改**；`foc.hpp` 的 `algo::Deadzone deadzone_`。
 - ⚠ **0 语义变更点**：`limit = 0` 的配置从"钳死到 0"变成"不限幅"——逐个核对下游配置（已知 FOC 电流环是非零限幅，不受影响）。`max_rate_out = 0` 含义不变（仍是"关闭斜坡"）。
 
@@ -93,7 +93,7 @@ diff /tmp/pre.txt /tmp/post.txt && echo 行为零漂移
 
 ### 2.5 记录与回滚
 
-- 记录：上游 sha + 下游基线 sha + 版本（`inc/ctl/version.hpp` 为准）+ 三条校验结论 → §4。
+- 记录：上游 sha + 下游基线 sha + 版本（`version.hpp` 为准）+ 三条校验结论 → §4。
 - 回滚：散拷贝方式 `git checkout <基线 sha> -- .`；vendor 方式直接删 `third_party/ctlkit/`。
 
 ## 3. 风险与对策

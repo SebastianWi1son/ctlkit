@@ -1,0 +1,5 @@
+add_library(ctl_pid STATIC src/pid.cpp)
+add_library(ctlkit::pid ALIAS ctl_pid)
+target_include_directories(ctl_pid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc)
+target_compile_features(ctl_pid PUBLIC cxx_std_17)
+target_link_libraries(ctl_pid PUBLIC ctlkit::signal)

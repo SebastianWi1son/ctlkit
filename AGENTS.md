@@ -10,7 +10,7 @@ generated: false
 
 ## 1. 铁律
 
-- **源码由人写，测试由 AI 写。** AI 默认只读源码；`inc/` 与 `src/`（受保护的源码目录）下的文件
+- **源码由人写，测试由 AI 写。** AI 默认只读源码；各模块的 `inc/` 与 `src/`（受保护的源码目录）下的文件
   只有用户明确指示才能改。
 - **不许猜。** 不确定就说不确定，别编一个看起来对的答案。
 - **不许静默吞错。** 出错要么返回错误码，要么响亮地失败（NaN / 断言 / 崩溃），
@@ -18,7 +18,7 @@ generated: false
 - **改代码必须同步改描述它的文档**，且要在**同一次改动**里完成：
   改行为 → 改 `docs/spec/`；改结构 → 改 `docs/README.md` §6 目录地图。
 - **已冻结的 API 只增不改**（v0.1.0 起，见 README「兼容政策」）：`calc` 签名、
-  `PIDConfig`/`PIDPorts`/`PIDState`/`PIDStatus` 既有字段、五个组件公开接口、`inc/ctl/` 布局。
+  PID 配置/端口/状态的既有字段、五个组件公开接口、模块公开头布局。
   破坏性改动要用户明确点头并进 major。
 
 ## 2. oracle 规则（写测试时必须守）
@@ -73,15 +73,15 @@ D 施工单 用完即弃                  → 验收后移出 docs/
 
 ## 4. 命名
 
-- 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间 `ctl`。
+- 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间为 `ctl` 下对应模块作用域。
 - 函数/变量 `snake_case`；类成员尾下划线 `foo_`；文件名 `snake_case`。
-- `PIDConfig` 字段是**配置**不是成员，但仍沿用尾下划线（历史原因，见 `docs/design/pid_config_and_ports.md` 的重命名计划）。
+- PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史原因，见 `docs/design/pid_config_and_ports.md` 的重命名计划）。
 
 ## 5. 目录边界
 
 | 目录 | 谁能改 |
 |---|---|
-| `inc/` · `src/`（源码） | **只有人**（AI 默认只读；改要明确指示） |
+| 各模块的 `inc/` · `src/` 及根版本头（源码） | **只有人**（AI 默认只读；改要明确指示） |
 | `tests/` · `oracle/` | AI 写 |
 | `docs/` · `scripts/` · `.github/` · `CMakeLists.txt` · `README.md` | AI 可写 |
 | `docs/research/reference/`（本地保留的归档快照，不入库） | 谁也不许改（只读） |

@@ -1,0 +1,111 @@
+"""Build real consumers with only the selected module and its dependencies."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+CONSUMERS = {
+    "all": """
+#include <pid/pid.hpp>
+#include <signal/deadzone.hpp>
+#include <planning/smooth_planner.hpp>
+#include <version.hpp>
+int main() {
+    ctl::pid::PID controller(ctl::pid::Config{});
+    ctl::signal::Deadzone deadzone;
+    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    const float shaped = deadzone.calc(0.5f);
+    const float planned = planner.calc(0.5f, 0.125f);
+    const float output = controller.calc(0.5f, 0.0f, 0.125f);
+    (void)shaped;
+    (void)planned;
+    const char *version = CTL_VERSION_STRING;
+    (void)output;
+    (void)version;
+    return 0;
+}
+""",
+    "signal": """
+#include <signal/lpf.hpp>
+#include <signal/ramp.hpp>
+#include <signal/deadzone.hpp>
+int main() {
+    ctl::signal::LPF filter(0.125f);
+    ctl::signal::Ramp ramp(1.0f);
+    ctl::signal::Deadzone deadzone;
+    filter.reset();
+    ramp.reset();
+    const float filtered = filter.calc(0.5f, 0.125f);
+    const float limited = ramp.calc(0.5f, 0.125f);
+    const float output = deadzone.calc(0.5f);
+    (void)filtered;
+    (void)limited;
+    (void)output;
+    return 0;
+}
+""",
+    "pid": """
+#include <pid/pid.hpp>
+int main() {
+    ctl::pid::PID controller(ctl::pid::Config{}.kp(1.0f));
+    const bool initialized = controller.initialize(ctl::pid::InitialState{});
+    const float output = controller.calc(0.5f, 0.0f, 0.125f);
+    (void)initialized;
+    (void)output;
+    return 0;
+}
+""",
+    "planning": """
+#include <planning/smooth_planner.hpp>
+int main() {
+    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    planner.set_state(0.5f);
+    const float output = planner.calc(1.0f, 0.125f);
+    (void)output;
+    return 0;
+}
+""",
+}
+
+
+def run(command):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(" ".join(command) + "\n" + result.stdout + result.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cxx", default="g++")
+    parser.add_argument("--std", choices=("17",), default="17")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ctlkit_module_consumers_") as temporary:
+        for module, source in CONSUMERS.items():
+            workspace = Path(temporary) / module
+            workspace.mkdir()
+            dependencies = ["signal"] if module not in ("signal", "all") else []
+            modules = dependencies + [module]
+            cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
+            for name in modules:
+                directory = ROOT if name == "all" else ROOT / name
+                cmake += f'add_subdirectory("{directory}" "{name}")\n'
+            cmake += "add_executable(consumer consumer.cpp)\n"
+            target = "ctl" if module == "all" else module
+            cmake += f"target_link_libraries(consumer PRIVATE ctlkit::{target})\n"
+            (workspace / "CMakeLists.txt").write_text(cmake)
+            (workspace / "consumer.cpp").write_text(source)
+            build = workspace / "build"
+            run(["cmake", "-S", str(workspace), "-B", str(build),
+                 "-DCMAKE_CXX_COMPILER=" + args.cxx, "-DCMAKE_CXX_STANDARD=" + args.std,
+                 "-DCMAKE_CXX_STANDARD_REQUIRED=ON", "-DCMAKE_CXX_EXTENSIONS=OFF",
+                 "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Werror"])
+            run(["cmake", "--build", str(build), "--parallel", "2"])
+            print(f"{module}: isolated consumer compiled and linked", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

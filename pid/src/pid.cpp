@@ -1,8 +1,8 @@
-#include "ctl/pid.hpp"
+#include "pid/pid.hpp"
 
-namespace ctl {
+namespace ctl::pid {
 
-PID::PID(const PIDConfig &cfg)
+PID::PID(const Config &cfg)
     : cfg_(cfg),
       integral_(0.0f), error_prev_(0.0f), measure_prev_(0.0f), last_output_(0.0f),
       d_filter_(cfg.tunings_.d_filter_Tf_),
@@ -10,7 +10,7 @@ PID::PID(const PIDConfig &cfg)
       ramp_out_((cfg.tunings_.max_rate_out_ > 0.0f)
                     ? cfg.tunings_.max_rate_out_ : 3.402823466e+38f) {}
 
-float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
+float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     // Reject non-finite inputs before updating control state.
     if (!is_finite(cmd) || !is_finite(measure) || !is_finite(dt)) {
         input_fault_ = true;
@@ -23,7 +23,7 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
         return last_output_;
     }
 
-    PIDStatus next_status;
+    Status next_status;
     next_status.dt_rejected_ = (dt < 1e-9f || dt > 0.5f);
     if (next_status.dt_rejected_) { dt = 0.001f; }
 
@@ -60,7 +60,7 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
 }
 
 PID::IntegralResult PID::calc_integral_candidate(float error, float dt, float pd_term,
-                                                const PIDPorts *ports) const {
+                                                const Ports *ports) const {
     const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * (error + error_prev_);
     const float candidate = integral_ + delta_i;
     const float limited = constrainf(candidate, cfg_.limits_.limit_i_);
@@ -105,8 +105,8 @@ void PID::reset() {
     last_output_ = 0.0f;
     d_filter_.reset();
     ramp_out_.reset();
-    state_ = PIDState();
-    status_ = PIDStatus();
+    state_ = State();
+    status_ = Status();
     input_fault_ = false;
 }
 
@@ -114,11 +114,11 @@ void PID::set_integral(float x) {
     integral_ = constrainf(x, cfg_.limits_.limit_i_);
 }
 
-void PID::set_gains(const PIDGains &g) {
+void PID::set_gains(const Gains &g) {
     cfg_.gains_ = g;
 }
 
-bool PID::initialize(const PIDInitialState &initial) {
+bool PID::initialize(const InitialState &initial) {
     // Validate before changing any control state.
     const float p_term = cfg_.gains_.kp_ * initial.error_prev_;
     const bool finite = is_finite(initial.error_prev_)
@@ -154,13 +154,13 @@ bool PID::initialize(const PIDInitialState &initial) {
     state_.d_term_ = initial.d_filter_output_;
     state_.integral_ = initial.integral_;
     state_.output_ = initial.output_;
-    status_ = PIDStatus();
+    status_ = Status();
 
     // Keep the sticky fault until reset().
     return true;
 }
 
-const PIDState &PID::get_state() const {
+const State &PID::get_state() const {
     return state_;
 }
 
@@ -179,4 +179,4 @@ bool PID::is_finite(float x) {
     return (x == x) && (x <= 3.402823466e+38f) && (x >= -3.402823466e+38f);
 }
 
-}  // namespace ctl
+}  // namespace ctl::pid

@@ -28,8 +28,8 @@ generated: false
 |---|---|---|---|
 | N1 / 已修工具缺口（验收见 oracle 说明）：黄金文件校验 | `golden_test` 读取仅含 `case: empty`、`component: pid`、`tol: 0` 三个注释头、无数据行的文件，退出 0；`parse_file` 不拒绝空序列或不合法数值尾部。损坏用例可能假绿，未发现现有 CSV 已损坏 | 空数据、缺必需元数据、非数值/残缺行、非法容差均明确非零退出；正常 CSV 仍通过，并在 CI 看守反例 | 黄金读取器现已拒绝上述坏文件；7 组黑盒反例接入全部编译器/标准组合，空数据守卫变异变红 |
 | N2 / 已修工具缺口（验收见文档入口）：本地 CI 跳过 | `ci_local.run_script` 执行不存在的命令返回 `skip`；`main` 仅累计 fail，因此全 skip 或部分 skip 可打印“全部通过——可以推了”。跳过不等于 CI 已验证；本次实际 CI 没有缺工具跳过 | 缺工具时显式报告“未完整验证”，默认非零退出；确有需要的容许跳过须显式选择；未知 job 给可读错误 | 缺工具/未知 action 默认退出非零且明确未验证；8 组反例已接入 CI，退出码守卫变异变红；行为说明见 docs/README |
-| N3 / 后续加固，输入来源改变时提前：数值污染 | `PID(PIDConfig{}.kp(1))` 收 `cmd=FLT_MAX`、`measure=-FLT_MAX`、`dt=0.001`：本拍和下一拍零输入输出均非有限，`input_fault()==false`。另以默认 PID 执行 `set_integral(NaN)` 后，合法 `calc` 输出 NaN 且 fault=false；前者是极端数值，后者需要调用方注入非法值 | 先定义配置/注入/中间溢出的策略；按 spec 独立更新 oracle 并借 Fraction/性质验证；非法值不能静默污染，正常黄金序列保持兼容；新增回归验证状态与恢复 | 修改 `inc/` / `src/` 需用户明确授权；故障返回策略和冻结 API 的兼容性需先定案；未证明真实下游会触发 |
-| N4 / 下次测试维护或行为改动前：oracle 与覆盖纪律 | `smoke_test::near` 默认裸容差 `1e-6`；收敛阶/闭环容差注释依赖 C++ 实测；黄金 `pid_flags` 仅核对两种饱和位，未逐拍核对完整 `PIDState`、`i_frozen_`、`dt_rejected_` 和复位/注入序列；这不足以断言正常结果有错 | 区分不可再分解解析值、性质测试和 golden 数值；逐项提供独立误差预算，去掉被测输出反推容差；优先补 reset 后等价新对象、故障拍不更新状态、注入/换增益生效等性质；完整数值轨迹按改动风险补 | oracle 修改后须重生成并自验；闭环性质试验的反馈输入与仓库“输入不由被测生成”规则如何适配，需用户裁定，不能自行宣布符合 |
+| N3 / 后续加固，输入来源改变时提前：数值污染 | `PID(Config{}.kp(1))` 收 `cmd=FLT_MAX`、`measure=-FLT_MAX`、`dt=0.001`：本拍和下一拍零输入输出均非有限，`input_fault()==false`。另以默认 PID 执行 `set_integral(NaN)` 后，合法 `calc` 输出 NaN 且 fault=false；前者是极端数值，后者需要调用方注入非法值 | 先定义配置/注入/中间溢出的策略；按 spec 独立更新 oracle 并借 Fraction/性质验证；非法值不能静默污染，正常黄金序列保持兼容；新增回归验证状态与恢复 | 修改 `inc/` / `src/` 需用户明确授权；故障返回策略和冻结 API 的兼容性需先定案；未证明真实下游会触发 |
+| N4 / 下次测试维护或行为改动前：oracle 与覆盖纪律 | `smoke_test::near` 默认裸容差 `1e-6`；收敛阶/闭环容差注释依赖 C++ 实测；黄金 `pid_flags` 仅核对两种饱和位，未逐拍核对完整 `State`、`i_frozen_`、`dt_rejected_` 和复位/注入序列；这不足以断言正常结果有错 | 区分不可再分解解析值、性质测试和 golden 数值；逐项提供独立误差预算，去掉被测输出反推容差；优先补 reset 后等价新对象、故障拍不更新状态、注入/换增益生效等性质；完整数值轨迹按改动风险补 | oracle 修改后须重生成并自验；闭环性质试验的反馈输入与仓库“输入不由被测生成”规则如何适配，需用户裁定，不能自行宣布符合 |
 | N5 / 现在收敛入口，归档待审：文档生命周期 | 旧 TODO 把已修 T1~T9 留在“待办”；`typing_WORK` 模块 4 写“下一个候选”，而 `PID::get_state/status/set_gains` 已在源码。`accepted:false` 无法单靠门禁证明施工尚未完成 | 人审旧施工单的未解决决策；稳定事实留在 spec，历史证据可恢复归档；入口只导向开放问题；缩减常驻规则的认知负担且保留源码边界和只增账本 | 不自动视为已获用户验收；本次保留旧文件并提示其用途，归档待审阅；新流程的实际任务/push/恢复验收尚未发生 |
 
 下游明确提出的新验收条件：
@@ -72,7 +72,7 @@ N8 已完成（2026-10-04）：用户授权后整理 PID 单拍结构，公开�
 | T4 | P2 | **CI 不验证 C++11 承诺**：`cxx_std_11` 表达"至少 11"，GCC 13 默认 gnu++17 → `__attribute__((warn_unused_result))` 兜底分支永不编译 | `flags.make` 里无 `-std`；实测 `-std=c++11` 下整套测试 **全绿 0 warning**（承诺今天成立，只是没看守） | 否 | build-test 加矩阵 `{c++11, c++17} × {gcc, clang}` + `-Werror` |
 | T5 | P2 | **CI 不锁 golden ↔ oracle 同步**：改了 `oracle/refctl.py` 忘了 `oracle/gen_golden.py`，CI 不响 | 当前二者一致（重生成无 diff）；`scripts/ci_local.py` 顶部注释里提到的 golden job 实际不存在（模板残留） | 否 | 加可选 job：装 numpy/scipy → 跑 `gen_golden.py` → `git diff --exit-code tests/golden/`；并把 `ci_local.py` 的 stale 注释改掉 |
 | T6 | P3 | **来源戳机制空转**：文档承诺拷贝时打 `// from ctlkit vX.Y.Z`，但源码里一行戳都没有；而 `scripts/downstream_diff.py` 已按戳忽略 | `grep 'from ctlkit' inc src` 无结果 | 否（但下游演练（roadmap D-6）要靠它） | 演练前定稿：整目录 vendor 时**戳可省**（推荐，`migration_WORK` §2.1 方式 ②）；或按文件加戳 |
-| T7 | P3 | **版本只活在 `CMakeLists.txt` 与 CHANGELOG**：下游拷走文件后无法自证版本 | 无 `install()` / CPack / 版本宏（grep = 0） | 否 | ✅ 已补（2026-09-17）：`inc/ctl/version.hpp` 为版本唯一事实源；可选 install 规则未做（不阻塞） |
+| T7 | P3 | **版本只活在 `CMakeLists.txt` 与 CHANGELOG**：下游拷走文件后无法自证版本 | 无 `install()` / CPack / 版本宏（grep = 0） | 否 | ✅ 已补（2026-09-17）：`version.hpp` 为版本唯一事实源；可选 install 规则未做（不阻塞） |
 | T8 | P3 | **未覆盖路径**：`set_state`（仅 smoke 解析断言）、`LPF`/`Ramp` 的 `dt<=0`、`Deadzone` 的 NaN；`Ramp` 收 NaN dt 会**静默**原样输出 | 实测 `Ramp(10).calc(5, NaN) = 5` | 否（"调用方保证 dt>0"已写进 spec） | 补用例或补守卫（与 T2 同批考虑） |
 | T9 | P3 | **斜坡约束不可观测**：`out_saturated_` 只反映 `limit_out_` 钳位，斜坡减速 / 冻结不算 | 设计如此（D-3 故意不报斜坡） | 否（但 M2/F3 别拿它当"输出未受限"） | M2 条件积分另设判据（如"斜坡是否在削"） |
 
@@ -91,12 +91,12 @@ N8 已完成（2026-10-04）：用户授权后整理 PID 单拍结构，公开�
 - **T1 已补**：`tests/smoke_test.cpp` 加三个**公式级锚点**（期望值全部是外部解析真值，非本库产出）：
   ① 收敛阶 Tustin ÷4.00/3.99 vs 矩形参考 ÷2.01（容差 ±12.5%）② 二阶闭环 T(s)=100/(s+100) 解析无超调 / t_r=21.97 ms
   （实测 21.90 ms，带宽 ±5%）③ 抗饱和：反向误差后 ≤5 拍离开饱和（实测 3 拍；无抗饱和需 ~1000 拍）
-- **T2 / T2b 已补**：dt 守卫加下界 `dt < 1e-9`（`src/pid.cpp`）+ 新增 `status().dt_rejected_`（本拍是否被守卫兜底）
+- **T2 / T2b 已补**：dt 守卫加下界 `dt < 1e-9`（`pid/src/pid.cpp`）+ 新增 `status().dt_rejected_`（本拍是否被守卫兜底）
 - **T3 已补**：`i_saturated_` 改为「只报被采纳的钳位」（分离冻结不算）；并按用户决定**补上分离出口** `status().i_frozen_`（方案 B："顶住了吗"与"这拍积分了吗"各一个位，互斥）——spec / oracle / smoke 同步
-- **T4 已补**：CI build-test 改矩阵 `{g++, clang++} × {c++11, c++17}` + `-Werror`
+- **T4 已补**：CI build-test 改矩阵 `{g++, clang++} × {c++11, c++17}` + `-Werror`；这是当时的验收记录，当前语言底线与命名空间约定见 [契约索引](spec/README.md)，CI 已按当前底线更新。
 - **T5 已补**：CI 新增 `golden-sync` job（validate_oracle → gen_golden → `git diff --exit-code tests/golden/`）；
   顺手改掉 `scripts/ci_local.py` 里提到"不存在的 golden job"的 stale 注释
-- **T6 / T7 已补**：新增 `inc/ctl/version.hpp`（版本唯一事实源：`CTL_VERSION_MAJOR/MINOR/PATCH` + 派生 `CTL_VERSION_STRING`）；
+- **T6 / T7 已补**：新增 `version.hpp`（版本唯一事实源：`CTL_VERSION_MAJOR/MINOR/PATCH` + 派生 `CTL_VERSION_STRING`）；
   `CMakeLists.txt` 改从它解析 `project(VERSION)` —— 下游拷贝后可自证版本，来源戳不再是唯一手段
 - **T8 已补**：`tests/smoke_test.cpp` 新增 `test_uncovered_paths` 钉住现状（LPF `dt=0` 冻结、LPF/Deadzone 的 NaN 透传、
   Ramp 的 NaN dt 原样透传）；`docs/spec/lpf.md` 与 `docs/spec/ramp.md` 各补一句

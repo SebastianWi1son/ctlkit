@@ -1,6 +1,6 @@
-#include "ctl/deadzone.hpp"
+#include "signal/deadzone.hpp"
 
-namespace ctl {
+namespace ctl::signal {
 
 Deadzone::Deadzone(float range, bool soft) : range_(range), soft_(soft) {}
 
@@ -10,4 +10,4 @@ float Deadzone::calc(float error) const {
     return error;
 }
 
-}  // namespace ctl
+}  // namespace ctl::signal

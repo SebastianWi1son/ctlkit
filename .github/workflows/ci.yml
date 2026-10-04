@@ -1,4 +1,4 @@
-# ctlkit CI：三件事 —— 文档门禁 · 构建+测试（C++11/17 × gcc/clang）· 黄金向量↔oracle 一致性
+# ctlkit CI：三件事 —— 文档门禁 · 构建+测试（C++17 × gcc/clang）· 黄金向量↔oracle 一致性
 #
 # 改这个文件后，本地先跑 `scripts/ci_local.py`（等价于 GitHub 上的结果）。
 
@@ -22,9 +22,11 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_check_docs.py
       - name: 本地 CI 结果语义反例
         run: python3 -m unittest discover -s tests -p test_ci_local.py
+      - name: 下游模块副本校验反例
+        run: python3 scripts/downstream_diff.py --selftest
 
   # ── 构建 + 测试 ─────────────────────────────────────────────
-  # 承诺 C++11，就必须**真的按 C++11 编译**（编译器默认往往是 gnu++17）；
+  # 最低标准为 C++17，显式固定标准并关闭扩展；
   # -Werror 把"0 warning"从习惯变成门禁。
   build-test:
     name: 构建 + 测试（${{ matrix.cxx }} · c++${{ matrix.std }}）
@@ -33,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         cxx: [g++, clang++]
-        std: [11, 17]        # 注意：CMAKE_CXX_STANDARD 要数字（c++11 字符串会让 CMake 配置失败）
+        std: [17]            # CMAKE_CXX_STANDARD 使用数字
     steps:
       - uses: actions/checkout@v4
       - name: 配置
@@ -50,6 +52,8 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: 黄金读取器损坏输入反例
         run: python3 tests/test_golden_cli.py build/tests/golden_test
+      - name: 单模块消费构建
+        run: python3 tests/test_module_build.py --cxx ${{ matrix.cxx }} --std ${{ matrix.std }}
 
   # ── 黄金向量 ↔ oracle 一致性 ────────────────────────────────
   # 改了 oracle（refctl.py）忘了重生成黄金向量 → 这里会红。

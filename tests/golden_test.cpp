@@ -8,11 +8,11 @@
 //     （推导过程见 oracle/gen_golden.py 文件头）；
 //   · 判别力：故意改坏 inc/ 下一行实现 → 本测试必须变红（见 oracle/README.md）。
 
-#include <ctl/deadzone.hpp>
-#include <ctl/lpf.hpp>
-#include <ctl/pid.hpp>
-#include <ctl/ramp.hpp>
-#include <ctl/smooth_planner.hpp>
+#include <signal/deadzone.hpp>
+#include <signal/lpf.hpp>
+#include <pid/pid.hpp>
+#include <signal/ramp.hpp>
+#include <planning/smooth_planner.hpp>
 
 #include <cmath>
 #include <cerrno>
@@ -193,8 +193,8 @@ float param(const Case &c, const std::string &k, float dflt = 0.0f) {
     return it == c.params.end() ? dflt : it->second;
 }
 
-ctl::PID make_pid(const Case &c) {
-    ctl::PIDConfig cfg;
+ctl::pid::PID make_pid(const Case &c) {
+    ctl::pid::Config cfg;
     cfg.gains_.kp_ = param(c, "kp");
     cfg.gains_.ki_ = param(c, "ki");
     cfg.gains_.kd_ = param(c, "kd");
@@ -204,7 +204,7 @@ ctl::PID make_pid(const Case &c) {
     cfg.tunings_.max_rate_out_ = param(c, "max_rate_out");
     cfg.tunings_.d_filter_Tf_ = param(c, "d_filter_Tf");
     cfg.tunings_.conditional_integration_ = param(c, "conditional_integration") != 0.0f;
-    return ctl::PID(cfg);
+    return ctl::pid::PID(cfg);
 }
 
 struct Outcome {
@@ -229,7 +229,7 @@ void check_row(float got, float expected, double tol, Outcome &o) {
 bool run_case(const Case &c, Outcome &o) {
     std::size_t i;
     if (c.component == "pid") {
-        ctl::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c);
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 4) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1], c.rows[i][2]), c.rows[i][3], c.tol, o);
@@ -237,14 +237,14 @@ bool run_case(const Case &c, Outcome &o) {
         }
     } else if (c.component == "pid_flags") {
         // 观测用例：末两列是本拍饱和标志（0/1），精确比对（不进容差）；粘滞的 input_fault 不在黄金向量里（见 smoke）
-        ctl::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c);
         for (i = 0; i < c.rows.size(); ++i) {
             const std::vector<float> &r = c.rows[i];
             if (r.size() != 6) return false;
             const float got = inst.calc(r[0], r[1], r[2]);
             check_row(got, r[3], c.tol, o);
             check_row(inst.get_state().output_, r[3], c.tol, o);
-            const ctl::PIDStatus st = inst.status();
+            const ctl::pid::Status st = inst.status();
             const float sat = st.out_saturated_ ? 1.0f : 0.0f;
             const float isat = st.i_saturated_ ? 1.0f : 0.0f;
             if (sat != r[4] || isat != r[5]) {
@@ -258,19 +258,19 @@ bool run_case(const Case &c, Outcome &o) {
         }
     } else if (c.component == "pid_ports") {
         // 端口用例：第 4 列是外部微分（喂给 PIDPorts.meas_dot_），末列是期望输出
-        ctl::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c);
         for (i = 0; i < c.rows.size(); ++i) {
             const std::vector<float> &r = c.rows[i];
             if (r.size() != 5) return false;
-            ctl::PIDPorts ports;
+            ctl::pid::Ports ports;
             ports.meas_dot_ = &r[3];
             check_row(inst.calc(r[0], r[1], r[2], &ports), r[4], c.tol, o);
             check_row(inst.get_state().output_, r[4], c.tol, o);
         }
     } else if (c.component == "pid_conditional" || c.component == "pid_initialized") {
-        ctl::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c);
         if (c.component == "pid_initialized") {
-            ctl::PIDInitialState seed;
+            ctl::pid::InitialState seed;
             seed.error_prev_ = param(c, "initial_error_prev");
             seed.measure_prev_ = param(c, "initial_measure_prev");
             seed.integral_ = param(c, "initial_integral");
@@ -280,17 +280,17 @@ bool run_case(const Case &c, Outcome &o) {
         }
         for (const std::vector<float> &r : c.rows) {
             if (r.size() != 17) return false;
-            ctl::PIDPorts ports;
+            ctl::pid::Ports ports;
             ports.meas_dot_ = r[4] != 0.0f ? &r[3] : nullptr;
             ports.limit_pos_ = r[5] != 0.0f;
             ports.limit_neg_ = r[6] != 0.0f;
             check_row(inst.calc(r[0], r[1], r[2], &ports), r[7], c.tol, o);
-            const ctl::PIDState &s = inst.get_state();
+            const ctl::pid::State &s = inst.get_state();
             const float values[] = {s.output_, s.error_, s.p_term_, s.integral_, s.d_term_};
             for (std::size_t col = 0; col < 5; ++col) {
                 check_row(values[col], r[7 + col], c.tol, o);
             }
-            const ctl::PIDStatus st = inst.status();
+            const ctl::pid::Status st = inst.status();
             const bool flags[] = {st.out_saturated_, st.i_saturated_, st.i_frozen_,
                                   st.dt_rejected_, st.i_blocked_};
             for (std::size_t col = 0; col < 5; ++col) {
@@ -299,25 +299,25 @@ bool run_case(const Case &c, Outcome &o) {
             if (inst.input_fault()) return false;
         }
     } else if (c.component == "lpf") {
-        ctl::LPF inst(param(c, "Tf"));
+        ctl::signal::LPF inst(param(c, "Tf"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
         }
     } else if (c.component == "ramp") {
-        ctl::Ramp inst(param(c, "max_rate"));
+        ctl::signal::Ramp inst(param(c, "max_rate"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
         }
     } else if (c.component == "smooth_planner") {
-        ctl::SmoothPlanner inst(param(c, "max_rate"), param(c, "Tf"));
+        ctl::planning::SmoothPlanner inst(param(c, "max_rate"), param(c, "Tf"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
         }
     } else if (c.component == "deadzone") {
-        ctl::Deadzone inst(param(c, "range"), param(c, "soft", 1.0f) != 0.0f);
+        ctl::signal::Deadzone inst(param(c, "range"), param(c, "soft", 1.0f) != 0.0f);
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 2) return false;
             check_row(inst.calc(c.rows[i][0]), c.rows[i][1], c.tol, o);

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "ctl/pid_types.hpp"
-#include "ctl/lpf.hpp"
-#include "ctl/ramp.hpp"
+#include "pid/pid_types.hpp"
+#include "signal/lpf.hpp"
+#include "signal/ramp.hpp"
 
 #if defined(__cplusplus) && __cplusplus >= 201703L
 #  define CTL_NODISCARD [[nodiscard]]
@@ -12,20 +12,20 @@
 #  define CTL_NODISCARD
 #endif
 
-// Contract: docs/spec/pid.md. Supporting types: ctl/pid_types.hpp.
+// Contract: docs/spec/pid.md. Supporting types: pid/pid_types.hpp.
 
-namespace ctl {
+namespace ctl::pid {
 
 class PID {
 public:
-    explicit PID(const PIDConfig &cfg);
-    CTL_NODISCARD float calc(float cmd, float measure, float dt, const PIDPorts *ports = nullptr);
+    explicit PID(const Config &cfg);
+    CTL_NODISCARD float calc(float cmd, float measure, float dt, const Ports *ports = nullptr);
     void reset();
     void set_integral(float x);
-    void set_gains(const PIDGains &g);
-    CTL_NODISCARD bool initialize(const PIDInitialState &initial);
-    const PIDState &get_state() const;
-    PIDStatus status() const { return status_; }
+    void set_gains(const Gains &g);
+    CTL_NODISCARD bool initialize(const InitialState &initial);
+    const State &get_state() const;
+    Status status() const { return status_; }
     bool input_fault() const { return input_fault_; }   // Sticky until reset().
 
 private:
@@ -37,7 +37,7 @@ private:
     };
 
     IntegralResult calc_integral_candidate(float error, float dt, float pd_term,
-                                           const PIDPorts *ports) const;
+                                           const Ports *ports) const;
     // Updates the derivative filter.
     float update_derivative(float measure, float dt, const float *meas_dot);
 
@@ -46,18 +46,19 @@ private:
     static float constrainf(float val, float limit);
     static bool is_finite(float x);
     // Configuration and control history.
-    PIDConfig cfg_;
+    Config cfg_;
     float integral_;
     float error_prev_;
     float measure_prev_;
     float last_output_;
     // Last observation and sticky fault.
-    PIDState state_;
-    PIDStatus status_;
+    State state_;
+    Status status_;
     bool input_fault_ = false;
     // Stateful signal processing.
-    LPF d_filter_;
-    Ramp ramp_out_;
+    signal::LPF d_filter_;
+    signal::Ramp ramp_out_;
 };
 
-}  // namespace ctl
+
+}  // namespace ctl::pid

@@ -46,11 +46,11 @@ optional<float> output_limit_p, output_limit_n;
 ### 1.2 本地：config 注入、状态私有、dt 显式的"控制器组件"
 
 ```cpp
-struct PIDConfig {
+struct Config {
     float kp_, ki_, kd_;
     float limit_out_, limit_i_, thresh_i_sep_, max_rate_out_, d_filter_Tf_;  // 全 0 默认
 };
-explicit PID(const PIDConfig&);
+explicit PID(const Config&);
 float calc(float cmd, float measure, float dt);
 void reset();
 // 私有：integral_, error_prev_, measure_prev_, d_filter_, ramp_out_
@@ -172,11 +172,11 @@ pre_error = e1; e1 = e;  ...
 
 | 项 | GitHub | 本地 |
 |---|---|---|
-| 默认构造 | `= delete`（强制显式初始化）✅ | 无默认构造；但 `PIDConfig{}` 全 0 会静默生成"永远输出 0"的 PID ⚠️ |
+| 默认构造 | `= delete`（强制显式初始化）✅ | 无默认构造；但 `Config{}` 全 0 会静默生成"永远输出 0"的 PID ⚠️ |
 | calc 返回值 | `[[nodiscard]]` ✅ | 未标注（丢弃返回值编译器不提示） |
 | NaN 传染 | clamp 用比较实现：NaN 既不过上界也不低下界 → **返回 NaN**；sum_error 一次 NaN 后永久 NaN（无恢复） | 同样问题：`constrainf(NaN)` 返回 NaN；integral_ 一旦污染需 reset |
 | 限幅缺省 | optional 不设 = 不限幅（忘设则无保护） | 全 0 = 禁用/归零（limit_out_=0 → 恒输出 0，需显式配置） |
-| 编译依赖 | 需 C++17（optional） | C++11 即可（纯 float） |
+| 编译依赖 | 需 C++17（optional） | 当前要求 C++17（模块命名空间语法；纯 float） |
 
 ---
 

@@ -88,7 +88,7 @@ accepted: false            # 只有 class: work 需要
 | AI 工作规则 | [`AGENTS.md`](../AGENTS.md) | ✅ |
 | 文档体系规矩（本文件） | `docs/README.md` | ✅ |
 | 版本历史 | `CHANGELOG.md`（在根，行业惯例；见 `scripts/doc_lint_baseline.txt`） | ✅ |
-| 代码**实际**长什么样 | **代码本身**（`inc/` + `src/`） | — |
+| 代码**实际**长什么样 | **代码本身**（各模块的公开头与实现） | — |
 | ⬜ 【待用户填】如：硬件台架怎么连 / 联调验收数字 | | |
 
 ---
@@ -139,13 +139,22 @@ accepted: false            # 只有 class: work 需要
 
 ## 6. 目录地图
 
+模块源码的命名空间写法与语言底线见 [全局约定](spec/README.md)。
+
 ```
 ctlkit/
-├── inc/ctl/                   # 公开头（API 面）
-├── src/                       # 实现
-│   └── pid.cpp                # 单拍：输入检查 → 分量 → 输出整形 → 历史与观测写回
+├── pid/                       # ctl::pid；依赖 signal
+│   ├── inc/pid/               # PID 与支撑类型
+│   └── src/                   # 单拍计算与状态初始化
+├── signal/                    # ctl::signal；基础信号原语
+│   ├── inc/signal/            # LPF、Ramp、Deadzone
+│   └── src/                   # 对应实现
+├── planning/                  # ctl::planning；依赖 signal
+│   ├── inc/planning/          # SmoothPlanner
+│   └── src/                   # 对应实现
+├── version.hpp                # 版本唯一来源
 ├── examples/                  # 最小示例
-├── tests/                     # 组件 smoke/golden、PID 状态性质 + 文档、CI、黄金格式反例
+├── tests/                     # 组件 smoke/golden、PID 状态性质、命名空间编译契约 + 工具反例
 │   └── golden/                # oracle 生成的黄金向量（已提交，CI 无需 Python）
 ├── oracle/                    # 唯一可信 oracle（refctl / gen_golden / validate_oracle）
 ├── scripts/                   # 文档门禁（check_docs.py）+ 本地 CI（ci_local.py）
