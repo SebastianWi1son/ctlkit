@@ -92,7 +92,7 @@ D 施工单 用完即弃                  → 验收后移出 docs/
 - **push 前先跑 `scripts/ci_local.py`** —— 本地把 CI 全跑一遍（几秒）。
   CI 在 GitHub 上，拿日志要等 1~2 分钟；本地几秒就有完整输出。
 - 任何 git 操作前先 `git status`；文件移动用 `git mv`。
-- 保留 topic 分支；只有用户明确要求删除时才删。
+- topic 分支用 `feature/`、`fix/`、`refactor/` 等用途前缀，不用 `codex/`；保留分支，只有用户明确要求才删。
 
 ## 7. 错误账本
 
