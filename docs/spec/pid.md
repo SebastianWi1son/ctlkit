@@ -17,9 +17,10 @@ generated: false
 | `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_` |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；注入值 **clamp 到 `limit_i_`**（`limit_i_ <= 0` 则不限幅） |
 | `void set_gains(const PIDGains &g)` | 在线改增益：**成组替换**；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
-| `const PIDState &get_state() const` | 观测出口：**零拷贝**引用内部缓存（内容 = 最近一次 `calc` 的结果） |
+| `CTL_NODISCARD bool initialize(const PIDInitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
+| `const PIDState &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
 | `PIDStatus status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
-| `bool input_fault() const` | 观测出口：**粘滞**故障标志（NaN/Inf 回退那拍置位，只有 `reset()` 清） |
+| `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，只有 `reset()` 清 |
 
 ## 配置（`PIDConfig`，构造后仅增益可变）
 
@@ -102,13 +103,13 @@ struct PIDStatus { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i
 
 | 出口 | 语义 | 生命周期 |
 |---|---|---|
-| `get_state()` | 最近一次 `calc` 的分量快照（零拷贝，const 引用） | 每拍覆盖 |
+| `get_state()` | 最近一次合法 `calc` 的分量快照，或成功 `initialize` 写入的初始缓存；构造/reset 后归零 | 每拍或成功初始化覆盖；失败保持 |
 | `status().out_saturated_` | 本拍输出**真被** `limits_.limit_out_` 钳位（限幅前取未钳位量比较；`limit_out_ <= 0` 不限幅 → 恒 false） | 本拍瞬态 |
 | `status().i_saturated_` | **被采纳的积分值真被** `limits_.limit_i_` 削过（`limit_i_ <= 0` → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
 | `status().i_frozen_` | 本拍因**积分分离**而冻结（`\|error\| > thresh_i_sep_`）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
 | `status().dt_rejected_` | 本拍 `dt` 非法（`< 1e-9` 或 `> 0.5`，含 `<= 0`）已被替换为 `1ms`；用来区分"正常周期"与"守卫兜底" | 本拍瞬态 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
-| `input_fault()` | 曾收到 NaN/Inf（含 `PIDPorts.meas_dot_` 指向非有限值）即置位 | **粘滞**，只有 `reset()` 清 |
+| `input_fault()` | `calc` 收到 NaN/Inf（含外部导数），或 `initialize` 拒绝初值时置位 | **粘滞**，只有 `reset()` 清 |
 
 - 报告限幅钳位（`out_saturated_` / `i_saturated_`）、分离冻结（`i_frozen_`）、dt 兜底（`dt_rejected_`）与条件积分拒绝（`i_blocked_`）；
   **不报**输出斜坡（`tunings_.max_rate_out_`）—— 斜坡限的是变化率，是设计意图（roadmap D-3 的延伸：只报客观发生的事，不报设计意图）。
@@ -118,7 +119,39 @@ struct PIDStatus { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i
 - 内部状态：`integral_`、`error_prev_`、`measure_prev_`、`last_output_`、`state_` / `status_` / `input_fault_`（观测缓存）、`d_filter_`（LPF）、`ramp_out_`（Ramp）；全部私有。
 - `reset()`：上述状态全清零（含观测缓存与 `input_fault_`，等价于"从未运行过"）；**不触碰** `cfg_`。
 - 注意：`reset()` 后 `measure_prev_ = 0`，若首拍 measure 非 0，D 项会出现一拍脉冲
-  （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时使用外部微分端口）。
+  （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时初始化测量历史或使用外部微分端口）。
+
+## 完整状态初始化
+
+PIDInitialState 提供五个有限初值：
+
+| 字段 | 用途与单位 |
+|---|---|
+| error_prev_ | 下一拍梯形积分使用的误差历史，单位同 cmd/measure |
+| measure_prev_ | 下一拍环内差分使用的测量历史，单位同 measure |
+| integral_ | I 项贡献，已经包含积分增益，单位同输出 |
+| d_filter_output_ | D 滤波器的输出历史，已经包含微分增益，单位同输出；不是测量导数 |
+| output_ | 输出斜坡与 last_output 的共同起点，单位同输出 |
+
+initialize 先校验全部字段、kp × error_prev 的有限性以及 limit_i/limit_out 的有限性；
+正限幅启用时，I/output 初值不得超出对应对称范围，等于边界允许，非正有限限幅仍表示不限幅。
+拒绝时返回 false，置 input_fault；所有数值缓存、隐藏历史和瞬态 status 保持原值，不截断初值或部分写入。
+
+成功时一次写入全部历史、I、D 滤波状态、斜坡状态与 last_output；
+观测缓存为 error=error_prev、P=kp × error_prev、I=integral、D=d_filter_output、output=output 初值。
+status 全清，已有 input_fault 保留；配置保持不变。
+不要求 P+I+D 等于 output，因为斜坡输出可以不同于当前请求。
+这是初始缓存，不代表执行过一次 calc，也不是跨实例精确恢复协议。
+
+调用方在控制周期之间或互斥保护内调用；本接口不提供跨线程/ISR 原子性。
+接管时可设误差/测量历史为当前值，用 I=实际输出−P−D 配平并检查可实现性；
+实际输出必须属于该环的坐标系与单位，外部方向反馈仍由调用方清理或重新计算。
+下一拍继续普通梯形积分、D 滤波、条件积分及输出整形，不跳过首拍积分，也不保证输出绝对不变。
+其他配置/旧注入入口与 calc 中间运算的数值守卫仍按「已知缺口」处理。
+
+初始化数值轨迹由 pid_initialized 黄金向量核对完整快照与瞬态标志；
+拒绝保持历史、故障生命周期、默认初始化与 reset 的等价关系由 pid_state_test 的性质验证。
+独立期望及精确预算见 [oracle 说明](../../oracle/README.md)。
 
 状态性质由 `tests/pid_state_test.cpp` 覆盖：非法输入拍保持完整快照与瞬态标志，恢复后隐藏的滤波/斜坡历史
 与省略故障拍的运行一致；reset 后与相同配置的新对象一致；积分分离冻结和外部微分期间仍更新历史；

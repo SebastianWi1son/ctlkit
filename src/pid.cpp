@@ -25,9 +25,7 @@ float PID::calc(float cmd, float measure, float dt, const PIDPorts *ports) {
 
     PIDStatus next_status;
     next_status.dt_rejected_ = (dt < 1e-9f || dt > 0.5f);
-    if (next_status.dt_rejected_) {
-        dt = 0.001f;
-    }
+    if (next_status.dt_rejected_) { dt = 0.001f; }
 
     // Compute terms; only the derivative filter advances here.
     const float error = cmd - measure;
@@ -118,6 +116,48 @@ void PID::set_integral(float x) {
 
 void PID::set_gains(const PIDGains &g) {
     cfg_.gains_ = g;
+}
+
+bool PID::initialize(const PIDInitialState &initial) {
+    // Validate before changing any control state.
+    const float p_term = cfg_.gains_.kp_ * initial.error_prev_;
+    const bool finite = is_finite(initial.error_prev_)
+        && is_finite(initial.measure_prev_)
+        && is_finite(initial.integral_)
+        && is_finite(initial.d_filter_output_)
+        && is_finite(initial.output_)
+        && is_finite(p_term);
+
+    const bool valid_limits = is_finite(cfg_.limits_.limit_i_)
+                           && is_finite(cfg_.limits_.limit_out_);
+
+    // Reject out-of-range seeds instead of silently clamping them.
+    if (!finite || !valid_limits
+        || constrainf(initial.integral_, cfg_.limits_.limit_i_) != initial.integral_
+        || constrainf(initial.output_, cfg_.limits_.limit_out_) != initial.output_) {
+
+        input_fault_ = true;
+        return false;
+    }
+
+    // Seed the history used by the next calculation.
+    integral_ = initial.integral_;
+    error_prev_ = initial.error_prev_;
+    measure_prev_ = initial.measure_prev_;
+    last_output_ = initial.output_;
+    d_filter_.set_state(initial.d_filter_output_);
+    ramp_out_.set_state(initial.output_);
+
+    // Publish the initialized state; no tick has been calculated.
+    state_.error_ = initial.error_prev_;
+    state_.p_term_ = p_term;
+    state_.d_term_ = initial.d_filter_output_;
+    state_.integral_ = initial.integral_;
+    state_.output_ = initial.output_;
+    status_ = PIDStatus();
+
+    // Keep the sticky fault until reset().
+    return true;
 }
 
 const PIDState &PID::get_state() const {

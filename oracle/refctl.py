@@ -136,6 +136,30 @@ class PID:
         self.i_blocked = False
         self.error = self.p_term = self.d_term = d(0.0)
 
+    def initialize(self, error_prev=0.0, measure_prev=0.0, integral=0.0,
+                   d_filter_output=0.0, output=0.0):
+        """Seed the full history, or reject without a partial numerical update."""
+        d = self.dtype
+        error, measure, i, filtered, out = map(
+            d, (error_prev, measure_prev, integral, d_filter_output, output))
+        with np.errstate(over="ignore", invalid="ignore"):
+            proportional = d(self.kp * error)
+        valid = all(is_finite(value) for value in
+                    (error, measure, i, filtered, out, proportional,
+                     self.limit_i, self.limit_out))
+        if not valid or (self.limit_i > 0 and abs(i) > self.limit_i) \
+                or (self.limit_out > 0 and abs(out) > self.limit_out):
+            self.input_fault = True
+            return False
+        self.error_prev, self.measure_prev = error, measure
+        self.integral, self.last_output = i, out
+        self.d_filter.set_state(filtered)
+        self.ramp_out.set_state(out)
+        self.error, self.p_term, self.d_term = error, proportional, filtered
+        self.out_saturated = self.i_saturated = self.i_frozen = False
+        self.dt_rejected = self.i_blocked = False
+        return True
+
     def calc(self, cmd, measure, dt, measure_dot=None, limit_pos=False, limit_neg=False):
         d = self.dtype
         cmd = d(cmd)

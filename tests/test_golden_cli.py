@@ -91,6 +91,16 @@ class GoldenCLITest(unittest.TestCase):
             changed[index] = " ".join(row)
             self.assert_rejected("\n".join(changed))
 
+    def test_initialization_requires_complete_seed(self):
+        text = (GOLDEN / "pid_init_filter_ramp.csv").read_text()
+        params = next(line for line in text.splitlines() if line.startswith("# params:"))
+        tokens = params.split()
+        for key in ("initial_error_prev", "initial_measure_prev", "initial_integral",
+                    "initial_d_filter_output", "initial_output"):
+            with self.subTest(missing=key):
+                reduced = " ".join(token for token in tokens if not token.startswith(key + "="))
+                self.assert_rejected(text.replace(params, reduced))
+
     def test_conditional_flags_and_switch_are_boolean(self):
         lines = (GOLDEN / "pid_ci_external.csv").read_text().splitlines()
         index = next(i for i, line in enumerate(lines) if not line.startswith("#"))

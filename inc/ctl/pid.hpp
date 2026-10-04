@@ -23,6 +23,7 @@ public:
     void reset();
     void set_integral(float x);
     void set_gains(const PIDGains &g);
+    CTL_NODISCARD bool initialize(const PIDInitialState &initial);
     const PIDState &get_state() const;
     PIDStatus status() const { return status_; }
     bool input_fault() const { return input_fault_; }   // Sticky until reset().

@@ -8,7 +8,7 @@
     tol   = 8·dev + 1e-6·scale
             —— 8 = 安全系数（覆盖 C++ 侧算子顺序/常量折叠差异）；1e-6·scale = 绝对下限
 文件头把 dev 与 tol 都写出来，C++ 测试读 tol 并打印实测偏差，便于审计。
-条件积分的 dyadic 用例经 Fraction 验证为精确可表示且 dev=0，使用 tol=0。
+条件积分与初始化的 dyadic 用例经 Fraction 验证为精确可表示且 dev=0，使用 tol=0。
 
 用法：python3 oracle/gen_golden.py
 """
@@ -201,6 +201,45 @@ def build_cases():
     conditional("pid_ci_dt_guard", {"kp": 2.0, "limit_out": 1.0},
                 [(1.0, 0.0, dt, 0.0, 0.0, 0.0, 0.0)
                  for dt in [0.0, 0.125, -1.0, 0.5, 0.75, 0.125]])
+    # Initialization fixtures follow the published seed contract. Each trajectory
+    # is checked separately with exact Fraction arithmetic before golden delivery.
+    def initialized(name, params, seed, rows):
+        config = {"conditional_integration": 0.0, **params}
+        config.update({"initial_" + key: value for key, value in zip(
+            ("error_prev", "measure_prev", "integral", "d_filter_output", "output"), seed)})
+        add(name, "pid_initialized", config, rows)
+
+    initialized("pid_init_measure", {"kd": 0.5}, (0.0, 4.0, 0.0, 0.0, 0.0),
+                [(4.0, 4.0, 0.125, 0.0, 0, 0, 0),
+                 (4.0, 4.25, 0.125, 0.0, 0, 0, 0)])
+    initialized("pid_init_filter_ramp",
+                {"kp": 1.0, "ki": 2.0, "kd": 0.25, "d_filter_Tf": 0.125,
+                 "max_rate_out": 1.0, "limit_out": 2.0, "limit_i": 1.0},
+                (0.25, 4.0, 0.125, 0.5, 0.5),
+                [(5.0, 4.0, 0.125, 0.0, 0, 0, 0),
+                 (5.25, 4.25, 0.125, -2.0, 1, 0, 0),
+                 (4.25, 4.25, 0.125, 0.0, 0, 0, 0)])
+    initialized("pid_init_trapezoid", {"ki": 2.0}, (1.0, 0.0, 0.25, 0.0, 0.25),
+                rows_for([0.5, 0.5, -0.5, -0.5]))
+    initialized("pid_init_conditional",
+                {"kp": 1.0, "ki": 4.0, "limit_out": 1.0, "limit_i": 0.5,
+                 "conditional_integration": 1.0}, (1.0, 2.0, 0.5, 0.0, 1.0),
+                [(3.0, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (1.0, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (1.0, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (3.0, 2.0, 0.125, 0.0, 0, 1, 0)])
+    initialized("pid_init_separation",
+                {"ki": 4.0, "limit_i": 0.5, "thresh_i_sep": 0.5},
+                (2.0, 2.0, 0.125, 0.0, 0.125),
+                [(4.0, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (2.25, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (1.75, 2.0, 0.125, 0.0, 0, 0, 0)])
+    initialized("pid_init_unlimited",
+                {"kp": 2.0, "ki": 2.0, "kd": 0.25, "d_filter_Tf": 0.125,
+                 "limit_out": -1.0, "limit_i": 0.0},
+                (-1.0, 2.0, 2.0, 0.5, 3.0),
+                [(1.0, 2.0, 0.125, 0.0, 0, 0, 0),
+                 (2.0, 2.0, 0.125, 0.0, 0, 0, 0)])
     return cases
 
 
@@ -261,6 +300,10 @@ def run_pid_conditional(case, dtype):
                p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
                p.get("d_filter_Tf", 0.0), dtype=dtype,
                conditional_integration=bool(p["conditional_integration"]))
+    if case["component"] == "pid_initialized":
+        seed = {name: p["initial_" + name] for name in
+                ("error_prev", "measure_prev", "integral", "d_filter_output", "output")}
+        assert inst.initialize(**seed), "Golden initialization must succeed"
     result = []
     for cmd, measure, dt, derivative, use_derivative, pos, neg in case["rows"]:
         output = inst.calc(cmd, measure, dt,
@@ -281,12 +324,12 @@ def main():
     print(f"{'case':28s} {'component':15s} {'rows':>4s} {'dev(f32-f64)':>13s} {'scale':>8s} {'tol':>10s}")
 
     for case in build_cases():
-        if case["component"] == "pid_conditional":
+        if case["component"] in ("pid_conditional", "pid_initialized"):
             exp64 = run_pid_conditional(case, F64)
             exp32 = run_pid_conditional(case, F32)
             dev = max(abs(a[j] - b[j]) for a, b in zip(exp32, exp64) for j in range(5))
             scale = max(1.0, max(abs(value) for row in exp64 for value in row[:5]))
-            assert dev == 0.0, "Dyadic conditional fixtures must be exactly representable"
+            assert dev == 0.0, "Dyadic state fixtures must be exactly representable"
             assert all(a[5:] == b[5:] for a, b in zip(exp32, exp64))
         elif case["component"] == "pid_flags":
             e64 = run_pid_flags(case, F64)
@@ -301,7 +344,7 @@ def main():
             scale = max(1.0, max(abs(r[0]) for r in exp64))
         # Fraction validation proves these dyadic trajectories exact; zero
         # rounding deviation needs no absolute floor. Legacy budgets stay intact.
-        tol = 0.0 if case["component"] == "pid_conditional" else SAFETY * dev + ABS_FLOOR * scale
+        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized") else SAFETY * dev + ABS_FLOOR * scale
 
         path = os.path.join(GOLDEN_DIR, case["name"] + ".csv")
         with open(path, "w", encoding="utf-8") as f:
@@ -322,6 +365,8 @@ def main():
                     "pid_flags": "cmd measure dt expected out_sat i_sat",
                     "pid_ports": "cmd measure dt measure_dot expected",
                     "pid_conditional": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
+                                       "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked",
+                    "pid_initialized": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
                                        "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked"
                     }[case["component"]]
             f.write(f"# columns: {cols}\n")

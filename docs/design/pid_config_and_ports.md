@@ -207,7 +207,7 @@ const PIDConfig cfg = PIDConfig{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0
 - 本库：`docs/roadmap.md` §2 对照表、§5 新候选 F1~F8；`docs/research/optimization_considerations.md` 候选 A~D
 
 
-## 10. 下游两项增量（条件积分已实现，完整初始化仍为提案）
+## 10. 下游两项增量（上游已实现，下游验收待跟进）
 
 本节记录增量的设计依据；现状与使用方法以 [PID 契约](../spec/pid.md) 为准。只增接口与字段，旧默认路径保持黄金行为，
 按兼容政策属于 minor；不改 calc 签名，不修改下游 vendor，不自动同步下游。
@@ -234,38 +234,29 @@ PID 自己的幅值钳位不能代表母线/矢量/调制器的最终限制；�
 与 [MathWorks 抗饱和说明](https://www.mathworks.com/help/simulink/slref/anti-windup-control-using-a-pid-controller.html)。
 只参考概念，采用本库梯形增量和离散规则，不复制第三方实现。
 
-### 10.2 非优先边界能力：完整状态初始化
+### 10.2 状态记忆与切换（2026-10-04，上游已实现）
 
-用户认可补齐必要性但暂不优先。正常从零启动且测量历史匹配时，不仅因启用了 D 就立即实现；
-先核对下游启停/复位流程，接管非零状态或要求运行时连续切换时再推进。
+用户完成 initialize 后，经审阅补齐独立数值回归与状态性质验收。
+现有接口、种子量纲、拒绝/诊断生命周期和首拍连续性限制统一见
+[PID 契约](../spec/pid.md)「完整状态初始化」；验证来源与判别力见 [oracle 说明](../../oracle/README.md)。
 
-在已有类型头增加 PIDInitialState，给 PID 增加 `CTL_NODISCARD bool initialize(const PIDInitialState &)`：
+#### 已核对的下游事实
 
-```cpp
-struct PIDInitialState {
-    float error_prev_ = 0.0f;
-    float measure_prev_ = 0.0f;
-    float integral_ = 0.0f;          // 输出单位的 I 项贡献
-    float d_filter_output_ = 0.0f;   // 已滤波 D 项贡献，不是测量导数
-    float output_ = 0.0f;            // 斜坡状态和上一拍输出的共同种子
-};
-```
+2026-10-04 只读核对：cyclotron 的 FOC::enable(false) 中止对齐并清 synced，重新同步时
+FOC::pos_tick 重置 Tracker 和规划器，但所查看路径未调用各 PID 的 reset；CurrentLoop::reset 存在，
+上述 FOC 路径没有调用它。CtrlMode 由配置提供，所查看的公开 FOC 接口没有运行期模式设置器。
+lunokhod 的 Wheel::stop 则明确重置 PID 和规划器，并输出零 effort。
+这是生命周期策略不同的证据，不是已复现的实机故障；后续优先验证停用/重新启用，不能假定存在手动切换 UI。
 
-一次完整写入误差/测量历史、积分、D 滤波器、斜坡、上一拍输出和观测缓存；瞬态 status 清零，
-缓存 error/p/d/integral/output 与初始化值一致；不改配置，成功不清粘滞 input_fault（仍只有 reset 清）。
-“一次”不承诺跨 ISR/线程原子性，调用方必须在控制拍边界或自己的互斥保护内使用。
-原 reset/set_integral 语义不变。字段都必须有限；积分/输出须满足启用的限幅，缓存 P 计算也必须有限。
-不合格就返回 false 并置 input_fault，数值状态不部分写入，也不悄悄截断切换输出。
-原配置/注入入口与 calc 中间溢出的完整防护另见 [TODO](../TODO.md) N3，不借新接口悄悄改变旧路径。
+#### 尚未实施的后续范围
 
-常用方法：测量历史设当前测量、误差历史设当前误差；静止 D 种子为 0，运动时按已知导数准备一致的 D 种子；
-用 `I = 接管输出 - P - D` 配平并检查积分限幅可实现性，output 种子设实际接管输出。
-这消除错误历史造成的 D 脉冲和从零开始的斜坡；下一拍仍有正常积分与测量变化，
-不保证任意输入下输出不变，也不等同于持续 tracking 控制。
+下游仍需定义哪些环清空、哪些环保留、实际输出如何采集，用固定启停序列验证首次输出跳变量与恢复时间。
+主机黄金通过不代替真实工况验收，跟进入口见 [TODO](../TODO.md) N7。
 
-验收：非零测量首拍不凭空产生差分脉冲、D/斜坡种子分别生效、完整状态/缓存一致、非法初值拒绝且无部分写入、
-fault/reset 生命周期、常值输入第一拍的独立离散公式，以及旧 API/默认行为兼容。
-参考概念：[MathWorks 无扰切换](https://www.mathworks.com/help/simulink/slref/bumpless-control-transfer-between-manual-and-pid-control.html)。
+跨实例精确恢复需要隐藏历史、观测、瞬态标志、粘滞故障以及配置匹配的完整协议，不能把 PIDState 当作恢复文件。
+掉电保存、序列化、跨版本恢复暂不施工；持续 tracking 和增益切换自动配平分别按实测需求跟进。
+MathWorks 的无扰示例采用持续 tracking 调整积分；它是独立于一次初始化的后续能力。
+概念参考：[MathWorks 无扰切换](https://www.mathworks.com/help/simulink/slref/bumpless-control-transfer-between-manual-and-pid-control.html)。
 
 ## 11. PID 单拍实现的维护性（2026-10-04，结构调整）
 
@@ -280,5 +271,5 @@ P 公式、输出限幅和缓存赋值直接留在主函数，不为一步操作
 LPF/Ramp 继续复用现有组件；若以后要求计算中途失败也不污染，再考虑工作副本，
 本次不引入全状态提交机制，也不更改故障语义、公开 API、reset 或限幅/斜坡顺序。
 
-先整理结构，验证后再单独扩展算法。结构重构本身未加入算法；后续条件积分进展见 §10.1，完整初始化仍为 §10.2 的候选。
+先整理结构，验证后再单独扩展算法。结构重构本身未加入算法；后续条件积分进展见 §10.1，初始化与生命周期跟进见 §10.2。
 公开出口的状态性质与独立黄金回归用于验收；黄金容差不等于逐位一致，完整数值状态轨迹缺口仍见 TODO N4。

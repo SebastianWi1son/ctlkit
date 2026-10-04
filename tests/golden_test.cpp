@@ -132,7 +132,7 @@ bool parse_file(const std::string &path, Case &c) {
     std::set<std::string> allowed;
     std::set<std::string> required;
     if (c.component == "pid" || c.component == "pid_flags" || c.component == "pid_ports"
-            || c.component == "pid_conditional") {
+            || c.component == "pid_conditional" || c.component == "pid_initialized") {
         expected_columns = c.component == "pid" ? "cmd measure dt expected"
                 : c.component == "pid_flags" ? "cmd measure dt expected out_sat i_sat"
                 : c.component == "pid_ports" ? "cmd measure dt measure_dot expected"
@@ -140,6 +140,11 @@ bool parse_file(const std::string &path, Case &c) {
                   "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked";
         allowed = {"kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
                    "max_rate_out", "d_filter_Tf", "conditional_integration"};
+        if (c.component == "pid_initialized") {
+            required = {"initial_error_prev", "initial_measure_prev", "initial_integral",
+                        "initial_d_filter_output", "initial_output"};
+            allowed.insert(required.begin(), required.end());
+        }
     } else if (c.component == "lpf") {
         expected_columns = "raw dt expected";
         allowed = required = {"Tf"};
@@ -173,7 +178,7 @@ bool parse_file(const std::string &path, Case &c) {
         if (c.component == "pid_flags"
                 && ((row[4] != 0.0f && row[4] != 1.0f) || (row[5] != 0.0f && row[5] != 1.0f)))
             return invalid("标志列必须是 0 或 1");
-        if (c.component == "pid_conditional") {
+        if (c.component == "pid_conditional" || c.component == "pid_initialized") {
             for (std::size_t col : {4u, 5u, 6u, 12u, 13u, 14u, 15u, 16u}) {
                 if (row[col] != 0.0f && row[col] != 1.0f)
                     return invalid("条件积分输入/状态标志必须是 0 或 1");
@@ -262,8 +267,17 @@ bool run_case(const Case &c, Outcome &o) {
             check_row(inst.calc(r[0], r[1], r[2], &ports), r[4], c.tol, o);
             check_row(inst.get_state().output_, r[4], c.tol, o);
         }
-    } else if (c.component == "pid_conditional") {
+    } else if (c.component == "pid_conditional" || c.component == "pid_initialized") {
         ctl::PID inst = make_pid(c);
+        if (c.component == "pid_initialized") {
+            ctl::PIDInitialState seed;
+            seed.error_prev_ = param(c, "initial_error_prev");
+            seed.measure_prev_ = param(c, "initial_measure_prev");
+            seed.integral_ = param(c, "initial_integral");
+            seed.d_filter_output_ = param(c, "initial_d_filter_output");
+            seed.output_ = param(c, "initial_output");
+            if (!inst.initialize(seed)) return false;
+        }
         for (const std::vector<float> &r : c.rows) {
             if (r.size() != 17) return false;
             ctl::PIDPorts ports;
