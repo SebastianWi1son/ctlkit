@@ -1,6 +1,6 @@
-#include "ctl/lpf.hpp"
+#include "signal/lpf.hpp"
 
-namespace ctl {
+namespace ctl::signal {
 
 LPF::LPF(float Tf): Tf_(Tf), prev_(0.0f) {}
 
@@ -14,4 +14,4 @@ void LPF::reset() { prev_ = 0.0f; }
 
 void LPF::set_state(float x) { prev_ = x; }
 
-}  // namespace ctl
+}  // namespace ctl::signal

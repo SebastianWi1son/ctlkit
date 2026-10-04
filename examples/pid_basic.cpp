@@ -2,17 +2,17 @@
 //
 // 运行：cmake -S . -B build && cmake --build build && ./build/examples/pid_basic
 
-#include <ctl/pid.hpp>
+#include <pid/pid.hpp>
 
 #include <cstdio>
 
 int main() {
-    const ctl::PIDConfig cfg = ctl::PIDConfig{}
+    const ctl::pid::Config cfg = ctl::pid::Config{}
             .kp(4.0f).ki(200.0f)
             .limit_out(12.0f)         // 输出限幅（如电压上限）
             .limit_i(12.0f);          // 积分限幅（抗饱和预限幅）
 
-    ctl::PID pid(cfg);
+    ctl::pid::PID pid(cfg);
 
     const float dt = 1e-3f;    // 1 kHz 控制周期
     const float tau = 5e-3f;   // 假想被控对象时间常数

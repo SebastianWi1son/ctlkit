@@ -6,7 +6,7 @@
 // 一阶低通滤波器：alpha = dt/(Tf+dt)；Tf=0 → 直通（0=disabled 语义）
 // 注意：内部无 dt 守卫，由调用方保证 dt > 0
 
-namespace ctl {
+namespace ctl::signal {
 
 class LPF {
 public:
@@ -20,4 +20,5 @@ private:
     float prev_;
 };
 
-}  // namespace ctl
+
+}  // namespace ctl::signal

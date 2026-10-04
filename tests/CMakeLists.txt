@@ -6,6 +6,10 @@ add_executable(pid_state_test pid_state_test.cpp)
 target_link_libraries(pid_state_test PRIVATE ctlkit::ctl)
 add_test(NAME pid_state COMMAND pid_state_test)
 
+# Namespace ownership and interface checks run in every compiler/standard job.
+add_executable(namespace_test namespace_test.cpp)
+target_link_libraries(namespace_test PRIVATE ctlkit::ctl)
+
 # 黄金向量回归：期望值来自 oracle（tests/golden/*.csv），容差记录在 CSV 头部。
 # 用 CONFIGURE_DEPENDS 让新增 csv 自动进构建；文件列表由 CMake 传给测试可执行文件。
 file(GLOB CTLKIT_GOLDEN_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/golden/*.csv)

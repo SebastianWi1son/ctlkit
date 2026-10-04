@@ -4,7 +4,7 @@ generated: false
 ---
 # PID 优化考量（未来优化候选清单）
 
-> 针对本库 `ctl::PID`（库化前 `foc::algo::PID`）的优化候选，按"借鉴 GitHub 库 → 补全工业级能力 → 健壮性 → 诊断性"组织。
+> 针对本库 `ctl::pid::PID`（库化前 `foc::algo::PID`）的优化候选，按"借鉴 GitHub 库 → 补全工业级能力 → 健壮性 → 诊断性"组织。
 > 每条含：动机 / 参考来源 / 改动建议（签名或伪码）/ 风险与注意 / 优先级（P0=建议近期做, P1=有场景再做, P2=可选）。
 > 落地时同步更新本库 `docs/spec/pid.md`（并参照 `docs/design/pid_config_and_ports.md`），保持"源码 + spec = 唯一事实源"。
 
@@ -55,7 +55,7 @@ void set_integral(float x) { integral_ = constrainf(x, cfg_.limit_i_); }  // 保
 - **改动建议**：config 扩展 + 兼容默认（`<=0` 仍表"不限/禁用"，保持 0 默认语义）：
 
 ```cpp
-struct PIDConfig {
+struct Config {
     // ...现有字段不变...
     float limit_out_p_ = 0;   // 0 = 不限（注意与现 limit_out_ 的兼容策略）
     float limit_out_n_ = 0;
@@ -140,8 +140,8 @@ if (!(error <= 3.4e38f)) { /* isnan 判断（避免引入 <cmath> 可用位运�
 - **改动建议**：
 
 ```cpp
-struct PIDState { float error, p_term, i_term, d_term, integral, output; };
-PIDState snapshot() const;   // 或逐字段 const getter
+struct State { float error, p_term, i_term, d_term, integral, output; };
+State snapshot() const;   // 或逐字段 const getter
 ```
 
 - **注意**：snapshot 需在 calc 内缓存最近一拍的 p/i/d（目前是局部变量，需提升为成员或由 calc 填充一个 out 参数）。
@@ -196,7 +196,7 @@ PIDFlags flags() const;   // 或逐字段 const getter
   `ramp_out_` 削的是变化率、`thresh_i_sep_` 冻结积分 —— **两者都是设计意图**（故意的慢 / 故意的冻结），
   不是饱和。把它们一起报出来只会当噪声，把真饱和淹没。
 
-- **⚠ 前置：0 语义必须先定案**：`PIDConfig::limit_out_` 默认 `0.0f`，而 `constrainf(x, 0)`
+- **⚠ 前置：0 语义必须先定案**：`Config::limit_out_` 默认 `0.0f`，而 `constrainf(x, 0)`
   把输出**钳死到 0** → 「输出饱和」标志在默认配置下**恒为 true**。
   而同一结构体里 `thresh_i_sep_ <= 0` / `max_rate_out_ <= 0` / `d_filter_Tf_ = 0` 走的却是
   **0 = disabled** —— **两套 0 语义共存**（lunokhod `TODO.md` P11 就是这一条）。
@@ -207,7 +207,7 @@ PIDFlags flags() const;   // 或逐字段 const getter
   `PIDFlags` 默认初始化必须给（`= false`），否则首次 `flags()` 读到垃圾值。
 
 - **落地位置（⚠ 上游库定案后已变更）**：`reference/` 下两份是 **本地保留的只读归档快照**（不随仓库分发），不落地。
-  落地目标是 **上游库 ctlkit**（`../../inc` + `src/pid.cpp`）；下游消费副本为
+  落地目标是 **上游库 ctlkit**（`pid/inc/pid/pid.hpp` + `pid/src/pid.cpp`）；下游消费副本为
   `cyclotron/foc/inc/foc/algo/pid.hpp` 与 `lunokhod/actuator/wheel/inc/pid.hpp`，由库统一演化后同步
   （策略见库 `docs/roadmap.md` §6 D-6）。落地时同步本库 `docs/spec/pid.md` 与 `docs/design/pid_config_and_ports.md`。
 

@@ -1,4 +1,4 @@
-#include <ctl/pid.hpp>
+#include <pid/pid.hpp>
 
 #include <cstdio>
 #include <initializer_list>
@@ -18,13 +18,13 @@ int failures = 0;
 
 // Contract properties, not a second numerical oracle. Equivalent histories
 // execute identical operations, so equality requires no floating tolerance.
-bool same_state(const ctl::PIDState &a, const ctl::PIDState &b) {
+bool same_state(const ctl::pid::State &a, const ctl::pid::State &b) {
     return a.error_ == b.error_ && a.p_term_ == b.p_term_
         && a.d_term_ == b.d_term_ && a.integral_ == b.integral_
         && a.output_ == b.output_;
 }
 
-bool same_status(const ctl::PIDStatus &a, const ctl::PIDStatus &b) {
+bool same_status(const ctl::pid::Status &a, const ctl::pid::Status &b) {
     return a.out_saturated_ == b.out_saturated_
         && a.i_saturated_ == b.i_saturated_
         && a.i_frozen_ == b.i_frozen_
@@ -45,16 +45,16 @@ const Input sequence[] = {
     {0.25f, -0.25f, 0.0f},
 };
 
-ctl::PIDConfig stateful_config() {
-    return ctl::PIDConfig{}.kp(2.0f).ki(4.0f).kd(0.5f)
+ctl::pid::Config stateful_config() {
+    return ctl::pid::Config{}.kp(2.0f).ki(4.0f).kd(0.5f)
         .limit_out(1.0f).limit_i(0.5f).thresh_i_sep(1.0f)
         .max_rate_out(2.0f).d_filter_Tf(0.125f).conditional_integration(true);
 }
 
 void test_fault_preserves_state_and_history() {
-    const ctl::PIDConfig cfg = stateful_config();
-    ctl::PID interrupted(cfg);
-    ctl::PID uninterrupted(cfg);
+    const ctl::pid::Config cfg = stateful_config();
+    ctl::pid::PID interrupted(cfg);
+    ctl::pid::PID uninterrupted(cfg);
     for (const Input &input : sequence) {
         CHECK(interrupted.calc(input.cmd, input.measure, input.dt)
             == uninterrupted.calc(input.cmd, input.measure, input.dt));
@@ -67,9 +67,9 @@ void test_fault_preserves_state_and_history() {
     };
     for (float value : invalid) {
         for (int field = 0; field < 4; ++field) {
-            const ctl::PIDState before = interrupted.get_state();
-            const ctl::PIDStatus status_before = interrupted.status();
-            ctl::PIDPorts ports;
+            const ctl::pid::State before = interrupted.get_state();
+            const ctl::pid::Status status_before = interrupted.status();
+            ctl::pid::Ports ports;
             ports.meas_dot_ = &value;
             const float output = interrupted.calc(
                 field == 0 ? value : 1.0f,
@@ -97,8 +97,8 @@ void test_fault_preserves_state_and_history() {
 }
 
 void test_reset_restores_fresh_history() {
-    ctl::PIDConfig cfg = stateful_config();
-    ctl::PID reused(cfg);
+    ctl::pid::Config cfg = stateful_config();
+    ctl::pid::PID reused(cfg);
     for (const Input &input : sequence) {
         const float output = reused.calc(input.cmd, input.measure, input.dt);
         CHECK(output == reused.get_state().output_);
@@ -106,7 +106,7 @@ void test_reset_restores_fresh_history() {
     reused.set_integral(0.25f);
     cfg.gains_.kp_ = 3.0f;
     reused.set_gains(cfg.gains_);
-    ctl::PIDPorts limits;
+    ctl::pid::Ports limits;
     limits.limit_pos_ = true;
     const float blocked = reused.calc(0.25f, 0.0f, 0.125f, &limits);
     CHECK(blocked == reused.get_state().output_);
@@ -117,7 +117,7 @@ void test_reset_restores_fresh_history() {
     CHECK(reused.input_fault());
 
     reused.reset();
-    ctl::PID fresh(cfg);
+    ctl::pid::PID fresh(cfg);
     CHECK(same_state(reused.get_state(), fresh.get_state()));
     CHECK(same_status(reused.status(), fresh.status()));
     CHECK(!reused.input_fault());
@@ -130,9 +130,9 @@ void test_reset_restores_fresh_history() {
 }
 
 void test_history_advances_during_freeze_and_external_derivative() {
-    const ctl::PIDConfig cfg = ctl::PIDConfig{}.ki(8.0f).kd(1.0f)
+    const ctl::pid::Config cfg = ctl::pid::Config{}.ki(8.0f).kd(1.0f)
         .limit_i(2.0f).thresh_i_sep(0.5f);
-    ctl::PID pid(cfg);
+    ctl::pid::PID pid(cfg);
     const float first = pid.calc(5.0f, 2.0f, 0.125f);
     CHECK(first == pid.get_state().output_);
     CHECK(pid.status().i_frozen_);
@@ -146,7 +146,7 @@ void test_history_advances_during_freeze_and_external_derivative() {
     CHECK(pid.get_state().d_term_ == 0.0f);
 
     float derivative = -2.0f;
-    ctl::PIDPorts ports;
+    ctl::pid::Ports ports;
     ports.meas_dot_ = &derivative;
     const float external = pid.calc(3.0f, 3.0f, 0.125f, &ports);
     CHECK(external == pid.get_state().output_);
@@ -156,10 +156,10 @@ void test_history_advances_during_freeze_and_external_derivative() {
 }
 
 void test_status_refreshes_each_tick() {
-    const ctl::PIDConfig cfg = ctl::PIDConfig{}.kp(8.0f).ki(16.0f)
+    const ctl::pid::Config cfg = ctl::pid::Config{}.kp(8.0f).ki(16.0f)
         .limit_out(1.0f).limit_i(0.25f).thresh_i_sep(1.0f)
         .max_rate_out(0.25f);
-    ctl::PID pid(cfg);
+    ctl::pid::PID pid(cfg);
     const float saturated = pid.calc(0.5f, 0.0f, 0.125f);
     CHECK(saturated == pid.get_state().output_);
     CHECK(pid.status().out_saturated_ && pid.status().i_saturated_);
@@ -179,14 +179,14 @@ void test_status_refreshes_each_tick() {
 }
 
 void test_conditional_flag_lifecycle() {
-    ctl::PID pid(ctl::PIDConfig{}.ki(2.0f).conditional_integration(true));
-    ctl::PIDPorts ports;
+    ctl::pid::PID pid(ctl::pid::Config{}.ki(2.0f).conditional_integration(true));
+    ctl::pid::Ports ports;
     ports.limit_pos_ = true;
     const float blocked = pid.calc(1.0f, 0.0f, 0.125f, &ports);
     CHECK(blocked == pid.get_state().output_);
     CHECK(pid.status().i_blocked_);
-    const ctl::PIDState before = pid.get_state();
-    const ctl::PIDStatus status_before = pid.status();
+    const ctl::pid::State before = pid.get_state();
+    const ctl::pid::Status status_before = pid.status();
     const float held = pid.calc(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.125f);
     CHECK(held == before.output_);
     CHECK(same_state(pid.get_state(), before));
@@ -200,8 +200,8 @@ void test_conditional_flag_lifecycle() {
     CHECK(!pid.status().i_blocked_ && !pid.input_fault());
 }
 
-ctl::PIDInitialState initial_seed() {
-    ctl::PIDInitialState seed;
+ctl::pid::InitialState initial_seed() {
+    ctl::pid::InitialState seed;
     seed.error_prev_ = 0.25f;
     seed.measure_prev_ = 0.5f;
     seed.integral_ = 0.125f;
@@ -210,8 +210,8 @@ ctl::PIDInitialState initial_seed() {
     return seed;
 }
 
-void check_rejected_initialization(ctl::PID &pid, const ctl::PIDInitialState &seed) {
-    ctl::PID uninterrupted = pid;
+void check_rejected_initialization(ctl::pid::PID &pid, const ctl::pid::InitialState &seed) {
+    ctl::pid::PID uninterrupted = pid;
     CHECK(!pid.initialize(seed));
     CHECK(pid.input_fault());
     CHECK(same_state(pid.get_state(), uninterrupted.get_state()));
@@ -226,8 +226,8 @@ void check_rejected_initialization(ctl::PID &pid, const ctl::PIDInitialState &se
 }
 
 void test_initialization_cache_and_lifecycle() {
-    const ctl::PIDConfig cfg = stateful_config().kp(1.0f);
-    ctl::PID reused(cfg), fresh(cfg);
+    const ctl::pid::Config cfg = stateful_config().kp(1.0f);
+    ctl::pid::PID reused(cfg), fresh(cfg);
     for (const Input &input : sequence) {
         const float output = reused.calc(input.cmd, input.measure, input.dt);
         CHECK(output == reused.get_state().output_);
@@ -236,16 +236,16 @@ void test_initialization_cache_and_lifecycle() {
     CHECK(held == reused.get_state().output_);
     CHECK(reused.input_fault());
 
-    const ctl::PIDInitialState seed = initial_seed();
+    const ctl::pid::InitialState seed = initial_seed();
     CHECK(reused.initialize(seed));
     CHECK(fresh.initialize(seed));
-    const ctl::PIDState &state = reused.get_state();
+    const ctl::pid::State &state = reused.get_state();
     CHECK(state.error_ == seed.error_prev_);
     CHECK(state.p_term_ == seed.error_prev_); // kp=1: exact identity.
     CHECK(state.integral_ == seed.integral_);
     CHECK(state.d_term_ == seed.d_filter_output_);
     CHECK(state.output_ == seed.output_);
-    CHECK(same_status(reused.status(), ctl::PIDStatus()));
+    CHECK(same_status(reused.status(), ctl::pid::Status()));
     CHECK(reused.input_fault() && !fresh.input_fault());
 
     const float fallback = reused.calc(std::numeric_limits<float>::infinity(), 0.0f, 0.125f);
@@ -269,21 +269,21 @@ void test_initialization_cache_and_lifecycle() {
 }
 
 void test_initialization_rejection_preserves_history() {
-    ctl::PID pid(stateful_config());
+    ctl::pid::PID pid(stateful_config());
     for (const Input &input : sequence) {
         const float output = pid.calc(input.cmd, input.measure, input.dt);
         CHECK(output == pid.get_state().output_);
     }
-    float ctl::PIDInitialState::* fields[] = {
-        &ctl::PIDInitialState::error_prev_, &ctl::PIDInitialState::measure_prev_,
-        &ctl::PIDInitialState::integral_, &ctl::PIDInitialState::d_filter_output_,
-        &ctl::PIDInitialState::output_,
+    float ctl::pid::InitialState::* fields[] = {
+        &ctl::pid::InitialState::error_prev_, &ctl::pid::InitialState::measure_prev_,
+        &ctl::pid::InitialState::integral_, &ctl::pid::InitialState::d_filter_output_,
+        &ctl::pid::InitialState::output_,
     };
     const float invalid[] = {std::numeric_limits<float>::quiet_NaN(),
         std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
     for (auto field : fields) {
         for (float value : invalid) {
-            ctl::PIDInitialState seed = initial_seed();
+            ctl::pid::InitialState seed = initial_seed();
             seed.*field = value;
             check_rejected_initialization(pid, seed);
         }
@@ -291,17 +291,17 @@ void test_initialization_rejection_preserves_history() {
     // A positive clamp can mask a missing finite guard for infinity. Exercise
     // disabled limits too, so rejecting non-finite seeds is independently held.
     for (float limit : {0.0f, -1.0f}) {
-        ctl::PID unlimited(ctl::PIDConfig{}.kp(1.0f).limit_i(limit).limit_out(limit));
+        ctl::pid::PID unlimited(ctl::pid::Config{}.kp(1.0f).limit_i(limit).limit_out(limit));
         for (auto field : fields) {
             for (float value : invalid) {
-                ctl::PIDInitialState seed = initial_seed();
+                ctl::pid::InitialState seed = initial_seed();
                 seed.*field = value;
                 check_rejected_initialization(unlimited, seed);
             }
         }
     }
     for (float sign : {-1.0f, 1.0f}) {
-        ctl::PIDInitialState seed = initial_seed();
+        ctl::pid::InitialState seed = initial_seed();
         seed.integral_ = sign * 2.0f;
         check_rejected_initialization(pid, seed);
         seed = initial_seed();
@@ -309,24 +309,24 @@ void test_initialization_rejection_preserves_history() {
         check_rejected_initialization(pid, seed);
     }
     for (float value : invalid) {
-        ctl::PID bad_i(ctl::PIDConfig{}.limit_i(value));
-        ctl::PID bad_out(ctl::PIDConfig{}.limit_out(value));
-        CHECK(!bad_i.initialize(ctl::PIDInitialState()));
-        CHECK(!bad_out.initialize(ctl::PIDInitialState()));
+        ctl::pid::PID bad_i(ctl::pid::Config{}.limit_i(value));
+        ctl::pid::PID bad_out(ctl::pid::Config{}.limit_out(value));
+        CHECK(!bad_i.initialize(ctl::pid::InitialState()));
+        CHECK(!bad_out.initialize(ctl::pid::InitialState()));
         CHECK(bad_i.input_fault() && bad_out.input_fault());
     }
-    ctl::PID overflow(ctl::PIDConfig{}.kp(std::numeric_limits<float>::max()));
-    ctl::PIDInitialState seed;
+    ctl::pid::PID overflow(ctl::pid::Config{}.kp(std::numeric_limits<float>::max()));
+    ctl::pid::InitialState seed;
     seed.error_prev_ = 2.0f;
     CHECK(!overflow.initialize(seed));
     CHECK(overflow.input_fault());
 }
 
 void test_initialization_boundaries_and_default() {
-    const ctl::PIDConfig cfg = stateful_config();
-    ctl::PID pid(cfg);
+    const ctl::pid::Config cfg = stateful_config();
+    ctl::pid::PID pid(cfg);
     for (float sign : {-1.0f, 1.0f}) {
-        ctl::PIDInitialState seed = initial_seed();
+        ctl::pid::InitialState seed = initial_seed();
         seed.integral_ = sign * cfg.limits_.limit_i_;
         seed.output_ = sign * cfg.limits_.limit_out_;
         CHECK(pid.initialize(seed));
@@ -334,16 +334,16 @@ void test_initialization_boundaries_and_default() {
         CHECK(pid.get_state().output_ == seed.output_);
     }
     for (float limit : {0.0f, -1.0f}) {
-        ctl::PID unlimited(ctl::PIDConfig{}.limit_i(limit).limit_out(limit));
-        ctl::PIDInitialState seed;
+        ctl::pid::PID unlimited(ctl::pid::Config{}.limit_i(limit).limit_out(limit));
+        ctl::pid::InitialState seed;
         seed.integral_ = 2.0f;
         seed.output_ = -2.0f;
         CHECK(unlimited.initialize(seed));
         CHECK(unlimited.get_state().integral_ == seed.integral_);
         CHECK(unlimited.get_state().output_ == seed.output_);
     }
-    CHECK(pid.initialize(ctl::PIDInitialState()));
-    ctl::PID fresh(cfg);
+    CHECK(pid.initialize(ctl::pid::InitialState()));
+    ctl::pid::PID fresh(cfg);
     CHECK(same_state(pid.get_state(), fresh.get_state()));
     CHECK(same_status(pid.status(), fresh.status()));
     CHECK(!pid.input_fault());

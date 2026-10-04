@@ -9,10 +9,10 @@
 
 两种下游布局（对应 migration_WORK.md §2.1）：
 
-  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{inc,src}` 逐字拷上游。
+  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning} 和 version.hpp` 逐字拷上游。
      比对**只在该目录**内按相对路径逐个文件进行；下游其它地方的**同名文件**必须二选一：
        · 删掉（不再需要）；或
-       · 改成「转发头」——文件里带标记行 `// ctlkit-forwarder`，且确实 `#include "ctl/…"`。
+       · 改成「转发头」——文件里带标记行 `// ctlkit-forwarder`，且确实 `#include "pid/…" 等模块头`。
        未标记的同名文件一律判失败（防止「旧副本留在原地各改各的」再次分叉）。
 
   ② **散拷贝**（旧布局）：全树按文件名找同名文件逐一比对（允许来源戳行）。
@@ -20,7 +20,7 @@
 判据：
   · 上游每个文件在下游都能找到；
   · 逐行一致，只允许差异在「来源戳行」（形如 `// from ctlkit vX.Y.Z`）；
-  · 转发头必须带标记行 + 至少一条 `#include "ctl/…"`。
+  · 转发头必须带标记行 + 至少一条 `#include "pid/…" 等模块头`。
 退出码：0 = 通过；1 = 有缺失 / 差异 / 不合格的转发头 / 未标记的同名文件。
 """
 
@@ -33,8 +33,8 @@ import tempfile
 
 STAMP = re.compile(r"^\s*//\s*from ctlkit\b")
 FORWARDER = re.compile(r"^\s*//.*ctlkit-forwarder")
-# 转发头必须真的转发：出现 include "ctl/xxx.hpp"（本文件自己的 include）
-CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+"ctl/[^"]+"')
+# 转发头必须包含新的模块公开头或版本头。
+CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+[<"](?:(?:pid|signal|planning)/[^">]+|version\.hpp)[">]')
 SKIP_DIRS = {".git", "build", "cmake-build-debug", "cmake-build-release", "__pycache__", ".idea"}
 VENDOR_CANDIDATES = ("third_party/ctlkit", "vendor/ctlkit", "third_party/ctl-kit")
 
@@ -46,8 +46,11 @@ def norm_lines(path: pathlib.Path):
 
 
 def library_files(lib: pathlib.Path):
-    """上游文件表：{相对上游根的路径: 绝对路径}（inc/ctl/*.hpp + src/*.cpp）。"""
-    rels = sorted((lib / "inc" / "ctl").glob("*.hpp")) + sorted((lib / "src").glob("*.cpp"))
+    """Module headers/sources and the shared version metadata."""
+    rels = [lib / "version.hpp"] if (lib / "version.hpp").is_file() else []
+    for module in ("pid", "signal", "planning"):
+        rels.extend(sorted((lib / module / "inc").rglob("*.hpp")))
+        rels.extend(sorted((lib / module / "src").glob("*.cpp")))
     return {p.relative_to(lib).as_posix(): p for p in rels}
 
 
@@ -74,10 +77,10 @@ def iter_files(root: pathlib.Path):
 def detect_vendor(target: pathlib.Path, explicit: str):
     if explicit:
         v = (target / explicit).resolve()
-        return v if (v / "inc" / "ctl").is_dir() else None
+        return v if v.is_dir() else None
     for cand in VENDOR_CANDIDATES:
         v = target / cand
-        if (v / "inc" / "ctl").is_dir():
+        if v.is_dir():
             return v
     return None
 
@@ -112,7 +115,7 @@ def compare(target: pathlib.Path, lib: pathlib.Path, vendor_rel: str, quiet: boo
             if marked and real:
                 forwarders.append(relp)
             elif marked and not real:
-                bad.append((p.name, relp + "  ← 标了转发头却没 #include \"ctl/…\""))
+                bad.append((p.name, relp + "  ← 标了转发头却没 #include \"pid/…\" 等模块头"))
             elif norm_lines(p) == norm_lines(lib / next(r for r in libs if pathlib.Path(r).name == p.name)):
                 bad.append((p.name, relp + "  ← 旧副本仍在（要么删掉，要么改成转发头）"))
             else:
@@ -169,13 +172,14 @@ def selftest() -> int:
         with tempfile.TemporaryDirectory() as td:
             down = pathlib.Path(td) / "down"
             vend = down / "third_party" / "ctlkit"
-            (vend / "src").parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(lib / "inc", vend / "inc")
-            shutil.copytree(lib / "src", vend / "src")
+            vend.mkdir(parents=True)
+            for module in ("pid", "signal", "planning"):
+                shutil.copytree(lib / module, vend / module)
+            shutil.copy2(lib / "version.hpp", vend / "version.hpp")
             legacy = down / "inc" / "foc" / "algo"
             legacy.mkdir(parents=True, exist_ok=True)
             (legacy / "pid.hpp").write_text(
-                '// ctlkit-forwarder —— 转发到上游\n#pragma once\n#include "ctl/pid.hpp"\n', encoding="utf-8")
+                '// ctlkit-forwarder —— 转发到上游\n#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8")
             mutate(down, vend, legacy)
             rc, lines = compare(down, lib, vendor_rel, quiet=True)
             if rc == expect_rc:
@@ -188,21 +192,21 @@ def selftest() -> int:
     print("downstream_diff.py 自测：")
     case("① 干净的 vendor + 转发头 → 通过", lambda d, v, l: None, 0)
     case("② vendor 里改一行 → 变红",
-         lambda d, v, l: (v / "src" / "pid.cpp").write_text(
-             (v / "src" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
+         lambda d, v, l: (v / "pid" / "src" / "pid.cpp").write_text(
+             (v / "pid" / "src" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
     case("③ vendor 缺一个文件 → 变红",
-         lambda d, v, l: (v / "src" / "ramp.cpp").unlink(), 1)
+         lambda d, v, l: (v / "signal" / "src" / "ramp.cpp").unlink(), 1)
     case("④ 转发头去掉标记（旧副本嫌疑）→ 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
-             '#pragma once\n#include "ctl/pid.hpp"\n', encoding="utf-8"), 1)
-    case("⑤ 标了转发头却没 include ctl/ → 变红",
+             '#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8"), 1)
+    case("⑤ 标了转发头却没包含模块头 → 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '// ctlkit-forwarder\n#pragma once\n', encoding="utf-8"), 1)
     def scatter(down, vend, legacy):
         shutil.rmtree(vend)
         flat = down / "legacy"
         flat.mkdir()
-        for src in list((lib / "inc" / "ctl").glob("*.hpp")) + list((lib / "src").glob("*.cpp")):
+        for src in library_files(lib).values():
             shutil.copy2(src, flat / src.name)
 
     case("⑥ 散拷贝布局（无 vendor 目录，全树按文件名比对）→ 通过", scatter, 0)
@@ -227,8 +231,8 @@ def main() -> int:
 
     lib = pathlib.Path(args.lib).resolve()
     target = pathlib.Path(args.target or ".").resolve()
-    if not (lib / "inc" / "ctl").is_dir():
-        sys.exit(f"❌ 上游路径不对（找不到 inc/ctl）：{lib}")
+    if not (lib / "pid" / "inc" / "pid").is_dir() or not (lib / "version.hpp").is_file():
+        sys.exit(f"❌ 上游路径不对（找不到模块公开头或 version.hpp）：{lib}")
     if not target.is_dir():
         sys.exit(f"❌ 下游路径不存在：{target}")
 
