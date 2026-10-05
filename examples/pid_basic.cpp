@@ -9,8 +9,8 @@
 int main() {
     const ctl::pid::Config cfg = ctl::pid::Config{}
             .kp(4.0f).ki(200.0f)
-            .limit_out(12.0f)         // 输出限幅（如电压上限）
-            .limit_i(12.0f);          // 积分限幅（抗饱和预限幅）
+            .out_range(12.0f)         // 输出限幅（如电压上限）
+            .i_range(12.0f);          // 积分限幅（抗饱和预限幅）
 
     ctl::pid::PID pid(cfg);
 

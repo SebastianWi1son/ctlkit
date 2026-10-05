@@ -139,11 +139,24 @@ bool parse_file(const std::string &path, Case &c) {
                 : c.component == "pid_ports" ? "cmd measure dt measure_dot expected"
                 : "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
                   "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked";
-        allowed = {"kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
+        allowed = {"kp", "ki", "kd", "out_enabled", "out_lower", "out_upper", "i_enabled", "i_lower", "i_upper", "thresh_i_sep",
                    "max_rate_out", "d_filter_Tf", "conditional_integration"};
         if (c.component == "pid_feedforward") {
             expected_columns = "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
                                "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked";
+        }
+        for (const char *prefix : {"out", "i"}) {
+            const std::string base(prefix);
+            const bool any = c.params.count(base + "_enabled") || c.params.count(base + "_lower")
+                || c.params.count(base + "_upper");
+            if (any) {
+                if (!c.params.count(base + "_enabled") || !c.params.count(base + "_lower")
+                    || !c.params.count(base + "_upper")) return invalid("限幅区间参数不完整");
+                const float enabled = c.params.at(base + "_enabled");
+                if (enabled != 0.0f && enabled != 1.0f) return invalid("限幅开关必须是 0 或 1");
+                if (enabled != 0.0f && (c.params.at(base + "_lower") > 0.0f
+                    || c.params.at(base + "_upper") < 0.0f)) return invalid("限幅区间必须包含零");
+            }
         }
         bool has_seed = false;
         for (const auto &entry : c.params) {
@@ -213,8 +226,10 @@ ctl::pid::PID make_pid(const Case &c) {
     cfg.gains_.kp_ = param(c, "kp");
     cfg.gains_.ki_ = param(c, "ki");
     cfg.gains_.kd_ = param(c, "kd");
-    cfg.limits_.limit_out_ = param(c, "limit_out");
-    cfg.limits_.limit_i_ = param(c, "limit_i");
+    cfg.limits_.out_range_ = {param(c, "out_enabled") != 0.0f,
+                             param(c, "out_lower"), param(c, "out_upper")};
+    cfg.limits_.i_range_ = {param(c, "i_enabled") != 0.0f,
+                           param(c, "i_lower"), param(c, "i_upper")};
     cfg.tunings_.thresh_i_sep_ = param(c, "thresh_i_sep");
     cfg.tunings_.max_rate_out_ = param(c, "max_rate_out");
     cfg.tunings_.d_filter_Tf_ = param(c, "d_filter_Tf");

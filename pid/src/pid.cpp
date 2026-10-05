@@ -95,7 +95,7 @@ bool PID::calc_integral_candidate(float error, float dt, float non_integral,
         return false;
     }
 
-    const float limited = constrainf(candidate, cfg_.limits_.limit_i_);
+    const float limited = constrainf(candidate, cfg_.limits_.i_range_);
     const bool accept = (cfg_.tunings_.thresh_i_sep_ <= 0.0f
         || fabs(error) <= cfg_.tunings_.thresh_i_sep_);
 
@@ -104,16 +104,16 @@ bool PID::calc_integral_candidate(float error, float dt, float non_integral,
         bool limit_pos = ports != nullptr && ports->limit_pos_;
         bool limit_neg = ports != nullptr && ports->limit_neg_;
 
-        // [修改] Include feedforward before considering this increment.
+        // Include feedforward before considering this increment.
         const float base_output = non_integral + integral_;
         if (!is_finite(base_output)) {
             return false;
         }
 
-        const float limit = cfg_.limits_.limit_out_;
-        if (limit > 0.0f) {
-            limit_pos = limit_pos || base_output >= limit;
-            limit_neg = limit_neg || base_output <= -limit;
+        const LimitRange &range = cfg_.limits_.out_range_;
+        if (range.enabled_) {
+            limit_pos = limit_pos || base_output >= range.upper_;
+            limit_neg = limit_neg || base_output <= range.lower_;
         }
 
         blocked = (limit_pos && delta_i > 0.0f)
@@ -131,7 +131,7 @@ bool PID::calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
                                float &output, bool &saturated) const {
     // Validate before clamping: saturation must not hide arithmetic overflow.
     if (!is_finite(requested)) { return false; }
-    const float limited = constrainf(requested, cfg_.limits_.limit_out_);
+    const float limited = constrainf(requested, cfg_.limits_.out_range_);
     output = limited;
     if (cfg_.tunings_.max_rate_out_ > 0.0f) {
         const float step = cfg_.tunings_.max_rate_out_ * dt;
@@ -178,7 +178,7 @@ bool PID::config_valid() const {
     const Limits &l = cfg_.limits_;
     const Tunings &t = cfg_.tunings_;
     return gains_valid(cfg_.gains_)
-        && is_finite(l.limit_out_) && is_finite(l.limit_i_)
+        && range_valid(l.out_range_) && range_valid(l.i_range_)
         && is_finite(t.thresh_i_sep_) && is_finite(t.max_rate_out_)
         && is_finite(t.d_filter_Tf_) && t.d_filter_Tf_ >= 0.0f;
 }
@@ -201,7 +201,7 @@ void PID::set_integral(float x) {
         input_fault_ = true;
         return;
     }
-    integral_ = constrainf(x, cfg_.limits_.limit_i_);
+    integral_ = constrainf(x, cfg_.limits_.i_range_);
 }
 
 void PID::set_gains(const Gains &g) {
@@ -225,8 +225,8 @@ bool PID::initialize(const InitialState &initial) {
 
     // Reject out-of-range seeds instead of silently clamping them.
     if (!config_valid() || !finite
-        || constrainf(initial.integral_, cfg_.limits_.limit_i_) != initial.integral_
-        || constrainf(initial.output_, cfg_.limits_.limit_out_) != initial.output_) {
+        || constrainf(initial.integral_, cfg_.limits_.i_range_) != initial.integral_
+        || constrainf(initial.output_, cfg_.limits_.out_range_) != initial.output_) {
 
         input_fault_ = true;
         return false;
@@ -261,11 +261,17 @@ float PID::fabs(float val) {
     return (val > 0.0f) ? val : -val;
 }
 
-float PID::constrainf(float val, float limit) {
-    if (limit <= 0.0f) { return val; }
-    if (val > limit) { return limit; }
-    if (val < -limit) { return -limit; }
+float PID::constrainf(float val, const LimitRange &range) {
+    if (!range.enabled_) { return val; }
+    if (val > range.upper_) { return range.upper_; }
+    if (val < range.lower_) { return range.lower_; }
     return val;
+}
+
+bool PID::range_valid(const LimitRange &range) {
+    if (!is_finite(range.lower_) || !is_finite(range.upper_)) { return false; }
+    // Zero must remain a valid construction/reset state.
+    return !range.enabled_ || (range.lower_ <= 0.0f && range.upper_ >= 0.0f);
 }
 
 bool PID::is_finite(float x) {

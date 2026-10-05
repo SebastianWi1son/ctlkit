@@ -291,17 +291,72 @@ def build_cases():
     feedforward("pid_ff_dt_guard", {"kp": 1, "limit_out": 1},
                 [(0.5, 0, dt, 0, 0, 0, 0, ff) for dt, ff in
                  ((0, 0.5), (0.125, -0.5), (0.75, 1), (0.5, 0))])
+    # Signed intervals: exact dyadic trajectories independently verified with Fraction.
+    def ranges(out=None, integral=None, **settings):
+        for prefix, interval in (("out", out), ("i", integral)):
+            if interval is not None:
+                settings.update({prefix + "_enabled": 1, prefix + "_lower": interval[0],
+                                 prefix + "_upper": interval[1]})
+        return settings
+
+    feedforward("pid_range_clamp", ranges((-2, 4), kp=1),
+                ff_rows([(x, 0) for x in (-8, -2, 0, 4, 8, 1)]))
+    feedforward("pid_range_i_clamp", ranges(integral=(-0.5, 1), ki=8),
+                ff_rows([(x, 0) for x in (1, 1, 1, -1, -1, -1, -1, 1)]))
+    for name, interval in (("positive", (0, 2)), ("negative", (-2, 0)), ("zero", (0, 0))):
+        feedforward("pid_range_" + name, ranges(interval, kp=1),
+                    ff_rows([(x, 0) for x in (-4, 0, 4, 1, -1)]))
+        feedforward("pid_range_ci_" + name, ranges(interval, ki=4, conditional_integration=1),
+                    ff_rows([(x, ff) for x, ff in
+                             ((1, 0), (1, interval[1]), (-1, interval[0]),
+                              (-1, 0), (1, 0), (0, 0))]))
+    feedforward("pid_range_i_zero", ranges(integral=(0, 0), kp=1, ki=4),
+                ff_rows([(x, 0) for x in (1, 1, -1, -1, 0)]))
+    for name, gain in (("ci", 4), ("negative_ki", -4)):
+        feedforward("pid_range_" + name, ranges((-0.5, 1), ki=gain, conditional_integration=1),
+                    ff_rows([(x, ff) for x, ff in
+                             ((1, 1), (-1, -0.5), (-1, -0.5), (1, 1),
+                              (1, 0), (1, 0), (1, 0), (-1, 0), (-1, 0), (-1, 0))]))
+    feedforward("pid_range_external", ranges((-0.5, 1), ki=4, conditional_integration=1),
+                [(x, 0, 0.125, 0, 0, pos, neg, ff) for x, pos, neg, ff in
+                 ((1, 1, 0, 0), (-1, 0, 1, 0), (-1, 1, 0, -0.5),
+                  (1, 0, 1, 1), (1, 1, 1, 0), (0, 0, 0, 0))])
+    feedforward("pid_range_separation", ranges((-0.5, 1), (-0.25, 0.5),
+                                              ki=8, thresh_i_sep=0.5, conditional_integration=1),
+                ff_rows([(x, ff) for x, ff in ((2, 1), (0.25, 0), (-2, -0.5), (-0.25, 0))]))
+    feedforward("pid_range_ff_cancellation", ranges((0, 2), (-1, 0.5), kp=4),
+                ff_rows([(1, -3), (-1, 5), (1, -5), (-1, 7)]))
+    feedforward("pid_range_ramp_init", ranges((0, 2), (-0.5, 1),
+                                            kp=1, ki=2, kd=0.25, d_filter_Tf=0.125, max_rate_out=1),
+                [(0.5, 0.25, 0.125, -2, 1, 0, 0, 2),
+                 (0.75, 0.5, 0.125, 2, 1, 0, 0, -2),
+                 (0.5, 0.5, 0.125, 0, 0, 0, 0, 0)],
+                seed=(0.25, 0.25, -0.5, 0.5, 2))
+
+    for case in cases:
+        if not case["component"].startswith("pid"):
+            continue
+        for old, prefix in (("limit_out", "out"), ("limit_i", "i")):
+            magnitude = case["params"].pop(old, 0)
+            case["params"].setdefault(prefix + "_enabled", int(magnitude > 0))
+            case["params"].setdefault(prefix + "_lower", -magnitude if magnitude > 0 else 0)
+            case["params"].setdefault(prefix + "_upper", magnitude if magnitude > 0 else 0)
     return cases
+
+
+def make_pid(p, dtype):
+    return PID(p.get("kp", 0), p.get("ki", 0), p.get("kd", 0),
+               out_range=(p["out_enabled"], p["out_lower"], p["out_upper"]),
+               i_range=(p["i_enabled"], p["i_lower"], p["i_upper"]),
+               thresh_i_sep=p.get("thresh_i_sep", 0), max_rate_out=p.get("max_rate_out", 0),
+               d_filter_Tf=p.get("d_filter_Tf", 0), dtype=dtype,
+               conditional_integration=bool(p.get("conditional_integration", 0)))
 
 
 def run_case(case, dtype):
     p = case["params"]
     if case["component"] == "pid":
-        inst = PID(p.get("kp", 0.0), p.get("ki", 0.0), p.get("kd", 0.0),
-                   p.get("limit_out", 0.0), p.get("limit_i", 0.0),
-                   p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
-                   p.get("d_filter_Tf", 0.0), dtype=dtype,
-                   conditional_integration=bool(p.get("conditional_integration", 0.0)))
+        inst = make_pid(p, dtype)
         return [float(inst.calc(c, m, dt)) for c, m, dt in case["rows"]]
     if case["component"] == "lpf":
         inst = LPF(p["Tf"], dtype=dtype)
@@ -316,11 +371,7 @@ def run_case(case, dtype):
         inst = Deadzone(p.get("range", 0.0), p.get("soft", 1.0) != 0.0, dtype=dtype)
         return [float(inst.calc(row[0])) for row in case["rows"]]
     if case["component"] == "pid_ports":
-        inst = PID(p.get("kp", 0.0), p.get("ki", 0.0), p.get("kd", 0.0),
-                   p.get("limit_out", 0.0), p.get("limit_i", 0.0),
-                   p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
-                   p.get("d_filter_Tf", 0.0), dtype=dtype,
-                   conditional_integration=bool(p.get("conditional_integration", 0.0)))
+        inst = make_pid(p, dtype)
         return [float(inst.calc(r[0], r[1], r[2], measure_dot=r[3])) for r in case["rows"]]
     raise ValueError(f"未知组件：{case['component']}")
 
@@ -328,11 +379,7 @@ def run_case(case, dtype):
 def run_pid_flags(case, dtype):
     """观测用例：每拍返回 [输出, out_sat, i_sat] —— 标志逐拍从 oracle 读，不由被测对象算。"""
     p = case["params"]
-    inst = PID(p.get("kp", 0.0), p.get("ki", 0.0), p.get("kd", 0.0),
-               p.get("limit_out", 0.0), p.get("limit_i", 0.0),
-               p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
-               p.get("d_filter_Tf", 0.0), dtype=dtype,
-               conditional_integration=bool(p.get("conditional_integration", 0.0)))
+    inst = make_pid(p, dtype)
     out = []
     for c, m, dt in case["rows"]:
         y = float(inst.calc(c, m, dt))
@@ -346,11 +393,7 @@ def param_str(params):
 
 def run_pid_conditional(case, dtype):
     p = case["params"]
-    inst = PID(p.get("kp", 0.0), p.get("ki", 0.0), p.get("kd", 0.0),
-               p.get("limit_out", 0.0), p.get("limit_i", 0.0),
-               p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
-               p.get("d_filter_Tf", 0.0), dtype=dtype,
-               conditional_integration=bool(p["conditional_integration"]))
+    inst = make_pid(p, dtype)
     if "initial_output" in p:
         seed = {name: p["initial_" + name] for name in
                 ("error_prev", "measure_prev", "integral", "d_filter_output", "output")}

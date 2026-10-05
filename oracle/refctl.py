@@ -27,15 +27,10 @@ def is_finite(x):
     return (x == x) and (x <= FLOAT_MAX) and (x >= -FLOAT_MAX)
 
 
-def clamp(val, limit):
-    """对称限幅；**limit <= 0 = 不限幅（直通）**（0 语义统一，roadmap D-1）。"""
-    if limit <= 0:
-        return val
-    if val > limit:
-        return limit
-    if val < -limit:
-        return -limit
-    return val
+def clamp(val, interval):
+    """Signed interval; disabled ranges preserve the finite value."""
+    enabled, lower, upper = interval
+    return min(upper, max(lower, val)) if enabled else val
 
 
 class LPF:
@@ -92,24 +87,30 @@ class Ramp:
 class PID:
     """PID reference from the contract; numerical candidates commit atomically."""
 
-    def __init__(self, kp, ki, kd, limit_out, limit_i, thresh_i_sep=0.0,
+    def __init__(self, kp, ki, kd, out_range=None, i_range=None, thresh_i_sep=0.0,
                  max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64,
                  conditional_integration=False):
         self.dtype = dtype
         for name, value in zip(
-                ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep", "max_rate_out"),
-                (kp, ki, kd, limit_out, limit_i, thresh_i_sep, max_rate_out)):
+                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out"),
+                (kp, ki, kd, thresh_i_sep, max_rate_out)):
             setattr(self, name, dtype(value))
+        def interval(value):
+            enabled, lower, upper = value if value is not None else (False, 0, 0)
+            return bool(enabled), dtype(lower), dtype(upper)
+        self.out_range, self.i_range = interval(out_range), interval(i_range)
         self.conditional_integration = bool(conditional_integration)
         self.d_filter = LPF(d_filter_Tf, dtype)
         self.ramp_out = Ramp(max_rate_out, dtype)
         self.reset()
 
     def config_valid(self):
-        return all(is_finite(v) for v in (
-            self.kp, self.ki, self.kd, self.limit_out, self.limit_i,
-            self.thresh_i_sep, self.max_rate_out, self.d_filter.Tf)) \
-            and self.d_filter.Tf >= 0
+        ranges_valid = all(is_finite(low) and is_finite(high)
+                           and (not enabled or low <= 0 <= high)
+                           for enabled, low, high in (self.out_range, self.i_range))
+        return ranges_valid and all(is_finite(v) for v in (
+            self.kp, self.ki, self.kd, self.thresh_i_sep,
+            self.max_rate_out, self.d_filter.Tf)) and self.d_filter.Tf >= 0
 
     def reset(self):
         d = self.dtype
@@ -133,7 +134,7 @@ class PID:
         if not self.config_valid() or not is_finite(value):
             self.input_fault = True
             return
-        self.integral = self.dtype(clamp(value, self.limit_i))
+        self.integral = self.dtype(clamp(value, self.i_range))
 
     def initialize(self, error_prev=0.0, measure_prev=0.0, integral=0.0,
                    d_filter_output=0.0, output=0.0):
@@ -144,8 +145,7 @@ class PID:
             proportional = d(self.kp * error)
         valid = self.config_valid() and all(is_finite(value) for value in
                     (error, measure, i, filtered, out, proportional))
-        if not valid or (self.limit_i > 0 and abs(i) > self.limit_i) \
-                or (self.limit_out > 0 and abs(out) > self.limit_out):
+        if not valid or clamp(i, self.i_range) != i or clamp(out, self.out_range) != out:
             self.input_fault = True
             return False
         self.error_prev, self.measure_prev = error, measure
@@ -216,14 +216,15 @@ class PID:
             base = d(contribution + self.integral)
             self._require_finite(base)
             positive, negative = bool(limit_pos), bool(limit_neg)
-            if self.limit_out > 0:
-                positive |= bool(base >= self.limit_out)
-                negative |= bool(base <= -self.limit_out)
+            enabled, lower, upper = self.out_range
+            if enabled:
+                positive |= bool(base >= upper)
+                negative |= bool(base <= lower)
             blocked = bool((positive and increment > 0) or (negative and increment < 0))
-        integral = self.integral if frozen or blocked else d(clamp(candidate, self.limit_i))
+        integral = self.integral if frozen or blocked else d(clamp(candidate, self.i_range))
         request = d(contribution + integral)
         self._require_finite(request)
-        limited = d(clamp(request, self.limit_out))
+        limited = d(clamp(request, self.out_range))
         output = limited
         if self.max_rate_out > 0:
             step = d(self.max_rate_out * dt)

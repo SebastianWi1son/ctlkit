@@ -2,8 +2,8 @@
 # case: pid_p_only
 # component: pid
 # oracle: oracle/refctl.py
-# oracle-sha256: 652125645cb9
-# params: kp=4.0 ki=0.0 kd=0.0 limit_out=100.0 limit_i=0.0
+# oracle-sha256: 3eb5c0ca5732
+# params: kp=4.0 ki=0.0 kd=0.0 out_enabled=1 out_lower=-100.0 out_upper=100.0 i_enabled=0 i_lower=0 i_upper=0
 # tol: 4.7629394538355426e-06
 # dev: 9.536743172944284e-08
 # scale: 4.0

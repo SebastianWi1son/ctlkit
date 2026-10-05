@@ -17,10 +17,10 @@ generated: false
 |---|---|
 | 语言/依赖 | C++17；纯 `float`；无 STL / 无堆 / 无异常 |
 | 时间单位 | 秒（`dt` 由调用方每拍传入） |
-| `0` 语义（已统一，D-1 定案） | 分三类：① **`0` = 不限幅**（`limit_out_` / `limit_i_`）；② **`0` = 关闭特性**（`thresh_i_sep_` / `max_rate_out_`，PID 层）；③ **`0` = 自然退化值**（`d_filter_Tf_=0` 直通、`Deadzone.range=0` 直通） |
-| 原语层保留自己的语义 | `Ramp(0)` = **冻结输出**（不是“关闭”）；PID 关闭斜坡时在**构造期**把速率归一化为“无上限”，不改 `Ramp` 的 0 语义、也不依赖它 |
+| `0` 语义 | PID 区间启用与零端点分开表达，见 [PID 契约](pid.md#限幅区间与迁移)；分离阈值/斜坡速率零表示关闭，Tf 零直通，Deadzone.range 零直通 |
+| 原语层保留自己的语义 | Ramp(0) 冻结；PID 关闭斜坡时在计算阶段直接旁路，不改 Ramp 的语义 |
 | dt 守卫 | 仅 PID 内部有，精确边界与故障出口见 [PID 契约](pid.md)；LPF / Ramp / SmoothPlanner **无守卫**，调用方保证 `dt > 0` |
-| 限幅 | 对称 `clamp(x, ±limit)`；非对称限幅为候选 A3（未实现） |
+| 限幅 | PID 输出与积分使用独立带符号区间；重载、默认值与有效范围见 [PID 契约](pid.md#限幅区间与迁移) |
 | 状态注入 | `LPF` / `Ramp` / `SmoothPlanner` 有 `set_state(x)`；PID 的积分/增益注入与完整初始化见 [PID 契约](pid.md)；`Deadzone` 无状态，不需要 |
 | 复位语义 | `reset()` 只清运行时状态，不动配置；`PID::reset()` 不清 ramp/LPF 配置（构造时固定） |
 
@@ -30,7 +30,7 @@ generated: false
 
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
-| pid / ctl::pid | PID；Gains、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 signal |
+| pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 signal |
 | signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf.hpp>`、`<signal/ramp.hpp>`、`<signal/deadzone.hpp>` | ctlkit::signal，无其他模块依赖 |
 | planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal |
 
@@ -40,7 +40,7 @@ generated: false
 
 链接 ctlkit::ctl 可一次取得所有模块与版本头；只链接单模块时，公开 include 和依赖按上表传递。
 版本唯一来源在根 version.hpp。这次路径和实际类型身份迁移属于 1.0.0 的破坏性改动，
-下游必须更新包含路径、调用类型和构建输入并重新编译；算法字段与行为契约保持不变。
+下游必须更新包含路径、调用类型和构建输入并重新编译；该次目录迁移的算法行为保持；同一未发布 1.0.0 中的限幅配置变更及迁移统一见 PID 契约。
 
 ## 组件索引
 

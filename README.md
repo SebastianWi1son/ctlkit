@@ -94,8 +94,8 @@ python3 scripts/downstream_diff.py <下游>                                     
 4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的 inc 路径及其 src 文件，依赖关系见契约索引。版本头另加入 ctlkit 根路径。
 
 - 纪律：下游**只改调用点**，库文件一律从上游拷；升级上游 = 重拷 vendor 目录，diff 脚本守门。
-- 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.limit_out_`），
-  推荐具名链式 `ctl::pid::Config{}.kp(1.0f).limit_out(1e6f)`；② `calc` 带 `nodiscard` ——
+- 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.out_range_`），
+  推荐具名链式 `ctl::pid::Config{}.kp(1.0f).out_range(1e6f)`；② `calc` 带 `nodiscard` ——
   下游若有只驱动不断言的裸调用，`-Werror` 下会直接报错，补断言或显式接住返回值。
 
 ## 约束与兼容
@@ -111,7 +111,7 @@ python3 scripts/downstream_diff.py <下游>                                     
 
 ## 版本与许可
 
-- 版本见 [CHANGELOG.md](CHANGELOG.md)；当前开发版本 **`v1.0.0`**（模块目录与实际命名空间迁移，尚未发布）。版本的**唯一事实源**是 `version.hpp`（`CMakeLists.txt` 从它解析；下游拷贝后靠它自证版本）。
+- 版本见 [CHANGELOG.md](CHANGELOG.md)；当前开发版本 **`v1.0.0`**（PID 限幅配置迁移，尚未发布）。版本的**唯一事实源**是 `version.hpp`（`CMakeLists.txt` 从它解析；下游拷贝后靠它自证版本）。
 - 许可：**MIT**（见 [LICENSE](LICENSE)）。
 - 源码归档快照（第三方 `Liu-Curiousity/pid` 与历史 `cyclotron_foc` 副本）**不随仓库分发**：
   本地保留在 `docs/research/reference/`（已 gitignore）；第三方部分无 LICENSE，不可再分发。
@@ -119,10 +119,17 @@ python3 scripts/downstream_diff.py <下游>                                     
 ## 兼容政策（v0.1.0 起）
 
 ```
-patch（0.1.x）：只修 bug，行为修复也走 patch；不新增/不改 API
-minor（0.x）  ：只增不改 —— 加字段（默认值 = 旧行为）、加组件、加重载、加端口字段
-major（1.0 起）：才允许破坏 —— 改字段名/语义、改签名、删接口
+patch：X.Y.Z → X.Y.(Z+1)，兼容性修复，不新增或破坏公开接口
+minor：X.Y.Z → X.(Y+1).0，兼容性新增，既有字段和行为保持
+major：X.Y.Z → (X+1).0.0，经用户批准的不兼容接口变更
 ```
 
 - 1.0.0 经用户指定迁移目录和实际命名空间；新模块映射见契约索引。迁移后继续冻结 calc 签名、PID 配置/端口/状态的既有字段、五个组件公开接口与模块公开头布局。
+- 版本演进采用 [SemVer](https://semver.org/)；本仓额外要求发布的 major 连续，每次只增加 1。
+  下一 major 以最后正式发布版本为基准；同一未发布开发线中的多批接口破坏合并为一次升级，不逐 topic 累加 major。
+  已发布版本内容与标签保持不变，撤回的开发草稿不计作已发布版本。
+- 分支统一为用途/版本线/主题（如 feature/1.0.x/pid-asymmetric-limits），开发线为 develop/版本线；main 保留。
+  历史分支保留所属版本线，只整理名称；重命名不改变其提交位置。
 - 行为兼容由 `tests/golden/` 的黄金向量看守（条数以该目录为准）：任何“默认关闭 = 旧行为”的改动必须证明黄金全绿。
+
+1.0.0 替换 PID 的旧标量限幅字段与设置器；配置、零值语义和迁移步骤见 [PID 契约](docs/public/spec/pid.md#限幅区间与迁移)。

@@ -1,0 +1,16 @@
+# ctlkit-golden v1
+# case: pid_range_clamp
+# component: pid_feedforward
+# oracle: oracle/refctl.py
+# oracle-sha256: 3eb5c0ca5732
+# params: conditional_integration=0.0 kp=1 out_enabled=1 out_lower=-2 out_upper=4 i_enabled=0 i_lower=0 i_upper=0
+# tol: 0.0
+# dev: 0.0
+# scale: 8.0
+# columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked
+-8.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 -2.0 -8.0 -8.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0
+-2.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 -2.0 -2.0 -2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+4.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 4.0 4.0 4.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+8.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 4.0 8.0 8.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0
+1.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 1.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0

@@ -112,7 +112,7 @@ pid_conditional、pid_initialized 与 pid_feedforward 固定序列单独使用 t
 
 ## 7. 覆盖范围与局限
 
-- **覆盖**：`PID`（含饱和/积分分离/D 滤波/输出斜坡/dt 守卫/NaN-Inf 守卫/`0 = 不限幅`）、`LPF`（含 Tf=0）、
+- **覆盖**：`PID`（含饱和/积分分离/D 滤波/输出斜坡/dt 守卫/NaN-Inf 守卫/带符号区间限幅）、`LPF`（含 Tf=0）、
   `Ramp`（含 max_rate=0）、`SmoothPlanner`、`Deadzone`（软/硬/range=0 三路径）—— 用例条数以 `tests/golden/` 目录为准。
 - **NaN/Inf 为什么不在黄金向量里**：CSV 判定用 `|got − expected| ≤ tol`，NaN 参与比较恒为假，无法在 CSV 里表达；
   所以它由 `tests/smoke_test.cpp` 的 `test_pid_nan_recovery` 覆盖，oracle 侧在 `validate_oracle.py` 同步验证。
@@ -147,6 +147,22 @@ Fraction 验证器按契约独立计算完整轨迹，并证明所用固定输�
 初始化/reset 生命周期以及合成/条件基准/最终请求溢出拒绝；完整状态比较包含 ff_term_。
 变异脚本新增 FF 注入/符号/合成/条件基准、错误预限幅、故障缓存早写和初始化清除的单处缺陷。
 它先验证正常性质及黄金回归，再要求每个临时缺陷被相应测试检出；编译失败不算检出。
+
+区间限幅的 pid_range_* 序列复用 pid_feedforward 格式，固定输入与完整快照借 Fraction 独立验算。
+覆盖不同上下边界、单向/零宽区间、I 独立钳位、CI 两端相等与恢复、负 ki、外部方向、分离、FF 相消与初始化/斜坡；
+全部状态证明为可精确表示，dev=0、tol=0。原有 50 组黄金向量仅迁移配置元数据与 oracle 哈希，输入/期望/预算保持。
+黄金 PID 参数改为 out_enabled/out_lower/out_upper 与 i_enabled/i_lower/i_upper，区间参数出现时须完整，
+开关严格为 0/1，启用区间须包含零；读取器的损坏参数反例独立验证这条规则。
+
+validate_ranges 在 float32/float64 下核对非法端点与不含零区间拒绝、注入端点、初始化边界、故障保持与 reset。
+validate_oracle 中 legacy_pid 只迁移历史标量测试夹具；refctl.PID 运行层只接收规范化区间，不含旧标量回落。
+C++ 数值性质核对配置重载等价、最后写入生效、非法枚举、关闭端点的非有限值、初始化拒绝与极值注入。
+极值注入证明未钳位 I 与同方向最大增量相加必溢出，避免后续候选钳位掩盖注入入口缺陷。
+变异脚本同时编译临时 PID 源码与配置头缺陷，检查上下端点/启用/CI/注入/初始化及数字/枚举重载的判别力。
+
+2026-10-05：完整本地 CI 在当前交付快照的临时副本通过；GCC/Clang C++17 均通过四项 CTest、
+74 个实际编译的单处源码/配置头变异、两种不安全数学编译模式拒绝、黄金读取器反例与独立模块构建。
+oracle 的 Fraction/性质自验与黄金重生成一致性通过；该结果为主机验收，下游仍需迁移和实机验证。
 
 ## 8. 可复现性
 

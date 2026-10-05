@@ -32,6 +32,26 @@ class GoldenCLITest(unittest.TestCase):
         run = subprocess.run([EXECUTABLE, *paths], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_interval_parameters_fail_loudly(self):
+        text = (GOLDEN / "pid_range_clamp.csv").read_text()
+        header = next(line for line in text.splitlines() if line.startswith("# params:"))
+        values = dict(token.split("=") for token in header.split(":", 1)[1].split())
+        def changed(updates=(), missing=None):
+            params = dict(values)
+            params.update(updates)
+            if missing is not None:
+                del params[missing]
+            return text.replace(header, "# params: " + " ".join(k + "=" + v for k, v in params.items()))
+        for prefix in ("out", "i"):
+            for suffix in ("_enabled", "_lower", "_upper"):
+                self.assert_rejected(changed(missing=prefix + suffix))
+            for value in ("-1", "0.5", "2"):
+                self.assert_rejected(changed({prefix + "_enabled": value}))
+            for bounds in (("1", "2"), ("-2", "-1"), ("2", "-2")):
+                self.assert_rejected(changed({prefix + "_enabled": "1",
+                                             prefix + "_lower": bounds[0], prefix + "_upper": bounds[1]}))
+            self.assert_rejected(changed({prefix + "_lower": "nan"}))
+
     def test_empty_and_comment_only_files_fail(self):
         for text in ("", "# comment\n", "# case: empty\n# component: pid\n# tol: 0\n"):
             with self.subTest(text=text):

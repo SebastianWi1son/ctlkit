@@ -2,8 +2,8 @@
 # case: pid_ff_dt_guard
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 652125645cb9
-# params: conditional_integration=0.0 kp=1 limit_out=1
+# oracle-sha256: 3eb5c0ca5732
+# params: conditional_integration=0.0 kp=1 out_enabled=1 out_lower=-1 out_upper=1 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0
 # scale: 1.0

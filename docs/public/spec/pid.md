@@ -15,7 +15,7 @@ generated: false
 | `PID(const Config &)` | 配置一次注入并校验；构造后只有增益可通过 `set_gains` 改变 |
 | `CTL_NODISCARD float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
 | `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_`；配置仍非法时故障保持置位 |
-| `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值 **clamp 到 `limit_i_`**；非有限值或非法配置拒绝并置故障（`limit_i_ <= 0` 则不限幅） |
+| `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值钳位到 `i_range_`；非有限值或非法配置拒绝并置故障；区间关闭时不钳位 |
 | `void set_gains(const Gains &g)` | 在线改增益：全部有限时**成组替换**；否则整组拒绝并置故障；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
 | `CTL_NODISCARD bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
 | `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
@@ -24,22 +24,43 @@ generated: false
 
 ## 配置（`Config`，构造后仅增益可变）
 
-`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；**字段名与旧版一致，无旧路径别名**（以本契约为准）。
+`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；1.0.0 将旧标量限幅替换为两个独立的 `LimitRange`，不保留旧字段或设置器。
 
-构造推荐**具名链式设置器**（`Config{}.kp(2.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f)`，名字 = 字段名去掉尾下划线）；
-结构与字段顺序冻结；C++17 下保持聚合并支持位置初始化。
+构造推荐**具名链式设置器**（`Config{}.kp(2.0f).ki(50.0f).out_range(3.0f).i_range(3.0f)`，名字 = 字段名去掉尾下划线）；
+C++17 下保持聚合；本次 Limits 布局变更使旧位置初始化必须迁移，迁移后字段与行为继续冻结。
 
 | 字段 | 默认 | 语义 |
 |---|---|---|
-| `gains_.kp_` / `gains_.ki_` / `gains_.kd_` | 0 | 增益（`ki_` 的量纲 = 输出/误差/秒；`limits_.limit_i_` 直接是输出单位的 I 贡献上限） |
-| `limits_.limit_out_` | 0 | 输出对称限幅；**<= 0 = 不限幅**（0 语义统一，roadmap D-1） |
-| `limits_.limit_i_` | 0 | 积分项预限幅；**<= 0 = 不限幅** |
+| `gains_.kp_` / `gains_.ki_` / `gains_.kd_` | 0 | 增益（`ki_` 的量纲 = 输出/误差/秒；`limits_.i_range_` 的端点直接是输出单位的 I 贡献边界） |
+| `limits_.out_range_` | disabled，端点 0 | 总输出的独立带符号区间 |
+| `limits_.i_range_` | disabled，端点 0 | 积分贡献的独立带符号区间 |
 | `tunings_.thresh_i_sep_` | 0 | 积分分离阈值；`<= 0` = 关闭分离（恒积分） |
 | `tunings_.max_rate_out_` | 0 | 输出斜坡（输出单位/秒）；`> 0` 启用，`<= 0` = 关闭并直接旁路，不依赖 `Ramp` 的 `0=冻结` |
 | `tunings_.d_filter_Tf_` | 0 | D 项一阶 LPF 时间常数；`0` = 直通；负数拒绝 |
 | `tunings_.conditional_integration_` | false | 启用按输出限制方向判断的条件积分；false 时忽略该策略及方向反馈，保留旧路径 |
 
 具名设置器 `Config::conditional_integration(bool)` 设置上述开关。
+
+## 限幅区间与迁移
+
+LimitRange 的 enabled_ 默认 false，lower_/upper_ 默认 0；运行层只处理带符号区间。
+Config::out_range 与 Config::i_range 各有三个重载，返回 Config & 并支持链式配置：
+
+- 单参数 magnitude 写入 [-magnitude,magnitude]；双参数 lower,upper 直接写入启用区间。
+- LimitMode::unlimited 关闭区间并将两个端点置零；LimitMode::zero 写入启用的 [0,0]。
+- 数字 0 与 zero 等价，均钳死到零；Config{} 默认仍不限幅。同一设置器最后一次调用生效。
+- 启用区间必须包含零，即 lower<=0<=upper；支持单向与零宽区间。该约束使构造/reset 的零历史合法，
+  且斜坡从合法历史向合法钳位目标移动后仍在区间内；暂不接受 [2,10] 或非零固定值区间。
+- 所有端点必须有限，包含关闭区间中未使用的端点；负单参数、颠倒端点、不含零区间和非法枚举值都形成非法配置。
+  不取绝对值、不交换端点、不使用默认配置修复；PID 构造即置粘滞故障，calc/initialize/set_integral 拒绝更新。
+  非法 LimitMode 经设置器写成反向区间，交给同一配置校验报告。
+- 输出与积分区间独立；单向输出加前馈时仍可能需要负积分修正。不自动复制输出边界到积分。
+- zero 只钳位相应贡献，不停用 PID 或执行器。输出为零时 I/D 历史仍计算；积分增长是否阻止由条件积分决定。
+
+1.0.0 迁移：旧 limit_out(m)/limit_i(m) 的正值调用改为 out_range(m)/i_range(m)；
+旧零或负值关闭调用改为对应 range(LimitMode::unlimited)，不能机械替换为 range(0)。
+直接字段与位置初始化须迁移到新的 LimitRange 或具名设置器；下游须重编译并检查布局依赖的序列化/传输。
+calc、Ports、State、Status、InitialState 接口及原运算顺序保持；旧黄金配置明确迁移后轨迹和预算保持。
 
 ## 每拍计算（`calc(cmd, measure, dt)`）
 
@@ -61,14 +82,14 @@ generated: false
 ④ I 项（梯形/Tustin）：
      delta_i = ki · dt · 0.5 · (error + error_prev)
      i_raw   = integral + delta_i
-     i_limit = clamp(i_raw, ±limit_i)                      # limit_i <= 0 → 不限幅
+     i_limit = clamp(i_raw, i_range)                      # disabled → 直通
      先判断积分分离；分离生效时采用旧积分
      否则判断下节的条件积分；被阻止时采用旧积分
      两者均允许时采用 i_limit
 ⑤ 合成输出：
      non_integral = p_term + d_term
      if feedforward != 0: non_integral += feedforward        # 零 FF 保留旧浮点路径
-     output = clamp(non_integral + integral, ±limit_out)      # limit_out <= 0 → 不限幅
+     output = clamp(non_integral + integral, out_range)      # disabled → 直通
      output = ramp_candidate.calc(output, dt)                 # max_rate_out > 0 时；否则直接旁路
 ⑥ 全部候选通过数值校验后一起写回：积分、滤波、斜坡、error_prev、measure_prev、state/status
 ⑦ 记录输出：last_output = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
@@ -76,11 +97,11 @@ generated: false
 
 ## 条件积分（默认关闭）
 
-开关关闭时，积分仍只受积分分离与 limit_i_ 控制；包括方向反馈在内的新判断都不生效。
+开关关闭时，积分仍只受积分分离与 i_range_ 控制；包括方向反馈在内的新判断都不生效。
 开启时，以本拍已滤波的 `P + D + FF + 旧积分` 判断不接受本拍增量时的请求：
 
-- limit_out_ > 0 且该请求 >= limit_out_：正方向受限；请求 <= -limit_out_：负方向受限。
-- limit_out_ <= 0：没有 PID 内部幅值限制；仍可使用端口反馈。
+- out_range_ 启用且该请求 >= upper_：正方向受限；请求 <= lower_：负方向受限。
+- out_range_ 关闭：没有 PID 内部幅值限制；仍可使用端口反馈。
 - 将内部限制方向与 Ports 的 limit_pos_ / limit_neg_ 分别取或。
 - 正向受限且 delta_i > 0，或负向受限且 delta_i < 0：拒绝本拍增量，保留旧积分。
   两方向均受限时阻止非零增量；delta_i == 0 不算阻止。依据增量而非 error 的符号，覆盖负 ki 与梯形跨拍误差。
@@ -106,8 +127,8 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | 出口 | 语义 | 生命周期 |
 |---|---|---|
 | `get_state()` | 最近一次合法 `calc` 的分量快照，或成功 `initialize` 写入的初始缓存；构造/reset 后归零 | 每拍或成功初始化覆盖；失败保持 |
-| `status().out_saturated_` | 本拍输出**真被** `limits_.limit_out_` 钳位（限幅前取未钳位量比较；`limit_out_ <= 0` 不限幅 → 恒 false） | 本拍瞬态 |
-| `status().i_saturated_` | **被采纳的积分值真被** `limits_.limit_i_` 削过（`limit_i_ <= 0` → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
+| `status().out_saturated_` | 本拍输出**真被** `limits_.out_range_` 钳位（限幅前取未钳位量比较；区间关闭 → 恒 false） | 本拍瞬态 |
+| `status().i_saturated_` | **被采纳的积分值真被** `limits_.i_range_` 削过（区间关闭 → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
 | `status().i_frozen_` | 本拍因**积分分离**而冻结（`\|error\| > thresh_i_sep_`）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
 | `status().dt_rejected_` | 本拍 `dt` 非法（`< 1e-9` 或 `> 0.5`，含 `<= 0`）已被替换为 `1ms`；用来区分"正常周期"与"守卫兜底" | 本拍瞬态 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
@@ -135,8 +156,8 @@ InitialState 提供五个有限初值：
 | d_filter_output_ | D 滤波器的输出历史，已经包含微分增益，单位同输出；不是测量导数 |
 | output_ | 输出斜坡与 last_output 的共同起点，单位同输出 |
 
-initialize 先校验全部字段、kp × error_prev 的有限性以及 limit_i/limit_out 的有限性；
-正限幅启用时，I/output 初值不得超出对应对称范围，等于边界允许，非正有限限幅仍表示不限幅。
+initialize 先校验全部字段、kp × error_prev 的有限性以及完整配置有效性；
+I/output 初值不得超出对应启用区间，等于任一端点允许；区间关闭时不限幅。
 拒绝时返回 false，置 input_fault；所有数值缓存、隐藏历史和瞬态 status 保持原值，不截断初值或部分写入。
 
 成功时一次写入全部历史、I、D 滤波状态、斜坡状态与 last_output；
@@ -194,7 +215,7 @@ struct Ports {
 复用 Ports 对象时调用方须刷新其字段；get_state().ff_term_ 只是最近合法拍的记录。
 
 先校验 P+D，再在 FF 非零时求 (P+D)+FF 并检查有限性；零值不执行额外加法，保留既有运算顺序。
-该非积分贡献同时用于条件积分基准和最终总请求，FF 不进入误差或梯形积分公式，不受 limit_i_ 限制。
+该非积分贡献同时用于条件积分基准和最终总请求，FF 不进入误差或梯形积分公式，不受 i_range_ 限制。
 反馈修正与 FF 可相互抵消；求和后统一限幅、再统一斜坡，不先分别钳位各贡献。
 out_saturated_ 仍表示内部幅值钳位，现有条件积分开关、外部方向反馈和斜坡反馈边界保持。
 
@@ -211,7 +232,7 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
 本策略覆盖 PID，包括内部 LPF/Ramp 候选；独立使用的信号/规划组件仍遵循各自契约。
 保持公开签名及字段不变，`input_fault()` 统一表示输入、配置、注入或内部运算故障。
 
-- 配置所有浮点字段必须有限，`d_filter_Tf_ >= 0`；负增益允许，有限的非正限幅/分离阈值/斜坡速率沿用关闭语义。
+- 配置所有浮点字段必须有限，`d_filter_Tf_ >= 0`；负增益允许，有限的非正分离阈值/斜坡速率沿用关闭语义；区间有效性见「限幅区间与迁移」。
   构造发现非法配置立即置故障；不会使用替代配置，`calc`、`initialize`、`set_integral` 在配置非法时拒绝更新。
 - `set_gains` 先校验三个增益，非有限时整组拒绝，旧增益和运行历史保持；有效组可以修复构造期非法增益。
   不可在线更改的非法配置需要重建对象。有效注入不会清除已置位的故障。
@@ -256,8 +277,8 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 | 输出斜坡在限幅之后 | 斜坡限"变化率"、限幅限"幅值"，顺序固定；饱和判定必须用在**斜坡前、限幅后**的量 |
 | dt 逐次传入（非构造固定 Ts） | 多环共用、变周期现实；守卫防除零/垃圾 dt |
 | 数值异常时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；代价是多存一个 `last_output_` |
-| `set_integral` 注入值 clamp 到 `limit_i_` | 防"注入即 windup"；与内部预限幅语义一致（AC_PID 同款） |
-| `0` 语义统一（D-1） | 限幅类 `<= 0` = 不限幅（原来"钳死到 0"，`Config{}` 默认配置下输出恒 0，是陷阱）；阈值/速率类 `0` = 关闭；`Tf`/`range` 类 `0` 本就是自然退化值 |
+| `set_integral` 注入值钳位到 `i_range_` | 防"注入即 windup"；与内部预限幅语义一致（AC_PID 同款） |
+| 区间启用与端点分开表达 | 默认关闭，零端点是合法边界；显式 zero 与 unlimited 的含义分开，迁移见本契约 |
 | 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 由 PID 在**计算时**旁路——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |
 
 ## 已知缺口（候选清单，未实现）
@@ -269,13 +290,13 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 | 编号 | 缺口 | 影响 |
 |---|---|---|
 | B1 | 已有可选条件积分；无 back-calculation | 策略阻止向受限方向持续积分，不主动拉回已积累的积分；下游需接通最终限制反馈 |
-| A3 | 仅对称限幅 | 再生等非对称工况表达不了 |
 | — | 无目标滤波 | 信号整形可先外置组合，新增入口按真实工况评估 |
 
 ## 变更历史
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | Limits 替换为独立 LimitRange；配置提供单/双参数与 LimitMode 重载，零区间与关闭分开表达，迁移见本契约 |
 | 0.1.1 | 新增 `Config` 具名链式设置器（8 个字段各一个；只增不改，结构仍为聚合，位置初始化不失效） |
 | 0.1.1 | 新增 `status().i_frozen_`（分离冻结出口，与 `i_saturated_` 互补：一个答"顶住了吗"、一个答"这拍积分了吗"） |
 | 0.1.1 | 审计修复：`dt` 守卫加下界（`dt < 1e-9`）+ `status().dt_rejected_`；`i_saturated_` 改为"只报被采纳的钳位"（TODO T2/T3） |
