@@ -46,7 +46,7 @@ void test_configuration() {
     using ctl::pid::Config;
     using Setter = Config &(Config::*)(float);
     const Setter fields[] = {&Config::kp, &Config::ki, &Config::kd,
-        &Config::limit_out, &Config::limit_i, &Config::thresh_i_sep,
+        static_cast<Setter>(&Config::out_range), static_cast<Setter>(&Config::i_range), &Config::thresh_i_sep,
         &Config::max_rate_out, &Config::d_filter_Tf};
     for (Setter field : fields) {
         for (float value : invalid) {
@@ -77,7 +77,7 @@ void test_configuration() {
     }
     // Existing finite negative gains/disabled limits and tunings remain valid.
     ctl::pid::PID negative(Config{}.kp(-1.0f).ki(-1.0f).kd(-1.0f)
-        .limit_out(-1.0f).limit_i(-1.0f).thresh_i_sep(-1.0f).max_rate_out(-1.0f));
+        .out_range(ctl::pid::LimitMode::unlimited).i_range(ctl::pid::LimitMode::unlimited).thresh_i_sep(-1.0f).max_rate_out(-1.0f));
     CHECK(!negative.input_fault());
     CHECK(std::isfinite(negative.calc(0.5f, 0.25f, 0.125f)));
     CHECK(!negative.input_fault());
@@ -95,8 +95,11 @@ void test_configuration() {
 void test_injection() {
     for (float limit : {0.0f, -1.0f, 0.5f}) {
         for (float value : invalid) {
-            ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-                .limit_i(limit).d_filter_Tf(0.125f).max_rate_out(1.0f));
+            ctl::pid::Config cfg = ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
+                .d_filter_Tf(0.125f).max_rate_out(1.0f);
+            if (limit > 0.0f) { cfg.i_range(limit); }
+            else { cfg.i_range(ctl::pid::LimitMode::unlimited); }
+            ctl::pid::PID pid(cfg);
             (void)pid.calc(1.0f, 0.25f, 0.125f);
             ctl::pid::PID before = pid;
             pid.set_integral(value);
@@ -119,10 +122,145 @@ void test_injection() {
             check_continuation(pid, before);
         }
     }
-    ctl::pid::PID clamp(ctl::pid::Config{}.limit_i(0.5f));
+    ctl::pid::PID clamp(ctl::pid::Config{}.i_range(0.5f));
     clamp.set_integral(largest);
     CHECK(clamp.calc(0.0f, 0.0f, 0.125f) == 0.5f); // I clamped, P=D=0.
     CHECK(!clamp.input_fault());
+}
+
+void test_limit_ranges() {
+    using ctl::pid::Config;
+    using ctl::pid::PID;
+    using ctl::pid::InitialState;
+    using ctl::pid::LimitMode;
+    // Builder values are literal configuration identity, not numerical predictions.
+    Config cfg;
+    CHECK(!cfg.limits_.out_range_.enabled_ && !cfg.limits_.i_range_.enabled_);
+    CHECK(&cfg.out_range(4) == &cfg && &cfg.i_range(2) == &cfg);
+    CHECK(cfg.limits_.out_range_.lower_ == -4 && cfg.limits_.out_range_.upper_ == 4);
+    CHECK(cfg.limits_.i_range_.lower_ == -2 && cfg.limits_.i_range_.upper_ == 2);
+    CHECK(&cfg.out_range(-2, 4) == &cfg && &cfg.i_range(-0.5f, 1) == &cfg);
+    CHECK(cfg.limits_.out_range_.enabled_ && cfg.limits_.out_range_.lower_ == -2
+          && cfg.limits_.out_range_.upper_ == 4);
+    CHECK(cfg.limits_.i_range_.enabled_ && cfg.limits_.i_range_.lower_ == -0.5f
+          && cfg.limits_.i_range_.upper_ == 1);
+    CHECK(&cfg.out_range(LimitMode::zero) == &cfg && &cfg.i_range(LimitMode::zero) == &cfg);
+    CHECK(cfg.limits_.out_range_.enabled_ && cfg.limits_.out_range_.lower_ == 0
+          && cfg.limits_.out_range_.upper_ == 0);
+    CHECK(cfg.limits_.i_range_.enabled_ && cfg.limits_.i_range_.lower_ == 0
+          && cfg.limits_.i_range_.upper_ == 0);
+    cfg.out_range(-2, 4).i_range(-0.5f, 1);
+    CHECK(&cfg.out_range(LimitMode::unlimited) == &cfg && &cfg.i_range(LimitMode::unlimited) == &cfg);
+    CHECK(!cfg.limits_.out_range_.enabled_ && cfg.limits_.out_range_.lower_ == 0
+          && cfg.limits_.out_range_.upper_ == 0);
+    CHECK(!cfg.limits_.i_range_.enabled_ && cfg.limits_.i_range_.lower_ == 0
+          && cfg.limits_.i_range_.upper_ == 0);
+
+    // Equivalent configurations must have identical accepted histories.
+    const Config base = Config{}.kp(1).ki(2).kd(0.25f).d_filter_Tf(0.125f)
+        .max_rate_out(1).conditional_integration(true);
+    const Config equivalent[][2] = {
+        {Config(base).out_range(2).i_range(1), Config(base).out_range(-2, 2).i_range(-1, 1)},
+        {Config(base).out_range(0).i_range(0),
+         Config(base).out_range(LimitMode::zero).i_range(LimitMode::zero)},
+        {Config(base).out_range(0, 0).i_range(0, 0),
+         Config(base).out_range(LimitMode::zero).i_range(LimitMode::zero)},
+        {Config(base).out_range(2).out_range(LimitMode::unlimited)
+                     .i_range(1).i_range(LimitMode::unlimited), base},
+        {Config(base).out_range(LimitMode::zero).out_range(-2, 4)
+                     .i_range(LimitMode::zero).i_range(-0.5f, 1),
+         Config(base).out_range(-2, 4).i_range(-0.5f, 1)},
+    };
+    for (const auto &pair : equivalent) {
+        PID a(pair[0]), b(pair[1]);
+        check_continuation(a, b);
+        a.reset(); b.reset();
+        check_continuation(a, b);
+    }
+    const Config bad[] = {
+        Config{}.out_range(-1), Config{}.i_range(-1),
+        Config{}.out_range(2, -1), Config{}.i_range(2, -1),
+        Config{}.out_range(1, 2), Config{}.i_range(1, 2),
+        Config{}.out_range(-2, -1), Config{}.i_range(-2, -1),
+        Config{}.out_range(static_cast<LimitMode>(99)),
+        Config{}.i_range(static_cast<LimitMode>(99)),
+    };
+    auto reject_config = [](const Config &value) {
+        PID pid(value), before(pid);
+        CHECK(pid.input_fault());
+        CHECK(pid.calc(1, 0, 0.125f) == 0); // Defined zero initial state.
+        check_unchanged(pid, before);
+        CHECK(!pid.initialize(InitialState{}));
+        pid.set_integral(1);
+        check_unchanged(pid, before);
+        pid.reset();
+        CHECK(pid.input_fault());
+    };
+    for (const Config &value : bad) { reject_config(value); }
+    for (bool enabled : {false, true}) {
+        for (bool output : {false, true}) {
+            for (bool upper : {false, true}) {
+                for (float value : invalid) {
+                    Config value_cfg;
+                    auto &range = output ? value_cfg.limits_.out_range_ : value_cfg.limits_.i_range_;
+                    range = {enabled, -1, 2};
+                    (upper ? range.upper_ : range.lower_) = value;
+                    reject_config(value_cfg);
+                }
+            }
+        }
+    }
+
+    const Config bounded = Config(base).out_range(-2, 4).i_range(-0.5f, 1);
+    PID pid(bounded);
+    for (bool upper : {false, true}) {
+        InitialState seed{0.25f, 0.5f, upper ? 1.0f : -0.5f, 0.5f, upper ? 4.0f : -2.0f};
+        CHECK(pid.initialize(seed));
+        CHECK(pid.get_state().integral_ == seed.integral_ && pid.get_state().output_ == seed.output_);
+        for (bool output : {false, true}) {
+            InitialState bad_seed = seed;
+            float &value = output ? bad_seed.output_ : bad_seed.integral_;
+            value = std::nextafter(value, upper ? invalid[1] : invalid[2]);
+            pid.reset();
+            CHECK(pid.initialize(seed));
+            PID before(pid);
+            CHECK(!pid.initialize(bad_seed));
+            check_unchanged(pid, before);
+            check_continuation(pid, before);
+        }
+    }
+    // Injection clipping follows the interval endpoint identity, independently of PID arithmetic.
+    PID injection(Config{}.i_range(-0.5f, 1));
+    injection.set_integral(largest);
+    (void)injection.calc(0, 0, 0.125f);
+    CHECK(injection.get_state().integral_ == 1 && !injection.input_fault());
+    injection.set_integral(-largest);
+    (void)injection.calc(0, 0, 0.125f);
+    CHECK(injection.get_state().integral_ == -0.5f && !injection.input_fault());
+    // Missing injection clamping is otherwise hidden by the next candidate clamp.
+    // With |I|=M and |delta|=M, the unclamped candidate is 2M and overflows;
+    // an endpoint-sized I plus M rounds to finite M before normal clamping.
+    for (float sign : {-1.0f, 1.0f}) {
+        PID extreme_injection(Config{}.ki(4).i_range(-0.5f, 1));
+        extreme_injection.set_integral(sign * largest);
+        (void)extreme_injection.calc(sign * largest, 0, 0.5f);
+        CHECK(!extreme_injection.input_fault());
+        CHECK(extreme_injection.get_state().integral_ == (sign > 0 ? 1.0f : -0.5f));
+    }
+    PID reset_control(bounded);
+    pid.reset();
+    CHECK(same_state(pid.get_state(), reset_control.get_state()));
+    CHECK(same_status(pid.status(), reset_control.status()));
+    check_continuation(pid, reset_control);
+    // Unlimited differs from a finite sentinel at exactly FLT_MAX (CI equality).
+    PID unlimited(Config{}.ki(-1).conditional_integration(true));
+    InitialState extreme; extreme.integral_ = largest;
+    CHECK(unlimited.initialize(extreme));
+    (void)unlimited.calc(-1, 0, 0.125f);
+    CHECK(!unlimited.status().i_blocked_ && !unlimited.input_fault());
+    // Faults cannot be hidden by a zero-width range.
+    PID zero(Config{}.kp(largest).out_range(LimitMode::zero));
+    CHECK(zero.calc(2, 0, 0.125f) == 0 && zero.input_fault());
 }
 
 struct FaultCase {
@@ -143,20 +281,20 @@ void test_arithmetic() {
     // The same principle covers derivative factor (dt=1/8) and ramp endpoints.
     const FaultCase cases[] = {
         {"error", Config{}.kp(1.0f), {}, largest, -largest, 0.125f},
-        {"proportional before clamp", Config{}.kp(largest).limit_out(1.0f), {}, 2.0f, 0.0f, 0.125f},
+        {"proportional before clamp", Config{}.kp(largest).out_range(1.0f), {}, 2.0f, 0.0f, 0.125f},
         {"rejected dt then overflow", Config{}.kp(largest), {}, 2.0f, 0.0f, 0.0f},
         {"measurement difference", Config{}.kd(0.125f), InitialState{0.0f, -largest}, largest, largest, 0.125f},
         {"derivative factor with zero difference", Config{}.kd(largest), {}, 0.0f, 0.0f, 0.125f},
-        {"internal raw derivative", Config{}.kd(0.25f).limit_out(1.0f), {}, 0.0f, largest, 0.125f},
-        {"external raw derivative", Config{}.kd(largest).limit_out(1.0f), {}, 0.0f, 0.0f, 0.125f, true, 2.0f},
+        {"internal raw derivative", Config{}.kd(0.25f).out_range(1.0f), {}, 0.0f, largest, 0.125f},
+        {"external raw derivative", Config{}.kd(largest).out_range(1.0f), {}, 0.0f, 0.0f, 0.125f, true, 2.0f},
         {"error sum even with zero ki", Config{}, InitialState{largest}, largest, 0.0f, 0.125f},
-        {"integral increment before clamp", Config{}.ki(largest).limit_i(1.0f), {}, 8.0f, 0.0f, 0.5f},
-        {"integral candidate before clamp", Config{}.ki(4.0f).limit_i(largest), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
+        {"integral increment before clamp", Config{}.ki(largest).i_range(1.0f), {}, 8.0f, 0.0f, 0.5f},
+        {"integral candidate before clamp", Config{}.ki(4.0f).i_range(largest), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
         {"frozen candidate still checked", Config{}.ki(largest).thresh_i_sep(1.0f), {}, 8.0f, 0.0f, 0.5f},
-        {"blocked candidate still checked", Config{}.ki(largest).limit_out(1.0f).conditional_integration(true), {}, 8.0f, 0.0f, 0.5f},
-        {"P plus D before clamp", Config{}.kp(largest).kd(largest).limit_out(1.0f), {}, 1.0f, 0.0f, 0.125f, true, -1.0f},
+        {"blocked candidate still checked", Config{}.ki(largest).out_range(1.0f).conditional_integration(true), {}, 8.0f, 0.0f, 0.5f},
+        {"P plus D before clamp", Config{}.kp(largest).kd(largest).out_range(1.0f), {}, 1.0f, 0.0f, 0.125f, true, -1.0f},
         {"conditional base", Config{}.kp(1.0f).ki(-4.0f).conditional_integration(true), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
-        {"final request before clamp", Config{}.kp(largest).limit_out(1.0f), InitialState{0.0f, 0.0f, largest}, 1.0f, 0.0f, 0.125f},
+        {"final request before clamp", Config{}.kp(largest).out_range(1.0f), InitialState{0.0f, 0.0f, largest}, 1.0f, 0.0f, 0.125f},
         {"positive ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, largest}, 0.0f, 0.0f, 0.5f},
         {"negative ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, -largest}, 0.0f, 0.0f, 0.5f},
         // D filter advances locally before the later I/output fault is discovered.
@@ -218,7 +356,7 @@ void test_late_fault_preserves_history() {
     for (int mode = 0; mode < 3; ++mode) {
         for (int stage = 0; stage < 2; ++stage) {
             ctl::pid::Config cfg = ctl::pid::Config{}.kp(4.0f).ki(512.0f).kd(0.5f)
-                .limit_i(0.125f).limit_out(1.0f).max_rate_out(1.0f)
+                .i_range(0.125f).out_range(1.0f).max_rate_out(1.0f)
                 .d_filter_Tf(0.125f).thresh_i_sep(mode == 1 ? 0.25f : 0.0f)
                 .conditional_integration(mode == 2);
             ctl::pid::PID pid(cfg);
@@ -303,7 +441,7 @@ void test_feedforward_properties() {
     CHECK(direct.get_state().ff_term_ == 0.0f);
 
     const Config config = Config{}.kp(2).ki(2).kd(0.25f).d_filter_Tf(0.125f)
-        .max_rate_out(1).limit_out(1).conditional_integration(true);
+        .max_rate_out(1).out_range(1).conditional_integration(true);
     PID absent(config), zero(config);
     const float rows[][2] = {{0.75f, 0.25f}, {-0.5f, 0.5f}, {0.25f, 0.125f}};
     for (float ff : {0.0f, -0.0f}) {
@@ -352,8 +490,8 @@ void test_feedforward_properties() {
         Config cfg;
         InitialState initial;
         initial.output_ = 0.5f;
-        if (stage == 0) cfg.kp(largest).limit_out(1);
-        if (stage == 1) { cfg.limit_out(1); initial.integral_ = largest; }
+        if (stage == 0) cfg.kp(largest).out_range(1);
+        if (stage == 1) { cfg.out_range(1); initial.integral_ = largest; }
         if (stage == 2) {
             cfg.ki(-4).conditional_integration(true);
             initial.integral_ = largest;
@@ -374,6 +512,7 @@ void test_feedforward_properties() {
 
 int main() {
     test_configuration();
+    test_limit_ranges();
     test_injection();
     test_arithmetic();
     test_entry_fault_history();

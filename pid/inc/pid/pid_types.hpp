@@ -17,9 +17,20 @@ struct Gains {
     float kd_ = 0.0f;
 };
 
+enum class LimitMode {
+    unlimited,
+    zero
+};
+
+struct LimitRange {
+    bool enabled_ = false;
+    float lower_ = 0.0f;
+    float upper_ = 0.0f;
+};
+
 struct Limits {
-    float limit_out_ = 0.0f;   // 输出对称限幅；<= 0 = 不限幅（0 语义统一，roadmap D-1）
-    float limit_i_ = 0.0f;     // 积分项预限幅；<= 0 = 不限幅
+    LimitRange out_range_;
+    LimitRange i_range_;
 };
 
 struct Tunings {
@@ -34,17 +45,43 @@ struct Config {
     Limits limits_;
     Tunings tunings_;
 
-    // --- 具名链式设置器（v0.1.1 只增不改）---
-    // 为什么：`Config{1.0f, 50.0f, 0, 3.0f, 3.0f, 0, 0, 0}` 只能靠“数位置”读，且往组中间插字段就静默错位；
-    //         C++20 的指定初始化（`.kp_ = 1.0f`）在本库的 C++17 底线不可用 → 用具名设置器代替。
-    // 规则：设置器名 = 字段名去掉尾下划线；返回 *this 支持链式；未设置的字段保持默认（数值 0，开关 false）。
-    // 用法：const Config cfg = Config{}.kp(1.0f).ki(50.0f).limit_out(3.0f).limit_i(3.0f);
-    // 注意：本结构保持**聚合类型**（位置初始化与下游 `Config` 聚合仍可用）→ 只加成员函数、不加构造函数。
+    // Named setters preserve Config as a C++17 aggregate.
+    // Numeric zero fixes the range at zero; LimitMode::unlimited disables it.
     Config &kp(float v)           { gains_.kp_ = v;             return *this; }
     Config &ki(float v)           { gains_.ki_ = v;             return *this; }
     Config &kd(float v)           { gains_.kd_ = v;             return *this; }
-    Config &limit_out(float v)    { limits_.limit_out_ = v;     return *this; }
-    Config &limit_i(float v)      { limits_.limit_i_ = v;       return *this; }
+    Config &out_range(float magnitude) {
+        return out_range(-magnitude, magnitude);
+    }
+    Config &out_range(float lower, float upper) {
+        limits_.out_range_ = {true, lower, upper};
+        return *this;
+    }
+    Config &out_range(LimitMode mode) {
+        if (mode == LimitMode::zero) { return out_range(0.0f, 0.0f); }
+        if (mode == LimitMode::unlimited) {
+            limits_.out_range_ = {};
+            return *this;
+        }
+        // Preserve an invalid mode as invalid configuration.
+        return out_range(1.0f, -1.0f);
+    }
+    Config &i_range(float magnitude) {
+        return i_range(-magnitude, magnitude);
+    }
+    Config &i_range(float lower, float upper) {
+        limits_.i_range_ = {true, lower, upper};
+        return *this;
+    }
+    Config &i_range(LimitMode mode) {
+        if (mode == LimitMode::zero) { return i_range(0.0f, 0.0f); }
+        if (mode == LimitMode::unlimited) {
+            limits_.i_range_ = {};
+            return *this;
+        }
+        // Preserve an invalid mode as invalid configuration.
+        return i_range(1.0f, -1.0f);
+    }
     Config &thresh_i_sep(float v) { tunings_.thresh_i_sep_ = v; return *this; }
     Config &max_rate_out(float v) { tunings_.max_rate_out_ = v; return *this; }
     Config &d_filter_Tf(float v)  { tunings_.d_filter_Tf_ = v;  return *this; }

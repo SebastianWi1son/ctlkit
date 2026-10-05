@@ -31,7 +31,7 @@ static bool near(float a, float b, float tol = 1e-6f) { return std::fabs(a - b) 
 static void test_pid_p_term() {
     ctl::pid::Config cfg;
     cfg.gains_.kp_ = 2.0f;
-    cfg.limits_.limit_out_ = 100.0f;
+    cfg.out_range(100.0f);
     ctl::pid::PID pid(cfg);
 
     CHECK(near(pid.calc(1.0f, 0.0f, 1e-3f), 2.0f));   // u = kp·e
@@ -41,8 +41,8 @@ static void test_pid_p_term() {
 static void test_pid_trapezoid_integral() {
     ctl::pid::Config cfg;
     cfg.gains_.ki_ = 1000.0f;
-    cfg.limits_.limit_out_ = 1000.0f;
-    cfg.limits_.limit_i_ = 1000.0f;
+    cfg.out_range(1000.0f);
+    cfg.i_range(1000.0f);
     ctl::pid::PID pid(cfg);
 
     // 梯形积分：i = ki·dt·(e + e_prev)/2 = 1000·0.001·(1+0)/2 = 0.5
@@ -54,8 +54,8 @@ static void test_pid_trapezoid_integral() {
 static void test_pid_derivative_on_measurement() {
     ctl::pid::Config cfg;
     cfg.gains_.kd_ = 0.1f;
-    cfg.limits_.limit_out_ = 100.0f;
-    cfg.limits_.limit_i_ = 100.0f;
+    cfg.out_range(100.0f);
+    cfg.i_range(100.0f);
     ctl::pid::PID pid(cfg);
 
     CHECK(near(pid.calc(0.0f, 0.0f, 1e-3f), 0.0f));   // 建立 measure_prev_ 状态（首拍输出 0）
@@ -67,8 +67,8 @@ static void test_pid_derivative_on_measurement() {
 static void test_pid_dt_guard() {
     ctl::pid::Config cfg;
     cfg.gains_.ki_ = 1000.0f;
-    cfg.limits_.limit_out_ = 1000.0f;
-    cfg.limits_.limit_i_ = 1000.0f;
+    cfg.out_range(1000.0f);
+    cfg.i_range(1000.0f);
     ctl::pid::PID pid(cfg);
 
     // 非法 dt（<=0 或 >0.5）被守卫替换为 1ms → 积分贡献仍按 1ms 计（0.5）
@@ -130,8 +130,8 @@ static void test_deadzone() {
 static void test_pid_nan_recovery() {
     ctl::pid::Config cfg;
     cfg.gains_.ki_ = 1000.0f;
-    cfg.limits_.limit_out_ = 1000.0f;
-    cfg.limits_.limit_i_ = 1000.0f;
+    cfg.out_range(1000.0f);
+    cfg.i_range(1000.0f);
     ctl::pid::PID pid(cfg);
 
     // 第一拍：积分 = 1000·0.001·(1+0)/2 = 0.5，输出 0.5（成为“上一拍输出”）
@@ -146,19 +146,19 @@ static void test_pid_nan_recovery() {
 
 static void test_pid_set_integral() {
     ctl::pid::Config cfg;
-    cfg.limits_.limit_out_ = 100.0f;
-    cfg.limits_.limit_i_ = 10.0f;   // kp/ki/kd 全 0：输出 = 积分项
+    cfg.out_range(100.0f);
+    cfg.i_range(10.0f);   // kp/ki/kd 全 0：输出 = 积分项
     ctl::pid::PID pid(cfg);
 
     pid.set_integral(3.0f);
     CHECK(near(pid.calc(0.0f, 0.0f, 1e-3f), 3.0f));    // 注入即生效
 
-    pid.set_integral(999.0f);                          // 注入值被 clamp 到 limit_i_
+    pid.set_integral(999.0f);                          // 注入值被 clamp 到 i_range_
     CHECK(near(pid.calc(0.0f, 0.0f, 1e-3f), 10.0f));
 }
 
 static void test_pid_zero_means_unlimited() {
-    // 0 语义统一（roadmap D-1）：limit_out_ / limit_i_ = 0 → 不限幅
+    // Default LimitRange values are disabled.
     ctl::pid::Config cfg;
     cfg.gains_.kp_ = 4.0f;
     cfg.gains_.ki_ = 200.0f;
@@ -167,16 +167,16 @@ static void test_pid_zero_means_unlimited() {
     for (int k = 0; k < 20; ++k) { out = pid.calc(1.0f, 0.0f, 1e-3f); }
     CHECK(near(out, 7.9f, 1e-4f));   // 积分自由累积；旧语义（0=钳死）下这里会是 0
 
-    // limit_i_ = 0 → 注入不被 clamp
+    // Disabled integral range leaves finite injection unchanged.
     ctl::pid::Config cfg2;
     ctl::pid::PID pid2(cfg2);
     pid2.set_integral(999.0f);
     CHECK(near(pid2.calc(0.0f, 0.0f, 1e-3f), 999.0f));
 
-    // limit_out_ > 0 仍限幅，而 limit_i_ = 0 时积分不被限
+    // Output limiting and the disabled integral range are independent.
     ctl::pid::Config cfg3;
     cfg3.gains_.ki_ = 500.0f;
-    cfg3.limits_.limit_out_ = 1.0f;
+    cfg3.out_range(1.0f);
     ctl::pid::PID pid3(cfg3);
     float out3 = 0.0f;
     for (int k = 0; k < 10; ++k) { out3 = pid3.calc(1.0f, 0.0f, 1e-3f); }
@@ -187,8 +187,8 @@ static void test_pid_observation() {
     // 观测出口（M1）：get_state() / status() / input_fault() 与 calc 同拍
     ctl::pid::Config cfg;
     cfg.gains_.kp_ = 2.0f;
-    cfg.limits_.limit_out_ = 10.0f;
-    cfg.limits_.limit_i_ = 10.0f;
+    cfg.out_range(10.0f);
+    cfg.i_range(10.0f);
     ctl::pid::PID pid(cfg);
 
     CHECK(near(pid.calc(1.0f, 0.0f, 1e-3f), 2.0f));            // e=1 → p=2，未饱和
@@ -201,8 +201,8 @@ static void test_pid_observation() {
     // 输出饱和：kp 大到输出被钳位
     ctl::pid::Config cfg2;
     cfg2.gains_.kp_ = 100.0f;
-    cfg2.limits_.limit_out_ = 10.0f;
-    cfg2.limits_.limit_i_ = 10.0f;
+    cfg2.out_range(10.0f);
+    cfg2.i_range(10.0f);
     ctl::pid::PID pid2(cfg2);
     CHECK(near(pid2.calc(1.0f, 0.0f, 1e-3f), 10.0f));
     CHECK(pid2.status().out_saturated_);
@@ -211,8 +211,8 @@ static void test_pid_observation() {
     // 积分饱和：ki 大到积分被预限幅钳位
     ctl::pid::Config cfg3;
     cfg3.gains_.ki_ = 2000.0f;
-    cfg3.limits_.limit_out_ = 1000.0f;
-    cfg3.limits_.limit_i_ = 0.5f;
+    cfg3.out_range(1000.0f);
+    cfg3.i_range(0.5f);
     ctl::pid::PID pid3(cfg3);
     CHECK(near(pid3.calc(1.0f, 0.0f, 1e-3f), 0.5f));           // i=1.0 → 钳到 0.5
     CHECK(pid3.status().i_saturated_);
@@ -240,8 +240,8 @@ static void test_pid_external_derivative() {
     // A1 外部微分注入：直接替代环内差分（无冲击特性不变），之后同样过 D 滤波
     ctl::pid::Config cfg;
     cfg.gains_.kd_ = 0.1f;
-    cfg.limits_.limit_out_ = 100.0f;
-    cfg.limits_.limit_i_ = 100.0f;
+    cfg.out_range(100.0f);
+    cfg.i_range(100.0f);
     ctl::pid::PID pid(cfg);
 
     CHECK(near(pid.calc(0.0f, 0.0f, 1e-3f), 0.0f));                 // 建立状态
@@ -276,8 +276,8 @@ static void test_anchor_integration_order() {
         const double dt = dts[i];
         ctl::pid::Config cfg;
         cfg.gains_.ki_ = 1.0f;
-        cfg.limits_.limit_out_ = 1e9f;
-        cfg.limits_.limit_i_ = 0.0f;                 // 0 = 不限幅
+        cfg.out_range(1e9f);
+        cfg.i_range(ctl::pid::LimitMode::unlimited);                 // Explicitly unlimited
         ctl::pid::PID pid(cfg);
         double t = 0.0, rect = 0.0;
         const long n = static_cast<long>(std::lround(1.0 / dt));
@@ -308,8 +308,8 @@ static void test_anchor_closed_loop() {
     ctl::pid::Config cfg;
     cfg.gains_.kp_ = 1.0f;
     cfg.gains_.ki_ = 100.0f;
-    cfg.limits_.limit_out_ = 0.0f;
-    cfg.limits_.limit_i_ = 0.0f;
+    cfg.out_range(ctl::pid::LimitMode::unlimited);
+    cfg.i_range(ctl::pid::LimitMode::unlimited);
     ctl::pid::PID pid(cfg);
     double y = 0.0, t = 0.0, ymax = 0.0, t10 = -1.0, t90 = -1.0;
     for (int k = 0; k < 2000; ++k) {
@@ -327,17 +327,17 @@ static void test_anchor_closed_loop() {
 }
 
 static void test_anchor_antiwindup() {
-    // 抗饱和：饱和期间积分被钳在 ±limit_i（不是无限累积）；误差一反向，输出应立即离开饱和。
+    // 抗饱和：饱和期间积分被钳在 i_range（不是无限累积）；误差一反向，输出应立即离开饱和。
     // 实测第 3 拍离开；无抗饱和（积分自由累积到 10·100·0.01 = 10）需 ~1000 拍 → 阈值 5 拍仍有 200× 判别力。
     ctl::pid::Config cfg;
     cfg.gains_.ki_ = 100.0f;
-    cfg.limits_.limit_i_ = 1.0f;
-    cfg.limits_.limit_out_ = 1.0f;
+    cfg.i_range(1.0f);
+    cfg.out_range(1.0f);
     ctl::pid::PID pid(cfg);
     float u_sat = 0.0f;
     for (int k = 0; k < 1000; ++k) { u_sat = pid.calc(10.0f, 0.0f, 1e-4f); }
-    CHECK(near(u_sat, 1.0f));                                        // 饱和在 limit_out_
-    CHECK(near(pid.get_state().integral_, 1.0f));                    // 被钳在 limit_i_，无 windup
+    CHECK(near(u_sat, 1.0f));                                        // 饱和在 out_range_
+    CHECK(near(pid.get_state().integral_, 1.0f));                    // 被钳在 i_range_，无 windup
     int leave = -1;
     for (int k = 1; k <= 100 && leave < 0; ++k) {
         if (pid.calc(-0.1f, 0.0f, 1e-4f) < 0.999f) { leave = k; }
@@ -349,8 +349,8 @@ static void test_dt_guard_lower_bound() {
     // T2：dt < 1e-9 会让 1/dt 溢出、D 状态被静默污染（修前：本拍 d_term=-inf → 下一拍永久 NaN）
     ctl::pid::Config cfg;
     cfg.gains_.kd_ = 1.0f;
-    cfg.limits_.limit_out_ = 100.0f;
-    cfg.limits_.limit_i_ = 100.0f;
+    cfg.out_range(100.0f);
+    cfg.i_range(100.0f);
     ctl::pid::PID pid(cfg);
     CHECK(near(pid.calc(0.0f, 0.0f, 1e-3f), 0.0f));
     CHECK(!pid.status().dt_rejected_);
@@ -366,8 +366,8 @@ static void test_i_status_semantics() {
     // T3 + 分离出口：i_saturated_ = 「被采纳的积分值真被削过」；i_frozen_ = 「本拍因分离而未积分」
     ctl::pid::Config cfg;
     cfg.gains_.ki_ = 2000.0f;
-    cfg.limits_.limit_i_ = 0.5f;
-    cfg.limits_.limit_out_ = 1000.0f;
+    cfg.i_range(0.5f);
+    cfg.out_range(1000.0f);
     cfg.tunings_.thresh_i_sep_ = 0.1f;                                   // error=1 ≫ 0.1 → 分离生效
     ctl::pid::PID pid(cfg);
     CHECK(near(pid.calc(1.0f, 0.0f, 1e-3f), 0.0f));                 // kp=0、积分被冻结 → 输出 0
@@ -377,8 +377,8 @@ static void test_i_status_semantics() {
 
     ctl::pid::Config cfg2;
     cfg2.gains_.ki_ = 2000.0f;
-    cfg2.limits_.limit_i_ = 0.5f;
-    cfg2.limits_.limit_out_ = 1000.0f;                                   // thresh = 0 → 不分离
+    cfg2.i_range(0.5f);
+    cfg2.out_range(1000.0f);                                   // thresh = 0 → 不分离
     ctl::pid::PID pid2(cfg2);
     CHECK(near(pid2.calc(1.0f, 0.0f, 1e-3f), 0.5f));                // 输出 = 被采纳的积分（已削到 0.5）
     CHECK(pid2.status().i_saturated_);
@@ -390,16 +390,16 @@ static void test_config_chain_setters() {
     // 具名链式设置器（v0.1.1）：名字 → 字段 的映射正确；未设置的字段保持默认 0
     const ctl::pid::Config full = ctl::pid::Config{}
             .kp(1.0f).ki(2.0f).kd(3.0f)
-            .limit_out(4.0f).limit_i(5.0f)
+            .out_range(4.0f).i_range(5.0f)
             .thresh_i_sep(6.0f).max_rate_out(7.0f).d_filter_Tf(8.0f);
     CHECK(near(full.gains_.kp_, 1.0f) && near(full.gains_.ki_, 2.0f) && near(full.gains_.kd_, 3.0f));
-    CHECK(near(full.limits_.limit_out_, 4.0f) && near(full.limits_.limit_i_, 5.0f));
+    CHECK(near(full.limits_.out_range_.upper_, 4.0f) && near(full.limits_.i_range_.upper_, 5.0f));
     CHECK(near(full.tunings_.thresh_i_sep_, 6.0f) && near(full.tunings_.max_rate_out_, 7.0f) &&
           near(full.tunings_.d_filter_Tf_, 8.0f));
 
     const ctl::pid::Config part = ctl::pid::Config{}.kp(9.0f);        // 只设一个
     CHECK(near(part.gains_.kp_, 9.0f) && near(part.gains_.ki_, 0.0f) && near(part.gains_.kd_, 0.0f));
-    CHECK(near(part.limits_.limit_out_, 0.0f) && near(part.limits_.limit_i_, 0.0f));
+    CHECK(!part.limits_.out_range_.enabled_ && !part.limits_.i_range_.enabled_);
     CHECK(near(part.tunings_.thresh_i_sep_, 0.0f) && near(part.tunings_.max_rate_out_, 0.0f) &&
           near(part.tunings_.d_filter_Tf_, 0.0f));
     CHECK(!part.tunings_.conditional_integration_);
@@ -410,8 +410,8 @@ static void test_config_chain_setters() {
 
     // 链式表达式作聚合初始化器的元素（下游 foc::Config 那种嵌套聚合的用法）
     struct Wrapper { ctl::pid::Config pid_; float k; };
-    const Wrapper w{ctl::pid::Config{}.kp(2.0f).limit_i(3.0f), 1.0f};
-    CHECK(near(w.pid_.gains_.kp_, 2.0f) && near(w.pid_.limits_.limit_i_, 3.0f) && near(w.k, 1.0f));
+    const Wrapper w{ctl::pid::Config{}.kp(2.0f).i_range(3.0f), 1.0f};
+    CHECK(near(w.pid_.gains_.kp_, 2.0f) && near(w.pid_.limits_.i_range_.upper_, 3.0f) && near(w.k, 1.0f));
 
 #if __cplusplus >= 201703L
     // 聚合性守卫：位置初始化（下游 Config 聚合）依赖它 —— 加成员函数可以，加构造函数不行

@@ -3,7 +3,7 @@
 // ctlkit 版本 —— 唯一事实源（CMakeLists.txt 从这里解析 project VERSION；发版只改这三行）。
 // 下游拷贝模块目录与本头后可自证版本；兼容政策见 README「兼容政策」。
 
-#define CTL_VERSION_MAJOR 1
+#define CTL_VERSION_MAJOR 2
 #define CTL_VERSION_MINOR 0
 #define CTL_VERSION_PATCH 0
 

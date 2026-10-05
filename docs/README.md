@@ -99,7 +99,7 @@ ctlkit/
 PID 的 calc_derivative、calc_integral_candidate 与 calc_output_candidate 统一返回成功/失败；各函数校验自己的候选，失败由 reject_tick 统一报告。
 calc 通过全部候选检查后提交滤波/斜坡与历史；积分候选不修改成员，滤波和斜坡推进副本。
 数值拒绝与完整初始化保证统一见 PID 契约。
-数值异常与前馈生命周期性质回归位于 `tests/pid_numeric_test.cpp`，CI 运行 `tests/test_pid_numeric_mutations.py` 验证单处缺陷与编译模式拒绝。
+数值异常、区间配置/注入/初始化与前馈生命周期性质回归位于 `tests/pid_numeric_test.cpp`，CI 运行 `tests/test_pid_numeric_mutations.py` 验证单处缺陷与编译模式拒绝。
 
 ## 7. 规则放在哪里
 

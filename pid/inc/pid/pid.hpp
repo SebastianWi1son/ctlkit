@@ -48,7 +48,8 @@ private:
 
     // Math helpers.
     static float fabs(float val);
-    static float constrainf(float val, float limit);
+    static float constrainf(float val, const LimitRange &range);
+    static bool range_valid(const LimitRange &range);
     static bool is_finite(float x);
     // Configuration and control history.
     Config cfg_;

@@ -29,6 +29,13 @@ from refctl import F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, clamp  # noqa: 
 FAIL = 0
 
 
+def legacy_pid(kp, ki, kd, limit_out, limit_i, *args, **kwargs):
+    """Migrate historical fixtures only; not part of the oracle runtime."""
+    def interval(magnitude):
+        return (False, 0, 0) if np.isfinite(magnitude) and magnitude <= 0 else (True, -magnitude, magnitude)
+    return PID(kp, ki, kd, interval(limit_out), interval(limit_i), *args, **kwargs)
+
+
 def check(name, cond, detail=""):
     global FAIL
     if cond:
@@ -87,7 +94,7 @@ def validate_pid_linear():
 
     ref = y_pi + y_d
 
-    pid = PID(kp, ki, kd, limit_out=1e9, limit_i=1e9)
+    pid = legacy_pid(kp, ki, kd, limit_out=1e9, limit_i=1e9)
     got = np.array([pid.calc(c, m, dt) for c, m in zip(cmd, measure)])
     err = float(np.max(np.abs(got - ref)))
     check("三通道叠加逐样本一致", err < 1e-10, f"max|Δ| = {err:.3e}")
@@ -138,7 +145,7 @@ def validate_exact():
     ]
     for idx, (cfg, rows) in enumerate(cases):
         exact = _exact_step(cfg, rows)
-        pid = PID(*cfg)
+        pid = legacy_pid(*cfg)
         got = [pid.calc(c, m, dt) for c, m, dt in rows]
         scale = max(1.0, max(abs(float(v)) for v in exact))
         err = max(abs(float(a) - float(b)) for a, b in zip(got, exact)) / scale
@@ -199,7 +206,7 @@ def validate_deadzone():
 
 def validate_nan_guard():
     print("\n③++ PID 非法输入守卫（M0 · C1，与 C++ 侧同语义）")
-    pid = PID(0.0, 1000.0, 0.0, 1000.0, 1000.0)      # 输出 = 积分项
+    pid = legacy_pid(0.0, 1000.0, 0.0, 1000.0, 1000.0)      # 输出 = 积分项
     base = float(pid.calc(1.0, 0.0, 0.001))           # 0.5
     nan = float("nan")
     inf = float("inf")
@@ -215,14 +222,14 @@ def validate_nan_guard():
 def validate_zero_semantics():
     print("\n③+++ 0 语义统一（roadmap D-1）")
     # 限幅类：0 = 不限幅（不再“钳死到 0”，默认配置输出不再恒 0）
-    pid = PID(4.0, 200.0, 0.0, 0.0, 0.0)
+    pid = legacy_pid(4.0, 200.0, 0.0, 0.0, 0.0)
     out = 0.0
     for _ in range(20):
         out = float(pid.calc(1.0, 0.0, 0.001))
     check("limit=0 → 不限幅（积分自由累积）", abs(out - 7.9) < 1e-9, f"{out:.6f}")
 
     # 输出限幅仍生效（> 0 时），而 limit_i=0 时积分不被限
-    pid2 = PID(0.0, 500.0, 0.0, 1.0, 0.0)
+    pid2 = legacy_pid(0.0, 500.0, 0.0, 1.0, 0.0)
     out2 = 0.0
     for _ in range(10):
         out2 = float(pid2.calc(1.0, 0.0, 0.001))
@@ -230,7 +237,7 @@ def validate_zero_semantics():
 
     # 斜坡：Ramp 原语 0 = 冻结（不变）；PID 层 0 = 关闭 → 直通（构造期归一化，不串层）
     check("Ramp(0) 仍冻结（原语语义不变）", float(Ramp(0.0).calc(5.0, 0.01)) == 0.0)
-    pid3 = PID(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)      # max_rate_out = 0
+    pid3 = legacy_pid(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)      # max_rate_out = 0
     check("PID max_rate_out=0 → 直通（不冻结）", abs(float(pid3.calc(5.0, 0.0, 0.01)) - 5.0) < 1e-15)
 
 
@@ -241,8 +248,11 @@ def validate_conditional_integration():
 
     print("\n③++++ 条件积分/初始化完整状态 vs Fraction（可精确表示的固定输入）")
 
-    def bound(value, limit):
-        return min(limit, max(-limit, value)) if limit > 0 else value
+    def bound(value, config, prefix):
+        if not config.get(prefix + "_enabled", 0):
+            return value
+        lower, upper = (Fr(str(config[prefix + suffix])) for suffix in ("_lower", "_upper"))
+        return min(upper, max(lower, value))
 
     for case in build_cases():
         if case["component"] not in ("pid_conditional", "pid_initialized", "pid_feedforward"):
@@ -275,16 +285,16 @@ def validate_conditional_integration():
             if config["conditional_integration"] and not frozen:
                 request = proportional + filtered_d + ff + integral
                 directions = [bool(row[5]), bool(row[6])]
-                if p["limit_out"] > 0:
-                    directions[0] |= request >= p["limit_out"]
-                    directions[1] |= request <= -p["limit_out"]
+                if config["out_enabled"]:
+                    directions[0] |= request >= Fr(str(config["out_upper"]))
+                    directions[1] |= request <= Fr(str(config["out_lower"]))
                 blocked = (increment > 0 and directions[0]) or (increment < 0 and directions[1])
             clipped_i = False
             if not frozen and not blocked:
-                integral = bound(raw_integral, p["limit_i"])
+                integral = bound(raw_integral, config, "i")
                 clipped_i = integral != raw_integral
             request = proportional + filtered_d + ff + integral
-            output = bound(request, p["limit_out"])
+            output = bound(request, config, "out")
             clipped_output = output != request
             if p["max_rate_out"] > 0:
                 step = p["max_rate_out"] * period
@@ -321,7 +331,7 @@ def validate_initialization_lifecycle():
                 pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     for dtype in (F64, F32):
-        pid = PID(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
+        pid = legacy_pid(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
         pid.calc(float("nan"), 0.0, 0.125)
         check(f"initialize {dtype.__name__} accepted", pid.initialize(**seed))
         expected_cache = tuple(map(float, (Fr(1, 4), Fr(1, 2), Fr(1, 8), Fr(1, 8), Fr(1, 2))))
@@ -345,7 +355,7 @@ def validate_initialization_lifecycle():
               pid.calc(1.0, 0.5, 0.125) == control.calc(1.0, 0.5, 0.125)
               and snapshot(pid) == snapshot(control))
         pid.reset()
-        fresh = PID(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
+        fresh = legacy_pid(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
         check(f"initialize {dtype.__name__} reset", not pid.input_fault and snapshot(pid) == snapshot(fresh))
 
 
@@ -365,7 +375,7 @@ def validate_numeric_protection():
                 pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     def make(dtype, **values):
-        return PID(**dict(dict(kp=0, ki=0, kd=0, limit_out=0, limit_i=0,
+        return legacy_pid(**dict(dict(kp=0, ki=0, kd=0, limit_out=0, limit_i=0,
                                dtype=dtype), **values))
 
     for dtype in (F32, F64):
@@ -465,6 +475,64 @@ def validate_numeric_protection():
               and pid.input_fault and snapshot(pid) == before)
 
 
+def validate_ranges():
+    """Signed bounds and lifecycle properties, independent of the C++ implementation."""
+    from copy import deepcopy
+    from refctl import F32
+    print("\n③++++++++ 区间限幅：Fraction / 拒绝恒等 / reset 性质")
+    def snapshot(pid):
+        return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
+                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.ff_term, pid.out_saturated, pid.i_saturated, pid.i_frozen,
+                pid.dt_rejected, pid.i_blocked)
+    for dtype in (F32, F64):
+        rejected = True
+        for output in (False, True):
+            for enabled in (False, True):
+                for index in (1, 2):
+                    for value in (float("nan"), float("inf"), -float("inf")):
+                        interval = [enabled, -1, 2]
+                        interval[index] = value
+                        pid = PID(1, 2, 0.25, dtype=dtype,
+                                  **{"out_range" if output else "i_range": tuple(interval)})
+                        before = snapshot(pid)
+                        rejected &= pid.input_fault and pid.calc(1, 0, 0.125) == 0
+                        rejected &= not pid.initialize() and snapshot(pid) == before
+                        pid.set_integral(1)
+                        rejected &= snapshot(pid) == before
+                        pid.reset()
+                        rejected &= pid.input_fault
+            for low, high in ((2, -1), (1, 2), (-2, -1)):
+                pid = PID(1, 2, 0, dtype=dtype,
+                          **{"out_range" if output else "i_range": (True, low, high)})
+                rejected &= pid.input_fault and not pid.initialize()
+        check(f"ranges reject {dtype.__name__}", rejected)
+        lifecycle = True
+        for low, high in ((-0.5, 1), (0, 1), (-1, 0), (0, 0)):
+            cfg = dict(out_range=(True, low, high), i_range=(True, low, high), dtype=dtype)
+            pid = PID(1, 2, 0.25, **cfg)
+            for value in (-4, 4):
+                pid.set_integral(value)
+                pid.calc(0, 0, 0.125)
+                exact = min(Fr(str(high)), max(Fr(str(low)), Fr(value)))
+                lifecycle &= Fr.from_float(float(pid.integral)) == exact
+            for value in (low, high):
+                pid.reset()
+                lifecycle &= pid.initialize(integral=value, output=value)
+                before = snapshot(pid)
+                for field in ("integral", "output"):
+                    for outside in (low - 1, high + 1):
+                        lifecycle &= not pid.initialize(**{field: outside}) and snapshot(pid) == before
+                pid.reset()
+                fresh = PID(1, 2, 0.25, **cfg)
+                lifecycle &= snapshot(pid) == snapshot(fresh) and not pid.input_fault
+                control = deepcopy(pid)
+                pid.calc(float("nan"), 0, 0.125)
+                lifecycle &= pid.calc(0.5, 0.25, 0.125) == control.calc(0.5, 0.25, 0.125)
+                lifecycle &= snapshot(pid) == snapshot(control)
+        check(f"ranges lifecycle {dtype.__name__}", lifecycle)
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -476,6 +544,7 @@ def main():
     validate_conditional_integration()
     validate_initialization_lifecycle()
     validate_numeric_protection()
+    validate_ranges()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

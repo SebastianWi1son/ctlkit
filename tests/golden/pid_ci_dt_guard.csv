@@ -2,8 +2,8 @@
 # case: pid_ci_dt_guard
 # component: pid_conditional
 # oracle: oracle/refctl.py
-# oracle-sha256: 652125645cb9
-# params: conditional_integration=1.0 kp=2.0 limit_out=1.0
+# oracle-sha256: 3eb5c0ca5732
+# params: conditional_integration=1.0 kp=2.0 out_enabled=1 out_lower=-1.0 out_upper=1.0 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0
 # scale: 2.0

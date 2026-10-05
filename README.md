@@ -94,8 +94,8 @@ python3 scripts/downstream_diff.py <下游>                                     
 4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的 inc 路径及其 src 文件，依赖关系见契约索引。版本头另加入 ctlkit 根路径。
 
 - 纪律：下游**只改调用点**，库文件一律从上游拷；升级上游 = 重拷 vendor 目录，diff 脚本守门。
-- 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.limit_out_`），
-  推荐具名链式 `ctl::pid::Config{}.kp(1.0f).limit_out(1e6f)`；② `calc` 带 `nodiscard` ——
+- 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.out_range_`），
+  推荐具名链式 `ctl::pid::Config{}.kp(1.0f).out_range(1e6f)`；② `calc` 带 `nodiscard` ——
   下游若有只驱动不断言的裸调用，`-Werror` 下会直接报错，补断言或显式接住返回值。
 
 ## 约束与兼容
@@ -111,7 +111,7 @@ python3 scripts/downstream_diff.py <下游>                                     
 
 ## 版本与许可
 
-- 版本见 [CHANGELOG.md](CHANGELOG.md)；当前开发版本 **`v1.0.0`**（模块目录与实际命名空间迁移，尚未发布）。版本的**唯一事实源**是 `version.hpp`（`CMakeLists.txt` 从它解析；下游拷贝后靠它自证版本）。
+- 版本见 [CHANGELOG.md](CHANGELOG.md)；当前开发版本 **`v2.0.0`**（PID 限幅配置迁移，尚未发布）。版本的**唯一事实源**是 `version.hpp`（`CMakeLists.txt` 从它解析；下游拷贝后靠它自证版本）。
 - 许可：**MIT**（见 [LICENSE](LICENSE)）。
 - 源码归档快照（第三方 `Liu-Curiousity/pid` 与历史 `cyclotron_foc` 副本）**不随仓库分发**：
   本地保留在 `docs/research/reference/`（已 gitignore）；第三方部分无 LICENSE，不可再分发。
@@ -126,3 +126,5 @@ major（1.0 起）：才允许破坏 —— 改字段名/语义、改签名、�
 
 - 1.0.0 经用户指定迁移目录和实际命名空间；新模块映射见契约索引。迁移后继续冻结 calc 签名、PID 配置/端口/状态的既有字段、五个组件公开接口与模块公开头布局。
 - 行为兼容由 `tests/golden/` 的黄金向量看守（条数以该目录为准）：任何“默认关闭 = 旧行为”的改动必须证明黄金全绿。
+
+2.0.0 替换 PID 的旧标量限幅字段与设置器；配置、零值语义和迁移步骤见 [PID 契约](docs/public/spec/pid.md#限幅区间与迁移)。

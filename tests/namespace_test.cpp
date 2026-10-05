@@ -41,3 +41,14 @@ int main() {
     (void)initialize;
     return 0;
 }
+
+static_assert(std::is_aggregate<Config>::value, "configuration remains an aggregate");
+static_assert(std::is_same<decltype(Config().limits_.out_range_), ctl::pid::LimitRange>::value,
+              "range ownership");
+static_assert(!std::is_convertible<ctl::pid::LimitMode, float>::value, "strong enum");
+static_assert(std::is_same<decltype(std::declval<Config &>().out_range(1.0f)), Config &>::value, "range chaining");
+static_assert(std::is_same<decltype(std::declval<Config &>().out_range(-1.0f, 2.0f)), Config &>::value, "range chaining");
+static_assert(std::is_same<decltype(std::declval<Config &>().out_range(ctl::pid::LimitMode::unlimited)), Config &>::value, "range chaining");
+static_assert(std::is_same<decltype(std::declval<Config &>().i_range(1.0f)), Config &>::value, "range chaining");
+static_assert(std::is_same<decltype(std::declval<Config &>().i_range(-1.0f, 2.0f)), Config &>::value, "range chaining");
+static_assert(std::is_same<decltype(std::declval<Config &>().i_range(ctl::pid::LimitMode::unlimited)), Config &>::value, "range chaining");
