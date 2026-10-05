@@ -66,7 +66,9 @@ generated: false
      否则判断下节的条件积分；被阻止时采用旧积分
      两者均允许时采用 i_limit
 ⑤ 合成输出：
-     output = clamp(p_term + d_term + integral, ±limit_out)   # limit_out <= 0 → 不限幅
+     non_integral = p_term + d_term
+     if feedforward != 0: non_integral += feedforward        # 零 FF 保留旧浮点路径
+     output = clamp(non_integral + integral, ±limit_out)      # limit_out <= 0 → 不限幅
      output = ramp_candidate.calc(output, dt)                 # max_rate_out > 0 时；否则直接旁路
 ⑥ 全部候选通过数值校验后一起写回：积分、滤波、斜坡、error_prev、measure_prev、state/status
 ⑦ 记录输出：last_output = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
@@ -75,7 +77,7 @@ generated: false
 ## 条件积分（默认关闭）
 
 开关关闭时，积分仍只受积分分离与 limit_i_ 控制；包括方向反馈在内的新判断都不生效。
-开启时，以本拍已滤波的 `P + D + 旧积分` 判断不接受本拍增量时的请求：
+开启时，以本拍已滤波的 `P + D + FF + 旧积分` 判断不接受本拍增量时的请求：
 
 - limit_out_ > 0 且该请求 >= limit_out_：正方向受限；请求 <= -limit_out_：负方向受限。
 - limit_out_ <= 0：没有 PID 内部幅值限制；仍可使用端口反馈。
@@ -96,7 +98,7 @@ max_rate_out_ 的斜坡不自动生成条件积分反馈。
 ## 观测出口（M1）
 
 ```cpp
-struct State  { float error_, p_term_, d_term_, integral_, output_; };   // 数值快照（integral_ 即 I 项贡献）
+struct State  { float error_, p_term_, d_term_, integral_, output_, ff_term_; }; // 最近合法拍的数值快照
 struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_blocked_; };  // 本拍瞬态布尔量
 // 粘滞的 input_fault 不在 Status 里（生命周期不同）—— 单独出口 bool input_fault()
 ```
@@ -141,10 +143,11 @@ initialize 先校验全部字段、kp × error_prev 的有限性以及 limit_i/l
 观测缓存为 error=error_prev、P=kp × error_prev、I=integral、D=d_filter_output、output=output 初值。
 status 全清，已有 input_fault 保留；配置保持不变。
 不要求 P+I+D 等于 output，因为斜坡输出可以不同于当前请求。
+初始化的 ff_term_ 缓存为零，下一次合法 calc 才记录本拍前馈；它不作为下一拍的输入或控制历史。
 这是初始缓存，不代表执行过一次 calc，也不是跨实例精确恢复协议。
 
 调用方在控制周期之间或互斥保护内调用；本接口不提供跨线程/ISR 原子性。
-接管时可设误差/测量历史为当前值，用 I=实际输出−P−D 配平并检查可实现性；
+接管时可设误差/测量历史为当前值，用 I=实际总输出−P−D−计划施加的FF 配平并检查可实现性；
 实际输出必须属于该环的坐标系与单位，外部方向反馈仍由调用方清理或重新计算。
 下一拍继续普通梯形积分、D 滤波、条件积分及输出整形，不跳过首拍积分，也不保证输出绝对不变。
 初始化同时要求完整配置有效；拒绝策略与下节数值异常保护一致。
@@ -166,6 +169,7 @@ struct Ports {
     const float *meas_dot_ = nullptr;   // 外部微分（观测器提供）；nullptr → 用环内差分
     bool limit_pos_ = false;           // 增加输出的方向受限
     bool limit_neg_ = false;           // 减少输出的方向受限
+    float feedforward_ = 0.0f;         // 本拍前馈，单位与坐标系同输出
 };
 ```
 
@@ -176,10 +180,31 @@ struct Ports {
 | `meas_dot_` 指向有限值 | D 项**直接替代**环内差分：`d_raw = -kd·(*meas_dot_)`；**量纲/符号 = d(measure)/dt**（与环内差分同号） |
 | `meas_dot_` 指向 NaN/Inf | 按**非法输入**处理（D5-1）：本拍不更新任何状态、返回上一拍输出、置 `input_fault_` |
 | `limit_pos_` / `limit_neg_` | 条件积分开关启用时与内部方向限制取或；false 或端口缺省不附加下游限制 |
+| `feedforward_` | 有限补偿量，在总输出限幅与斜坡前加入；缺省为零；非有限值拒绝整拍 |
 
 **为什么要有它（解决的问题）**：D 项本质是对测量的**差分**，差分在高噪声/低采样率下放大噪声；
 若系统已有观测器/状态估计器提供高质量导数（如 FOC 的速度估计），环内再差分一次是**重复劳动 + 额外噪声 + 额外相位滞后**。
 注入外部导数 = 让 D 项直接用"更干净的同一信息"，同时保留 D 滤波与微分先行的无冲击特性。
+
+## 前馈通道
+
+下游按模型、目标轨迹或已知负载计算 feedforward_；PID 接收已经换算到本环输出单位和坐标系的补偿量。
+本环输出为电压时传伏特，输出为电流时传安培；模型系数、标定、目标导数和零速摩擦方向由下游负责。
+补偿可以恒定，也可以每拍变化；每次 calc 读取本次 Ports，空端口等同 FF=0，不记忆上次补偿。
+复用 Ports 对象时调用方须刷新其字段；get_state().ff_term_ 只是最近合法拍的记录。
+
+先校验 P+D，再在 FF 非零时求 (P+D)+FF 并检查有限性；零值不执行额外加法，保留既有运算顺序。
+该非积分贡献同时用于条件积分基准和最终总请求，FF 不进入误差或梯形积分公式，不受 limit_i_ 限制。
+反馈修正与 FF 可相互抵消；求和后统一限幅、再统一斜坡，不先分别钳位各贡献。
+out_saturated_ 仍表示内部幅值钳位，现有条件积分开关、外部方向反馈和斜坡反馈边界保持。
+
+ff_term_ 与其余观测在合法拍一起写回，故障拍保持；构造/reset/成功 initialize 置零该缓存。
+FF 非有限或合成运算溢出时整拍拒绝，返回上一拍总输出并置粘滞故障，滤波、斜坡与其他历史均保持。
+运行中突然启用或移除 FF 可以改变总请求；初始化配平见完整状态初始化，下游负责平滑切换和实际执行器边界。
+Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译并审阅依赖结构体布局的序列化或传输。
+
+前馈固定轨迹由 pid_feedforward 黄金组件核对含 FF 的完整快照与全部瞬态标志；
+独立 Fraction 自验与精度预算见 [oracle 说明](../../../oracle/README.md)。异常保持、缺省兼容和初始化/reset 生命周期由数值性质测试验证。
 
 ## 完整数值异常保护
 
@@ -194,7 +219,7 @@ struct Ports {
   此入口仍仅注入积分，不刷新观测缓存；完整注入使用 `initialize`。
 - `calc` 在限幅/冻结/条件阻止之前校验已计算的中间量：误差与 P，内部差分与 D 系数/raw/滤波结果，
   P+D，梯形误差和/积分增量/原始候选，条件积分基准，以及输出原始请求。
-  非有限候选即使本来会被限幅或丢弃，也拒绝整拍，不能靠钳位掩盖溢出。
+  非有限候选即使本来会被限幅或丢弃，也拒绝整拍，不能靠钳位掩盖溢出。前馈输入及 P+D+FF 合成同样校验。
 - 启用输出斜坡时检查 step 与两个 `last_output ± step` 边界，并校验最终输出；关闭时直接旁路并同步斜坡候选状态。
   这消除了极大速率哨兵在极端有限输出下产生的人工限制。
 - D 滤波和斜坡只推进副本；任何拒绝均返回有限的上一拍输出，只置粘滞故障，全部数值、隐藏历史和瞬态状态不变。
@@ -245,7 +270,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 |---|---|---|
 | B1 | 已有可选条件积分；无 back-calculation | 策略阻止向受限方向持续积分，不主动拉回已积累的积分；下游需接通最终限制反馈 |
 | A3 | 仅对称限幅 | 再生等非对称工况表达不了 |
-| — | 无前馈、无目标滤波 | 跟踪性能与抗扰能力的提升空间（F1/F2） |
+| — | 无目标滤波 | 信号整形可先外置组合，新增入口按真实工况评估 |
 
 ## 变更历史
 

@@ -21,7 +21,7 @@ int failures = 0;
 bool same_state(const ctl::pid::State &a, const ctl::pid::State &b) {
     return a.error_ == b.error_ && a.p_term_ == b.p_term_
         && a.d_term_ == b.d_term_ && a.integral_ == b.integral_
-        && a.output_ == b.output_;
+        && a.output_ == b.output_ && a.ff_term_ == b.ff_term_;
 }
 
 bool same_status(const ctl::pid::Status &a, const ctl::pid::Status &b) {

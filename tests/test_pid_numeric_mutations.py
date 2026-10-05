@@ -62,14 +62,40 @@ def main():
                  "t.thresh_i_sep_", "t.max_rate_out_", "t.d_filter_Tf_"):
         mutants["configuration " + term] = (f"is_finite({term})", "true", 1)
 
-    late_fault = "if (!calc_integral_candidate(error, dt, pd_term, ports, i)) {"
+    late_fault = "if (!calc_integral_candidate(error, dt, non_integral, ports, i)) {"
     for name, write in (("error history", "error_prev_ = error;"),
                         ("measurement history", "measure_prev_ = measure;"),
                         ("status", "status_ = Status();")):
         mutants["late " + name + " write"] = (late_fault, late_fault + " " + write, 1)
 
+    mutants.update({
+        "FF silently sanitized": (
+            "ports->feedforward_ : 0.0f;",
+            "(is_finite(ports->feedforward_) ? ports->feedforward_ : 0.0f) : 0.0f;", 1),
+        "FF sum overflow hidden": (
+            "non_integral += ff_term;",
+            "non_integral = constrainf(non_integral + ff_term, cfg_.limits_.limit_out_);", 1),
+        "FF cache committed early": (
+            "if (!is_finite(ff_term))",
+            "state_.ff_term_ = ff_term; if (!is_finite(ff_term))", 1),
+        "FF observation omitted": ("state_.ff_term_ = ff_term;", "state_.ff_term_ = 0.0f;", 1),
+        "FF initialize cache omitted": ("state_.ff_term_ = 0.0f;", "/* FF cache not cleared */", 1),
+    })
+    golden_mutants = {
+        "FF sum omitted": ("non_integral += ff_term;", "non_integral += 0.0f;", 1),
+        "FF sign reversed": ("non_integral += ff_term;", "non_integral -= ff_term;", 1),
+        "FF missing from conditional baseline": (
+            "calc_integral_candidate(error, dt, non_integral, ports, i)",
+            "calc_integral_candidate(error, dt, pd_term, ports, i)", 1),
+        "FF missing from total output": (
+            "calc_output_candidate(non_integral + i.value_", "calc_output_candidate(pd_term + i.value_", 1),
+        "feedback clamped before FF": (
+            "float non_integral = pd_term;",
+            "float non_integral = constrainf(pd_term, cfg_.limits_.limit_out_);", 1),
+    }
+
     # Diagnose outdated anchors before compiling any mutant.
-    for name, (old, new, count) in mutants.items():
+    for name, (old, new, count) in {**mutants, **golden_mutants}.items():
         if source.count(old) < count:
             raise RuntimeError("stale mutation anchor: " + name)
 
@@ -99,13 +125,31 @@ def main():
             if not result.returncode or "FAIL " not in result.stdout:
                 raise RuntimeError("surviving mutant: " + name)
 
+        golden = temp / "golden"
+        golden_command = base + [str(ROOT / "tests/golden_test.cpp"), str(unit),
+            str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
+            str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/src/smooth_planner.cpp"),
+            "-I" + str(ROOT / "planning/inc"), "-o", str(golden)]
+        vectors = sorted(str(path) for path in (ROOT / "tests/golden").glob("pid_ff_*.csv"))
+        if not vectors:
+            raise RuntimeError("missing FF golden vectors")
+        for name, mutation in [("baseline", None), *golden_mutants.items()]:
+            unit.write_text(source if mutation is None else source.replace(*mutation))
+            subprocess.run(golden_command, check=True, capture_output=True, text=True)
+            result = subprocess.run([str(golden), *vectors], capture_output=True, text=True)
+            if mutation is None:
+                if result.returncode:
+                    raise RuntimeError("FF golden baseline failed:\n" + result.stdout)
+            elif result.returncode != 1 or "FAIL" not in result.stdout:
+                raise RuntimeError("surviving FF golden mutant: " + name)
+
         unit.write_text(source)
         for flag in ("-ffast-math", "-ffinite-math-only"):
             result = subprocess.run(base + [flag, "-c", str(unit), "-o", str(temp / "guard.o")],
                                     capture_output=True, text=True)
             if result.returncode == 0 or "PID numerical guards require" not in result.stderr:
                 raise RuntimeError("missing finite-math build rejection: " + flag)
-    print(f"{args.cxx}: {len(mutants)} compiled mutations rejected; 2 unsafe math modes rejected")
+    print(f"{args.cxx}: {len(mutants) + len(golden_mutants)} compiled mutations rejected; 2 unsafe math modes rejected")
 
 
 if __name__ == "__main__":

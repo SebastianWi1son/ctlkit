@@ -36,7 +36,7 @@ private:
         bool is_blocked_;
     };
 
-    bool calc_integral_candidate(float error, float dt, float pd_term,
+    bool calc_integral_candidate(float error, float dt, float non_integral,
                                  const Ports *ports, IntegralResult &result) const;
     bool calc_derivative(float measure, float dt, const float *meas_dot,
                          signal::LPF &filter, float &term) const;

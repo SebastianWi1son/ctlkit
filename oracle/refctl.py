@@ -114,7 +114,7 @@ class PID:
     def reset(self):
         d = self.dtype
         self.integral = self.error_prev = self.measure_prev = self.last_output = d(0)
-        self.error = self.p_term = self.d_term = d(0)
+        self.error = self.p_term = self.d_term = self.ff_term = d(0)
         self.d_filter.reset()
         self.ramp_out.reset()
         self.out_saturated = self.i_saturated = self.i_frozen = False
@@ -153,6 +153,7 @@ class PID:
         self.d_filter.set_state(filtered)
         self.ramp_out.set_state(out)
         self.error, self.p_term, self.d_term = error, proportional, filtered
+        self.ff_term = d(0)
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
         return True
@@ -162,21 +163,24 @@ class PID:
         if not all(is_finite(v) for v in values):
             raise FloatingPointError("non-finite PID candidate")
 
-    def calc(self, cmd, measure, dt, measure_dot=None, limit_pos=False, limit_neg=False):
+    def calc(self, cmd, measure, dt, measure_dot=None, limit_pos=False, limit_neg=False,
+             feedforward=0.0):
         # Faults are explicit; a failed candidate never changes numerical history.
         try:
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                return self._calculate(cmd, measure, dt, measure_dot, limit_pos, limit_neg)
+                return self._calculate(cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward)
         except FloatingPointError:
             self.input_fault = True
             return self.last_output
 
-    def _calculate(self, cmd, measure, dt, measure_dot, limit_pos, limit_neg):
+    def _calculate(self, cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward):
         d = self.dtype
         cmd, measure, dt = map(d, (cmd, measure, dt))
         if not self.config_valid():
             raise FloatingPointError("invalid PID configuration")
         self._require_finite(cmd, measure, dt)
+        feedforward = d(feedforward)
+        self._require_finite(feedforward)
         if measure_dot is not None:
             measure_dot = d(measure_dot)
             self._require_finite(measure_dot)
@@ -199,6 +203,8 @@ class PID:
         filtered = d(d(alpha * raw_d) + d(d(d(1) - alpha) * self.d_filter.prev))
         pd = d(p_term + filtered)
         self._require_finite(filtered, pd)
+        contribution = pd if feedforward == 0 else d(pd + feedforward)
+        self._require_finite(contribution)
 
         error_sum = d(error + self.error_prev)
         increment = d(d(d(self.ki * dt) * d(0.5)) * error_sum)
@@ -207,7 +213,7 @@ class PID:
         frozen = bool(self.thresh_i_sep > 0 and abs(error) > self.thresh_i_sep)
         blocked = False
         if not frozen and self.conditional_integration:
-            base = d(pd + self.integral)
+            base = d(contribution + self.integral)
             self._require_finite(base)
             positive, negative = bool(limit_pos), bool(limit_neg)
             if self.limit_out > 0:
@@ -215,7 +221,7 @@ class PID:
                 negative |= bool(base <= -self.limit_out)
             blocked = bool((positive and increment > 0) or (negative and increment < 0))
         integral = self.integral if frozen or blocked else d(clamp(candidate, self.limit_i))
-        request = d(pd + integral)
+        request = d(contribution + integral)
         self._require_finite(request)
         limited = d(clamp(request, self.limit_out))
         output = limited
@@ -227,6 +233,7 @@ class PID:
         self._require_finite(output)
 
         self.error, self.p_term, self.d_term = error, p_term, filtered
+        self.ff_term = feedforward
         self.integral, self.last_output = integral, output
         self.error_prev, self.measure_prev = error, measure
         self.d_filter.prev, self.ramp_out.prev = filtered, output

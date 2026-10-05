@@ -117,6 +117,36 @@ class GoldenCLITest(unittest.TestCase):
                 self.assert_rejected(text.replace("conditional_integration=1.0",
                                                  "conditional_integration=" + value))
 
+    def test_feedforward_format_and_flags(self):
+        lines = (GOLDEN / "pid_ff_dynamic.csv").read_text().splitlines()
+        index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        for col in (4, 5, 6, 14, 15, 16, 17, 18):
+            with self.subTest(column=col):
+                changed = list(lines)
+                row = changed[index].split()
+                row[col] = "2"
+                changed[index] = " ".join(row)
+                self.assert_rejected("\n".join(changed))
+        for col in (7, 13):
+            changed = list(lines)
+            row = changed[index].split()
+            row[col] = "nan"
+            changed[index] = " ".join(row)
+            self.assert_rejected("\n".join(changed))
+        for row in (" ".join(lines[index].split()[:-1]), lines[index] + " 0"):
+            changed = list(lines)
+            changed[index] = row
+            self.assert_rejected("\n".join(changed))
+
+    def test_feedforward_initialization_requires_complete_seed(self):
+        text = (GOLDEN / "pid_ff_filter_init.csv").read_text()
+        params = next(line for line in text.splitlines() if line.startswith("# params:"))
+        for key in ("initial_error_prev", "initial_measure_prev", "initial_integral",
+                    "initial_d_filter_output", "initial_output"):
+            with self.subTest(missing=key):
+                reduced = " ".join(token for token in params.split() if not token.startswith(key + "="))
+                self.assert_rejected(text.replace(params, reduced))
+
 
 if __name__ == "__main__":
     unittest.main(argv=[__file__, *UNITTEST_ARGS])

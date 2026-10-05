@@ -20,11 +20,14 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
         return reject_tick();
     }
 
+    // External ports injection
     const float *meas_dot = (ports != nullptr) ? ports->meas_dot_ : nullptr;
-    if (meas_dot != nullptr && !is_finite(*meas_dot)) {
-        return reject_tick();
-    }
+    if (meas_dot != nullptr && !is_finite(*meas_dot)) { return reject_tick(); }
 
+    const float ff_term = (ports != nullptr) ? ports->feedforward_ : 0.0f;
+    if (!is_finite(ff_term)) { return reject_tick(); }
+
+    // dt gating
     Status next_status;
     next_status.dt_rejected_ = (dt < 1e-9f || dt > 0.5f);
     if (next_status.dt_rejected_) { dt = 0.001f; }
@@ -32,6 +35,7 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     // Advance local candidates; a rejected tick leaves all history untouched.
     signal::LPF next_filter = d_filter_;
     signal::Ramp next_ramp = ramp_out_;
+    // --- p_term & d_term ---
     const float error = cmd - measure;
     const float p_term = cfg_.gains_.kp_ * error;
     float d_term;
@@ -39,16 +43,23 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
         || !calc_derivative(measure, dt, meas_dot, next_filter, d_term)) {
         return reject_tick();
     }
+    // --- pd term ---
     const float pd_term = p_term + d_term;
     if (!is_finite(pd_term)) { return reject_tick(); }
+    // Preserve the original arithmetic when feedforward is zero.
 
-    IntegralResult i{};
-    if (!calc_integral_candidate(error, dt, pd_term, ports, i)) {
-        return reject_tick();
+    // --- non_integral (ff_term included) ---
+    float non_integral = pd_term;
+    if (ff_term != 0.0f) {
+        non_integral += ff_term;
+        if (!is_finite(non_integral)) { return reject_tick(); }
     }
 
+    IntegralResult i{};
+    if (!calc_integral_candidate(error, dt, non_integral, ports, i)) { return reject_tick(); }
+
     float output;
-    if (!calc_output_candidate(pd_term + i.value_, dt, next_ramp,
+    if (!calc_output_candidate(non_integral + i.value_, dt, next_ramp,
                                output, next_status.out_saturated_)) {
         return reject_tick();
     }
@@ -70,11 +81,12 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     state_.d_term_ = d_term;
     state_.integral_ = integral_;
     state_.output_ = output;
+    state_.ff_term_ = ff_term;
     status_ = next_status;
     return output;
 }
 
-bool PID::calc_integral_candidate(float error, float dt, float pd_term,
+bool PID::calc_integral_candidate(float error, float dt, float non_integral,
                                  const Ports *ports, IntegralResult &result) const {
     const float error_sum = error + error_prev_;
     const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * error_sum;
@@ -82,6 +94,7 @@ bool PID::calc_integral_candidate(float error, float dt, float pd_term,
     if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {
         return false;
     }
+
     const float limited = constrainf(candidate, cfg_.limits_.limit_i_);
     const bool accept = (cfg_.tunings_.thresh_i_sep_ <= 0.0f
         || fabs(error) <= cfg_.tunings_.thresh_i_sep_);
@@ -91,17 +104,20 @@ bool PID::calc_integral_candidate(float error, float dt, float pd_term,
         bool limit_pos = ports != nullptr && ports->limit_pos_;
         bool limit_neg = ports != nullptr && ports->limit_neg_;
 
-        // Use current P/D and the stored integral, before this increment.
-        const float base_output = pd_term + integral_;
+        // [修改] Include feedforward before considering this increment.
+        const float base_output = non_integral + integral_;
         if (!is_finite(base_output)) {
             return false;
         }
+
         const float limit = cfg_.limits_.limit_out_;
         if (limit > 0.0f) {
             limit_pos = limit_pos || base_output >= limit;
             limit_neg = limit_neg || base_output <= -limit;
         }
-        blocked = (limit_pos && delta_i > 0.0f) || (limit_neg && delta_i < 0.0f);
+
+        blocked = (limit_pos && delta_i > 0.0f)
+               || (limit_neg && delta_i < 0.0f);
     }
 
     result.value_ = accept && !blocked ? limited : integral_;
@@ -230,6 +246,7 @@ bool PID::initialize(const InitialState &initial) {
     state_.d_term_ = initial.d_filter_output_;
     state_.integral_ = initial.integral_;
     state_.output_ = initial.output_;
+    state_.ff_term_ = 0.0f;
     status_ = Status();
 
     // Keep the sticky fault until reset().

@@ -132,7 +132,8 @@ bool parse_file(const std::string &path, Case &c) {
     std::set<std::string> allowed;
     std::set<std::string> required;
     if (c.component == "pid" || c.component == "pid_flags" || c.component == "pid_ports"
-            || c.component == "pid_conditional" || c.component == "pid_initialized") {
+            || c.component == "pid_conditional" || c.component == "pid_initialized"
+            || c.component == "pid_feedforward") {
         expected_columns = c.component == "pid" ? "cmd measure dt expected"
                 : c.component == "pid_flags" ? "cmd measure dt expected out_sat i_sat"
                 : c.component == "pid_ports" ? "cmd measure dt measure_dot expected"
@@ -140,7 +141,15 @@ bool parse_file(const std::string &path, Case &c) {
                   "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked";
         allowed = {"kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
                    "max_rate_out", "d_filter_Tf", "conditional_integration"};
-        if (c.component == "pid_initialized") {
+        if (c.component == "pid_feedforward") {
+            expected_columns = "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
+                               "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked";
+        }
+        bool has_seed = false;
+        for (const auto &entry : c.params) {
+            has_seed = has_seed || entry.first.compare(0, 8, "initial_") == 0;
+        }
+        if (c.component == "pid_initialized" || (c.component == "pid_feedforward" && has_seed)) {
             required = {"initial_error_prev", "initial_measure_prev", "initial_integral",
                         "initial_d_filter_output", "initial_output"};
             allowed.insert(required.begin(), required.end());
@@ -182,6 +191,12 @@ bool parse_file(const std::string &path, Case &c) {
             for (std::size_t col : {4u, 5u, 6u, 12u, 13u, 14u, 15u, 16u}) {
                 if (row[col] != 0.0f && row[col] != 1.0f)
                     return invalid("条件积分输入/状态标志必须是 0 或 1");
+            }
+        }
+        if (c.component == "pid_feedforward") {
+            for (std::size_t col : {4u, 5u, 6u, 14u, 15u, 16u, 17u, 18u}) {
+                if (row[col] != 0.0f && row[col] != 1.0f)
+                    return invalid("前馈输入/状态标志必须是 0 或 1");
             }
         }
     }
@@ -267,9 +282,11 @@ bool run_case(const Case &c, Outcome &o) {
             check_row(inst.calc(r[0], r[1], r[2], &ports), r[4], c.tol, o);
             check_row(inst.get_state().output_, r[4], c.tol, o);
         }
-    } else if (c.component == "pid_conditional" || c.component == "pid_initialized") {
+    } else if (c.component == "pid_conditional" || c.component == "pid_initialized"
+               || c.component == "pid_feedforward") {
         ctl::pid::PID inst = make_pid(c);
-        if (c.component == "pid_initialized") {
+        const bool ff = c.component == "pid_feedforward";
+        if (c.component == "pid_initialized" || c.params.count("initial_output")) {
             ctl::pid::InitialState seed;
             seed.error_prev_ = param(c, "initial_error_prev");
             seed.measure_prev_ = param(c, "initial_measure_prev");
@@ -279,22 +296,25 @@ bool run_case(const Case &c, Outcome &o) {
             if (!inst.initialize(seed)) return false;
         }
         for (const std::vector<float> &r : c.rows) {
-            if (r.size() != 17) return false;
+            if (r.size() != (ff ? 19u : 17u)) return false;
             ctl::pid::Ports ports;
             ports.meas_dot_ = r[4] != 0.0f ? &r[3] : nullptr;
             ports.limit_pos_ = r[5] != 0.0f;
             ports.limit_neg_ = r[6] != 0.0f;
-            check_row(inst.calc(r[0], r[1], r[2], &ports), r[7], c.tol, o);
+            if (ff) ports.feedforward_ = r[7];
+            const std::size_t first_value = ff ? 8 : 7;
+            check_row(inst.calc(r[0], r[1], r[2], &ports), r[first_value], c.tol, o);
             const ctl::pid::State &s = inst.get_state();
             const float values[] = {s.output_, s.error_, s.p_term_, s.integral_, s.d_term_};
             for (std::size_t col = 0; col < 5; ++col) {
-                check_row(values[col], r[7 + col], c.tol, o);
+                check_row(values[col], r[first_value + col], c.tol, o);
             }
+            check_row(s.ff_term_, ff ? r[13] : 0.0f, c.tol, o);
             const ctl::pid::Status st = inst.status();
             const bool flags[] = {st.out_saturated_, st.i_saturated_, st.i_frozen_,
                                   st.dt_rejected_, st.i_blocked_};
             for (std::size_t col = 0; col < 5; ++col) {
-                check_row(flags[col] ? 1.0f : 0.0f, r[12 + col], 0.0, o);
+                check_row(flags[col] ? 1.0f : 0.0f, r[(ff ? 14 : 12) + col], 0.0, o);
             }
             if (inst.input_fault()) return false;
         }

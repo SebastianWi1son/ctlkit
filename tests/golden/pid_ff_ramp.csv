@@ -1,0 +1,16 @@
+# ctlkit-golden v1
+# case: pid_ff_ramp
+# component: pid_feedforward
+# oracle: oracle/refctl.py
+# oracle-sha256: 652125645cb9
+# params: conditional_integration=0.0 limit_out=2 max_rate_out=2
+# tol: 0.0
+# dev: 0.0
+# scale: 4.0
+# columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 4.0 0.25 0.0 0.0 0.0 0.0 4.0 1.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 4.0 0.5 0.0 0.0 0.0 0.0 4.0 1.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 -4.0 0.25 0.0 0.0 0.0 0.0 -4.0 1.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 -4.0 0.0 0.0 0.0 0.0 0.0 -4.0 1.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 1.0 0.25 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0

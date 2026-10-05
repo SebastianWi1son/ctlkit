@@ -17,7 +17,8 @@ const float invalid[] = {std::numeric_limits<float>::quiet_NaN(),
 
 bool same_state(const ctl::pid::State &a, const ctl::pid::State &b) {
     return a.error_ == b.error_ && a.p_term_ == b.p_term_
-        && a.integral_ == b.integral_ && a.d_term_ == b.d_term_ && a.output_ == b.output_;
+        && a.integral_ == b.integral_ && a.d_term_ == b.d_term_ && a.output_ == b.output_
+        && a.ff_term_ == b.ff_term_;
 }
 bool same_status(const ctl::pid::Status &a, const ctl::pid::Status &b) {
     return a.out_saturated_ == b.out_saturated_ && a.i_saturated_ == b.i_saturated_
@@ -286,6 +287,89 @@ void test_finite_extremes_and_recovery() {
     CHECK(timing.calc(1.0f, 0.0f, -1.0f) == 1.0f);
     CHECK(timing.status().dt_rejected_ && !timing.input_fault());
 }
+void test_feedforward_properties() {
+    using namespace ctl::pid;
+    Ports ports;
+    PID direct(Config{});
+    // Zero feedback and no shaping: the identity output=FF needs no tolerance.
+    for (float ff : {0.5f, 1.0f, 1.0f, -0.25f, 0.0f}) {
+        ports.feedforward_ = ff;
+        CHECK(direct.calc(0.0f, 0.0f, 0.125f, &ports) == ff);
+        CHECK(direct.get_state().ff_term_ == ff);
+    }
+    ports.feedforward_ = 0.5f;
+    CHECK(direct.calc(0.0f, 0.0f, 0.125f, &ports) == ports.feedforward_);
+    CHECK(direct.calc(0.0f, 0.0f, 0.125f) == 0.0f); // No port means zero FF.
+    CHECK(direct.get_state().ff_term_ == 0.0f);
+
+    const Config config = Config{}.kp(2).ki(2).kd(0.25f).d_filter_Tf(0.125f)
+        .max_rate_out(1).limit_out(1).conditional_integration(true);
+    PID absent(config), zero(config);
+    const float rows[][2] = {{0.75f, 0.25f}, {-0.5f, 0.5f}, {0.25f, 0.125f}};
+    for (float ff : {0.0f, -0.0f}) {
+        ports.feedforward_ = ff;
+        for (const auto &row : rows) {
+            const float a = absent.calc(row[0], row[1], 0.125f);
+            const float b = zero.calc(row[0], row[1], 0.125f, &ports);
+            CHECK(a == b && std::signbit(a) == std::signbit(b));
+            CHECK(same_state(absent.get_state(), zero.get_state()));
+            CHECK(same_status(absent.status(), zero.status()));
+        }
+    }
+
+    for (float value : invalid) {
+        PID interrupted(config);
+        ports.feedforward_ = 1.0f;
+        const float held = interrupted.calc(0.75f, 0.25f, 0.0f, &ports);
+        CHECK(interrupted.status().out_saturated_ && interrupted.status().i_blocked_);
+        CHECK(interrupted.status().dt_rejected_);
+        PID control = interrupted;
+        ports.feedforward_ = value;
+        CHECK(interrupted.calc(-0.5f, 0.5f, 0.125f, &ports) == held);
+        check_unchanged(interrupted, control);
+        ports.feedforward_ = -0.25f;
+        for (const auto &row : rows) {
+            CHECK(interrupted.calc(row[0], row[1], 0.125f, &ports)
+                == control.calc(row[0], row[1], 0.125f, &ports));
+            CHECK(same_state(interrupted.get_state(), control.get_state()));
+            CHECK(same_status(interrupted.status(), control.status()));
+        }
+        CHECK(interrupted.input_fault() && !control.input_fault());
+        CHECK(interrupted.initialize(InitialState{}));
+        CHECK(interrupted.get_state().ff_term_ == 0.0f && interrupted.input_fault());
+        ports.feedforward_ = 0.5f;
+        (void)interrupted.calc(0, 0, 0.125f, &ports);
+        CHECK(interrupted.get_state().ff_term_ == ports.feedforward_);
+        interrupted.reset();
+        PID fresh(config);
+        CHECK(!interrupted.input_fault());
+        CHECK(same_state(interrupted.get_state(), fresh.get_state()));
+        CHECK(same_status(interrupted.status(), fresh.status()));
+    }
+
+    // IEEE binary32 maximum M: M+M is out of range before any clamping.
+    for (int stage = 0; stage < 3; ++stage) {
+        Config cfg;
+        InitialState initial;
+        initial.output_ = 0.5f;
+        if (stage == 0) cfg.kp(largest).limit_out(1);
+        if (stage == 1) { cfg.limit_out(1); initial.integral_ = largest; }
+        if (stage == 2) {
+            cfg.ki(-4).conditional_integration(true);
+            initial.integral_ = largest;
+        }
+        PID pid(cfg);
+        CHECK(pid.initialize(initial));
+        PID before = pid;
+        ports.feedforward_ = largest;
+        const float cmd = stage == 0 ? 1.0f : stage == 2 ? largest : 0.0f;
+        // In stage 2, delta=-M cancels I to zero, but the old-I baseline overflows.
+        CHECK(pid.calc(cmd, 0, 0.5f, &ports) == initial.output_);
+        check_unchanged(pid, before);
+        pid.reset();
+        CHECK(!pid.input_fault() && pid.get_state().ff_term_ == 0.0f);
+    }
+}
 } // namespace
 
 int main() {
@@ -295,6 +379,7 @@ int main() {
     test_entry_fault_history();
     test_late_fault_preserves_history();
     test_finite_extremes_and_recovery();
+    test_feedforward_properties();
     std::printf("numeric protection failures: %d\n", failures);
     return failures ? 1 : 0;
 }
