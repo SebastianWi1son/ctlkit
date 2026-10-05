@@ -245,14 +245,14 @@ def validate_conditional_integration():
         return min(limit, max(-limit, value)) if limit > 0 else value
 
     for case in build_cases():
-        if case["component"] not in ("pid_conditional", "pid_initialized"):
+        if case["component"] not in ("pid_conditional", "pid_initialized", "pid_feedforward"):
             continue
         config = case["params"]
         p = {name: Fr(str(config.get(name, 0))) for name in
              ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
               "max_rate_out", "d_filter_Tf")}
         integral = previous_error = previous_measure = filtered_d = ramp = Fr(0)
-        if case["component"] == "pid_initialized":
+        if "initial_output" in config:
             previous_error, previous_measure, integral, filtered_d, ramp = (
                 Fr(str(config["initial_" + name])) for name in
                 ("error_prev", "measure_prev", "integral", "d_filter_output", "output"))
@@ -262,6 +262,7 @@ def validate_conditional_integration():
             rejected = period < Fr(1, 10**9) or period > Fr(1, 2)
             period = Fr(1, 1000) if rejected else period
             error = cmd - measure
+            ff = Fr(str(row[7])) if case["component"] == "pid_feedforward" else Fr(0)
             proportional = p["kp"] * error
             raw_derivative = -p["kd"] * (derivative if row[4] else
                                          (measure - previous_measure) / period)
@@ -272,7 +273,7 @@ def validate_conditional_integration():
             frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
             blocked = False
             if config["conditional_integration"] and not frozen:
-                request = proportional + filtered_d + integral
+                request = proportional + filtered_d + ff + integral
                 directions = [bool(row[5]), bool(row[6])]
                 if p["limit_out"] > 0:
                     directions[0] |= request >= p["limit_out"]
@@ -282,7 +283,7 @@ def validate_conditional_integration():
             if not frozen and not blocked:
                 integral = bound(raw_integral, p["limit_i"])
                 clipped_i = integral != raw_integral
-            request = proportional + filtered_d + integral
+            request = proportional + filtered_d + ff + integral
             output = bound(request, p["limit_out"])
             clipped_output = output != request
             if p["max_rate_out"] > 0:
@@ -290,12 +291,15 @@ def validate_conditional_integration():
                 output = min(ramp + step, max(ramp - step, output))
             ramp = output
             previous_error, previous_measure = error, measure
-            exact.append([output, error, proportional, integral, filtered_d,
-                          clipped_output, clipped_i, frozen, rejected, blocked])
+            values = [output, error, proportional, integral, filtered_d]
+            if case["component"] == "pid_feedforward":
+                values.append(ff)
+            exact.append(values + [clipped_output, clipped_i, frozen, rejected, blocked])
 
         expected = [[float(value) for value in row] for row in exact]
+        numeric = 6 if case["component"] == "pid_feedforward" else 5
         check(f"{case['name']} exact representation",
-              all(Fr.from_float(float(value)) == value for row in exact for value in row[:5]))
+              all(Fr.from_float(float(value)) == value for row in exact for value in row[:numeric]))
         # Exact equality is warranted here: every tested state value is dyadic
         # and exactly representable in both formats, including all filter steps.
         for dtype in (F64, F32):
@@ -314,7 +318,7 @@ def validate_initialization_lifecycle():
     def snapshot(pid):
         return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
                 pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
-                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked)
+                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     for dtype in (F64, F32):
         pid = PID(2.0, 4.0, 0.5, 1.0, 0.5, dtype=dtype)
@@ -358,7 +362,7 @@ def validate_numeric_protection():
     def snapshot(pid):
         return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
                 pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
-                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked)
+                pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     def make(dtype, **values):
         return PID(**dict(dict(kp=0, ki=0, kd=0, limit_out=0, limit_i=0,
@@ -436,6 +440,29 @@ def validate_numeric_protection():
         check(f"hidden history continuation {dtype.__name__}",
               pid.calc(0.25, 0.125, 0.125) == control.calc(0.25, 0.125, 0.125)
               and snapshot(pid) == snapshot(control))
+
+        pid = make(dtype, kp=1, ki=2, kd=0.25, max_rate_out=1, d_filter_Tf=0.125)
+        pid.calc(0.5, 0.25, 0.125, feedforward=0.5)
+        control = deepcopy(pid)
+        before = snapshot(pid)
+        for value in invalid:
+            check(f"FF reject {dtype.__name__} {value}",
+                  pid.calc(1, 0.5, 0.125, feedforward=value) == before[3]
+                  and pid.input_fault and snapshot(pid) == before)
+        check(f"FF recovery {dtype.__name__}",
+              pid.calc(0.25, 0.125, 0.125, feedforward=-0.25)
+              == control.calc(0.25, 0.125, 0.125, feedforward=-0.25)
+              and snapshot(pid) == snapshot(control))
+        check(f"FF initialize cache {dtype.__name__}",
+              pid.initialize() and pid.ff_term == 0 and pid.input_fault)
+        pid.reset()
+        check(f"FF reset cache {dtype.__name__}", pid.ff_term == 0 and not pid.input_fault)
+
+        pid = make(dtype, kp=m, limit_out=1)
+        before = snapshot(pid)
+        check(f"FF overflow before clamp {dtype.__name__}",
+              pid.calc(1, 0, 0.125, feedforward=m) == before[3]
+              and pid.input_fault and snapshot(pid) == before)
 
 
 def main():

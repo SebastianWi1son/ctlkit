@@ -240,6 +240,57 @@ def build_cases():
                 (-1.0, 2.0, 2.0, 0.5, 3.0),
                 [(1.0, 2.0, 0.125, 0.0, 0, 0, 0),
                  (2.0, 2.0, 0.125, 0.0, 0, 0, 0)])
+
+    # FF fixtures use dyadic inputs; Fraction independently checks full traces.
+    def feedforward(name, params, rows, seed=None):
+        config = {"conditional_integration": 0.0, **params}
+        if seed is not None:
+            config.update({"initial_" + key: value for key, value in zip(
+                ("error_prev", "measure_prev", "integral", "d_filter_output", "output"), seed)})
+        add(name, "pid_feedforward", config, rows)
+
+    def ff_rows(pairs):
+        return [(cmd, 0.0, 0.125, 0.0, 0, 0, 0, ff) for cmd, ff in pairs]
+
+    feedforward("pid_ff_dynamic", {}, ff_rows([(0, ff) for ff in (0.5, 1, 1, -0.25, 0)]))
+    feedforward("pid_ff_cancellation", {"kp": 4, "limit_out": 2},
+                ff_rows([(1, -3), (-1, 3), (1, 0), (-1, 0)]))
+    feedforward("pid_ff_ramp", {"limit_out": 2, "max_rate_out": 2},
+                ff_rows([(0, ff) for ff in (4, 4, -4, -4, 0, 1)]))
+    for sign in (1, -1):
+        feedforward("pid_ff_boundary_" + ("pos" if sign > 0 else "neg"),
+                    {"ki": 2, "limit_out": 1, "conditional_integration": 1},
+                    ff_rows([(sign, sign), (sign, sign * 0.5),
+                             (sign, sign * 0.75), (-sign, sign * 0.75),
+                             (-sign, sign * 0.75)]))
+    feedforward("pid_ff_cross_recover", {"ki": 2, "limit_out": 0.25,
+                                          "conditional_integration": 1},
+                ff_rows([(1, 0.25), (1, 0.0625), (1, 0.0625),
+                         (-1, 0.0625), (-1, 0.0625), (0, 0)]))
+    feedforward("pid_ff_negative_ki", {"ki": -2, "limit_out": 1,
+                                        "conditional_integration": 1},
+                ff_rows([(1, -1), (1, -0.5), (1, -0.75),
+                         (-1, -0.75), (-1, -0.75)]))
+    feedback = [(1, 0, 0.125, 0, 0, 1, 0, 0.5),
+                (-1, 0, 0.125, 0, 0, 0, 1, -0.5),
+                (-1, 0, 0.125, 0, 0, 1, 1, 0.25),
+                (1, 0, 0.125, 0, 0, 0, 0, -0.25)]
+    feedforward("pid_ff_external", {"ki": 2, "conditional_integration": 1}, feedback)
+    feedforward("pid_ff_ci_disabled", {"ki": 2, "limit_out": 0.5}, feedback)
+    feedforward("pid_ff_separation", {"kp": 1, "ki": 8, "limit_out": 2,
+                                       "limit_i": 0.125, "thresh_i_sep": 0.5,
+                                       "conditional_integration": 1},
+                ff_rows([(1, 0.5), (0.25, 0.5), (-2, -1), (0, 0)]))
+    feedforward("pid_ff_filter_init",
+                {"kp": 1, "ki": 2, "kd": 0.25, "d_filter_Tf": 0.125,
+                 "max_rate_out": 1, "limit_out": 2, "conditional_integration": 1},
+                [(0.5, 0.25, 0.125, 0, 0, 0, 0, 0.5),
+                 (0.75, 0.5, 0.125, -2, 1, 0, 0, 1),
+                 (0.5, 0.5, 0.125, 0, 0, 0, 0, -0.5)],
+                seed=(0.25, 0.25, 0.125, 0.5, 0.5))
+    feedforward("pid_ff_dt_guard", {"kp": 1, "limit_out": 1},
+                [(0.5, 0, dt, 0, 0, 0, 0, ff) for dt, ff in
+                 ((0, 0.5), (0.125, -0.5), (0.75, 1), (0.5, 0))])
     return cases
 
 
@@ -300,17 +351,22 @@ def run_pid_conditional(case, dtype):
                p.get("thresh_i_sep", 0.0), p.get("max_rate_out", 0.0),
                p.get("d_filter_Tf", 0.0), dtype=dtype,
                conditional_integration=bool(p["conditional_integration"]))
-    if case["component"] == "pid_initialized":
+    if "initial_output" in p:
         seed = {name: p["initial_" + name] for name in
                 ("error_prev", "measure_prev", "integral", "d_filter_output", "output")}
         assert inst.initialize(**seed), "Golden initialization must succeed"
     result = []
-    for cmd, measure, dt, derivative, use_derivative, pos, neg in case["rows"]:
+    for row in case["rows"]:
+        cmd, measure, dt, derivative, use_derivative, pos, neg = row[:7]
+        ff = row[7] if case["component"] == "pid_feedforward" else 0.0
         output = inst.calc(cmd, measure, dt,
                            measure_dot=derivative if use_derivative else None,
-                           limit_pos=bool(pos), limit_neg=bool(neg))
-        result.append([float(output), float(inst.error), float(inst.p_term),
-                       float(inst.integral), float(inst.d_term),
+                           limit_pos=bool(pos), limit_neg=bool(neg), feedforward=ff)
+        values = [float(output), float(inst.error), float(inst.p_term),
+                  float(inst.integral), float(inst.d_term)]
+        if case["component"] == "pid_feedforward":
+            values.append(float(inst.ff_term))
+        result.append(values + [
                        float(inst.out_saturated), float(inst.i_saturated),
                        float(inst.i_frozen), float(inst.dt_rejected), float(inst.i_blocked)])
     return result
@@ -324,13 +380,14 @@ def main():
     print(f"{'case':28s} {'component':15s} {'rows':>4s} {'dev(f32-f64)':>13s} {'scale':>8s} {'tol':>10s}")
 
     for case in build_cases():
-        if case["component"] in ("pid_conditional", "pid_initialized"):
+        if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward"):
             exp64 = run_pid_conditional(case, F64)
             exp32 = run_pid_conditional(case, F32)
-            dev = max(abs(a[j] - b[j]) for a, b in zip(exp32, exp64) for j in range(5))
-            scale = max(1.0, max(abs(value) for row in exp64 for value in row[:5]))
+            numeric = 6 if case["component"] == "pid_feedforward" else 5
+            dev = max(abs(a[j] - b[j]) for a, b in zip(exp32, exp64) for j in range(numeric))
+            scale = max(1.0, max(abs(value) for row in exp64 for value in row[:numeric]))
             assert dev == 0.0, "Dyadic state fixtures must be exactly representable"
-            assert all(a[5:] == b[5:] for a, b in zip(exp32, exp64))
+            assert all(a[numeric:] == b[numeric:] for a, b in zip(exp32, exp64))
         elif case["component"] == "pid_flags":
             e64 = run_pid_flags(case, F64)
             e32 = run_pid_flags(case, F32)
@@ -344,7 +401,7 @@ def main():
             scale = max(1.0, max(abs(r[0]) for r in exp64))
         # Fraction validation proves these dyadic trajectories exact; zero
         # rounding deviation needs no absolute floor. Legacy budgets stay intact.
-        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized") else SAFETY * dev + ABS_FLOOR * scale
+        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward") else SAFETY * dev + ABS_FLOOR * scale
 
         path = os.path.join(GOLDEN_DIR, case["name"] + ".csv")
         with open(path, "w", encoding="utf-8") as f:
@@ -367,7 +424,9 @@ def main():
                     "pid_conditional": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
                                        "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked",
                     "pid_initialized": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
-                                       "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked"
+                                       "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked",
+                    "pid_feedforward": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
+                                       "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked"
                     }[case["component"]]
             f.write(f"# columns: {cols}\n")
             for row, exp in zip(case["rows"], exp64):

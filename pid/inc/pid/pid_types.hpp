@@ -57,6 +57,8 @@ struct Ports {
     const float *meas_dot_ = nullptr;   // external derivative source injection（外部微分：观测器提供，量纲/符号 = d(measure)/dt）
     bool limit_pos_ = false;           // Increasing output is limited downstream.
     bool limit_neg_ = false;           // Decreasing output is limited downstream.
+
+    float feedforward_ = 0.0f;
 };
 
 // --- 观测记录：数值快照 ---
@@ -66,6 +68,7 @@ struct State {
     float d_term_ = 0.0f;
     float integral_ = 0.0f;
     float output_ = 0.0f;
+    float ff_term_ = 0.0f;
 };
 
 // 本拍瞬态布尔量（A 方案）：粘滞的 input_fault 不在此，见 PID::input_fault()
