@@ -24,7 +24,7 @@ generated: false
 
 ## 配置（`Config`，构造后仅增益可变）
 
-`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；2.0.0 将旧标量限幅替换为两个独立的 `LimitRange`，不保留旧字段或设置器。
+`Config` 按域分三组（`Gains` / `Limits` / `Tunings`）；1.0.0 将旧标量限幅替换为两个独立的 `LimitRange`，不保留旧字段或设置器。
 
 构造推荐**具名链式设置器**（`Config{}.kp(2.0f).ki(50.0f).out_range(3.0f).i_range(3.0f)`，名字 = 字段名去掉尾下划线）；
 C++17 下保持聚合；本次 Limits 布局变更使旧位置初始化必须迁移，迁移后字段与行为继续冻结。
@@ -57,7 +57,7 @@ Config::out_range 与 Config::i_range 各有三个重载，返回 Config & 并�
 - 输出与积分区间独立；单向输出加前馈时仍可能需要负积分修正。不自动复制输出边界到积分。
 - zero 只钳位相应贡献，不停用 PID 或执行器。输出为零时 I/D 历史仍计算；积分增长是否阻止由条件积分决定。
 
-2.0.0 迁移：旧 limit_out(m)/limit_i(m) 的正值调用改为 out_range(m)/i_range(m)；
+1.0.0 迁移：旧 limit_out(m)/limit_i(m) 的正值调用改为 out_range(m)/i_range(m)；
 旧零或负值关闭调用改为对应 range(LimitMode::unlimited)，不能机械替换为 range(0)。
 直接字段与位置初始化须迁移到新的 LimitRange 或具名设置器；下游须重编译并检查布局依赖的序列化/传输。
 calc、Ports、State、Status、InitialState 接口及原运算顺序保持；旧黄金配置明确迁移后轨迹和预算保持。
@@ -296,7 +296,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 | 版本 | 变更 |
 |---|---|
-| 2.0.0 | Limits 替换为独立 LimitRange；配置提供单/双参数与 LimitMode 重载，零区间与关闭分开表达，迁移见本契约 |
+| 1.0.0 | Limits 替换为独立 LimitRange；配置提供单/双参数与 LimitMode 重载，零区间与关闭分开表达，迁移见本契约 |
 | 0.1.1 | 新增 `Config` 具名链式设置器（8 个字段各一个；只增不改，结构仍为聚合，位置初始化不失效） |
 | 0.1.1 | 新增 `status().i_frozen_`（分离冻结出口，与 `i_saturated_` 互补：一个答"顶住了吗"、一个答"这拍积分了吗"） |
 | 0.1.1 | 审计修复：`dt` 守卫加下界（`dt < 1e-9`）+ `status().dt_rejected_`；`i_saturated_` 改为"只报被采纳的钳位"（TODO T2/T3） |
