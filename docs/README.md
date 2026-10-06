@@ -85,8 +85,8 @@ ctlkit/
 │       │   ├── evaluate/    # 单段参考求值
 │       │   └── math/        # 基础公式
 │       └── solver/
-│           ├── contracts/  # 策略与结果
-│           ├── check/      # 制动条件判断
+│           ├── contracts/  # 策略、独立错误类型与结果
+│           ├── check/      # configuration/input 输入检查与制动条件判断
 │           ├── solve/      # 单次目标选择编排
 │           └── solver.hpp  # 唯一调用入口；完整运行编排仍为预留
 ├── version.hpp              # 版本唯一来源

@@ -55,7 +55,7 @@ generated: false
 
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 当前只有制动条件判断与单次目标决策，完整运行编排和数值检查尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入检查、制动条件判断与单次目标决策，完整运行编排和公式/结果数值检查尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -65,7 +65,8 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | planner / `planning/trapezoid/planner/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
-| solver/contracts | policy.hpp 保存 BrakingPolicy；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverError、SolverResult |
+| solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
+| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；独立函数尚未接入在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -75,6 +76,24 @@ RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚�
 planning 按职责放置头文件和实现，不再区分 inc/src。构建目标仍为 ctlkit::planning，
 包括 SmoothPlanner 和梯形 Planner/Solver 的现有实现；头文件只列入编辑器目标，不作为独立翻译单元编译。
 顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
+
+### 独立输入检查
+
+检查位于 `ctl::planning::trapezoid::check`，返回 SolverError，不修改输入、钳位或替换默认值。
+错误类型独立于轨迹结果契约；这些检查不存运行状态，也不调用 Planner。
+
+| 函数 | 接受条件 | 拒绝错误 |
+|---|---|---|
+| validate_constraints(constraints) | max_rate_、max_accel_ 均有限且严格为正 | invalid_constraints |
+| validate_initial_state(value, rate, constraints) | value、rate 有限，abs(rate) ≤ max_rate_ | invalid_initial_state |
+| validate_target(target) | target 有限；允许零、同值及反向目标 | invalid_target |
+| validate_dt(dt) | dt 有限且严格为正；不设置额外上下界 | invalid_dt |
+
+validate_initial_state 要求 constraints 已通过 validate_constraints；它不重复检查配置。
+rate 恰好等于正负上限合法；正负零 dt 均非法。正有限次正规数可通过输入检查，
+但通过仅表示基本输入条件成立，不保证后续运算可表示、轨迹有效或时间累加安全。
+两个检查实现均拒绝 fast-math 与 finite-math-only 编译模式，避免有限性判断被优化掉。
+decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚未自动调用这批检查。
 
 ### 算法与基础公式
 

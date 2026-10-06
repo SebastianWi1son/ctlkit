@@ -61,14 +61,24 @@ int main() {
     "planning": """
 #include <planning/smooth_planner/smooth_planner.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/check/configuration.hpp>
+#include <planning/trapezoid/solver/check/input.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
     const float output = planner.calc(1.0f, 0.125f);
     namespace tp = ctl::planning::trapezoid;
     const auto decision = tp::decide_target(0.0f, 0.25f, {2.0f, 1.0f}, 1.0f, tp::BrakingPolicy::bypass);
+    const auto configuration = tp::check::validate_constraints({2.0f, 1.0f});
+    const auto initial = tp::check::validate_initial_state(0.0f, 1.0f, {2.0f, 1.0f});
+    const auto target = tp::check::validate_target(0.25f);
+    const auto dt = tp::check::validate_dt(0.125f);
     (void)output;
     (void)decision;
+    (void)configuration;
+    (void)initial;
+    (void)target;
+    (void)dt;
     return 0;
 }
 """,

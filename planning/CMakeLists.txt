@@ -4,6 +4,8 @@ add_library(ctl_planning STATIC
     trapezoid/planner/plan/profile_construction.cpp
     trapezoid/planner/evaluate/phase_reference.cpp
     trapezoid/solver/check/braking_span.cpp
+    trapezoid/solver/check/configuration.cpp
+    trapezoid/solver/check/input.cpp
     trapezoid/solver/solve/target_decision.cpp
     smooth_planner.hpp
     smooth_planner/smooth_planner.hpp
@@ -15,8 +17,11 @@ add_library(ctl_planning STATIC
     trapezoid/planner/plan/profile_construction.hpp
     trapezoid/planner/evaluate/phase_reference.hpp
     trapezoid/solver/contracts/policy.hpp
+    trapezoid/solver/contracts/error.hpp
     trapezoid/solver/contracts/result.hpp
     trapezoid/solver/check/braking_span.hpp
+    trapezoid/solver/check/configuration.hpp
+    trapezoid/solver/check/input.hpp
     trapezoid/solver/solve/target_decision.hpp
     trapezoid/solver/solver.hpp
 )

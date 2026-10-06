@@ -1,6 +1,7 @@
 #pragma once
 
 #include "planning/trapezoid/planner/contracts/profile.hpp"
+#include "error.hpp"
 
 namespace ctl::planning::trapezoid {
 
@@ -24,18 +25,6 @@ struct TargetDecision {
     // Valid only when mode_ is planned.
     RateTrapezoidProfile profile_;
 };
-
-
-enum class SolverError {
-    none,
-    invalid_constraints,
-    not_initialized,
-    invalid_initial_state,
-    invalid_target,
-    invalid_dt,
-    numerical_failure,
-};
-
 
 struct SolverResult {
     ReferenceState state_;

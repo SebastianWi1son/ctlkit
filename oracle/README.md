@@ -201,3 +201,10 @@ trapezoid_state_test 覆盖同目标非零 rate 的初态/平移性质和两种�
 test_trapezoid_mutations 先验证正常回归，再编译七个单处缺陷，覆盖制动公式参数、静止判定、
 停止点方向、有符号跨度、旁路相等/反向边界和策略选择；编译失败不算检出。
 脚本的源码锚点失效时明确报错；GCC/Clang C++17 的 CI 均运行它。
+
+梯形输入检查的契约见 [独立输入检查](../docs/public/spec/README.md#独立输入检查)。
+trapezoid_checks_test 使用独立分类的 IEEE-754 固定值、标准浮点极值与 nextafter 邻接值，
+验证错误类别、包含等号的边界和配置输入不变性；期望来自契约谓词的解析分类，不比较近似数值，不使用容差。
+test_trapezoid_check_mutations 验证 17 个实际编译成功的单处缺陷均由该回归检出，
+另检查三个头的独立包含以及两个实现各自对 fast-math/finite-math-only 的编译拒绝；CI 在 GCC/Clang C++17 下运行。
+这些验证不需要改动数值 oracle，也不代表公式/结果检查或在线 Solver 已验收。
