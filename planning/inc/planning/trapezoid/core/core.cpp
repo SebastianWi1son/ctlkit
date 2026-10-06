@@ -56,16 +56,34 @@ Phase construct_next_phase(const Phase &previous, float next_accel, float durati
     return {phase_start, duration};
 }
 
+// Assemble the profile from its first reference and phase timing.
+RateTrapezoidProfile construct_profile(
+    float target,
+    const ReferenceState &first_phase_start,
+    const PhaseTiming &timing)
+{
+    RateTrapezoidProfile profile;
+    profile.target_ = target;
+    profile.phase_[0] = {first_phase_start, timing.accel_time_};
+    profile.phase_[1] = construct_next_phase(
+        profile.phase_[0], 0.0f, timing.cruise_time_);
+    profile.phase_[2] = construct_next_phase(
+        profile.phase_[1], -first_phase_start.accel_, timing.brake_time_);
+    profile.duration_ =
+        timing.accel_time_ + timing.cruise_time_ + timing.brake_time_;
+    return profile;
+}
+
 } // namespace
 
 RateTrapezoidProfile RateTrapezoidCore::plan(
     float start, float target,
     const RateTrapezoidConstrains &constrains, float start_rate)
 {
-    RateTrapezoidProfile profile;
-    profile.target_ = target;
     const float total_span = std::fabs(target - start);
     if (total_span == 0.0f) {
+        RateTrapezoidProfile profile;
+        profile.target_ = target;
         for (auto &phase : profile.phase_) {
             phase.phase_start_.value_ = start;
         }
@@ -77,14 +95,7 @@ RateTrapezoidProfile RateTrapezoidCore::plan(
         total_span, direction * start_rate, constrains);
     const float accel = direction * constrains.max_accel_;
 
-    profile.phase_[0] = {{start, start_rate, accel}, timing.accel_time_};
-    profile.phase_[1] = construct_next_phase(
-        profile.phase_[0], 0.0f, timing.cruise_time_);
-    profile.phase_[2] = construct_next_phase(
-        profile.phase_[1], -accel, timing.brake_time_);
-    profile.duration_ =
-        timing.accel_time_ + timing.cruise_time_ + timing.brake_time_;
-    return profile;
+    return construct_profile(target, {start, start_rate, accel}, timing);
 }
 
 RateTrapezoidProfile RateTrapezoidCore::plan(

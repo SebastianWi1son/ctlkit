@@ -100,6 +100,7 @@ start 等于 target 时要求 start_rate 为零。evaluate 要求 elapsed 有限
 
 math 调用方保证输入及中间结果有限、可表示，除法分母非零。
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
-math 不做钳位或默认值回退。calculate_phase_timing、evaluate_phase_reference 和
-construct_next_phase 留在 core.cpp 的匿名 namespace；它们组织公式、选择三角形/梯形并拼接阶段。
+math 不做钳位或默认值回退。core.cpp 的匿名 namespace 内，calculate_phase_timing 选择
+三角形/梯形并求阶段时长，evaluate_phase_reference 求单段参考，construct_next_phase 衔接
+相邻阶段，construct_profile 组装完整三段轨迹。plan 保留静止处理、方向换算和组织调用。
 本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
