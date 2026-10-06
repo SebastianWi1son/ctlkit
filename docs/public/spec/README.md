@@ -73,8 +73,8 @@ planner 头引用 core 头；core 头不引用 planner 头。decide_target 的�
 
 ### 核心与基础公式
 
-`RateTrapezoidCore::plan(start, target, constrains)` 从零 rate 起步；四参数重载
-`plan(start, target, constrains, start_rate)` 接收起始参考 rate，结束 rate 均为零。
+`RateTrapezoidCore::plan(start, target, constrains, start_rate = 0.0f)` 是唯一的 plan 声明，
+接收起始参考 rate；省略 start_rate 时从零 rate 起步，结束 rate 均为零。
 三段分别为匀加速、匀 rate、匀减速；短变化量的匀 rate 段时长为零。
 起始 rate 与目标反向时，允许先背离起点后转向目标；value/rate 连续，accel 可跳变。
 `evaluate(profile, elapsed)` 按绝对轨迹时间定位阶段，阶段内使用匀加速度解析式；
@@ -102,9 +102,13 @@ planner 头引用 core 头；core 头不引用 planner 头。decide_target 的�
 
 math 调用方保证输入及中间结果有限、可表示，除法分母非零。
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
-math 不做钳位或默认值回退。core.cpp 的匿名 namespace 内，calculate_phase_timing 选择
-三角形/梯形并求阶段时长，evaluate_phase_reference 求单段参考，construct_next_phase 衔接
-相邻阶段，construct_profile 组装完整三段轨迹。plan 保留静止处理、方向换算和组织调用。
+math 不做钳位或默认值回退。core.cpp 只保留 plan 与 evaluate 两条主流程；
+plan 保留静止处理与轨迹组织，evaluate 保留终点保持、阶段定位与参考输出。
+私有辅助位于 `planning/src/trapezoid/core/profile_helpers.hpp` 和
+`planning/src/trapezoid/core/profile_helpers.cpp`，使用内部 detail 作用域，不通过公开 include 路径导出。
+calculate_direction 根据停止点选择方向，calculate_phase_timing 选择三角形/梯形并求阶段时长，
+evaluate_phase_reference 求单段参考，construct_next_phase 在匿名 namespace 内衔接相邻阶段，
+construct_profile 组装完整三段轨迹。此次搬运保持函数体与公式运算次序。
 本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
 
 ### 制动不足的目标选择

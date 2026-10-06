@@ -81,11 +81,13 @@ ctlkit/
 │   │       ├── core/
 │   │       │   ├── trapezoid_core.hpp
 │   │       │   ├── math.hpp    # 基础匀速/匀加速度公式
-│   │       │   └── core.cpp    # 阶段选择与轨迹组织，当前位于 inc 下
+│   │       │   └── core.cpp    # plan / evaluate 主流程，当前位于 inc 下
 │   │       └── planner/trapezoid_planner.hpp
 │   └── src/
 │       ├── smooth_planner.cpp
-│       └── trapezoid/planner/trapezoid_planner.cpp # 目标策略入口与内部制动判断
+│       └── trapezoid/
+│           ├── core/profile_helpers.hpp · .cpp # 私有轨迹构造与阶段求值
+│           └── planner/trapezoid_planner.cpp # 目标策略入口与内部制动判断
 ├── version.hpp              # 版本唯一来源
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验

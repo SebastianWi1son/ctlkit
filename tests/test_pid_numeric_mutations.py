@@ -181,6 +181,8 @@ def main():
             str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
             str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/src/smooth_planner.cpp"),
             str(ROOT / "planning/inc/planning/trapezoid/core/core.cpp"),
+            str(ROOT / "planning/src/trapezoid/core/profile_helpers.cpp"),
+            "-I" + str(ROOT / "planning/src/trapezoid/core"),
             "-I" + str(ROOT / "planning/inc"), "-o", str(golden)]
         vectors = sorted(str(path) for path in (ROOT / "tests/golden").glob("pid_*.csv"))
         if not vectors:
