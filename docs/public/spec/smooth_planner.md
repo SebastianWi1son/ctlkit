@@ -4,7 +4,8 @@ generated: false
 ---
 # SmoothPlanner — 行为契约
 
-> 源码：`planning/inc/planning/smooth_planner.hpp` + `planning/src/smooth_planner.cpp`
+> 源码：`planning/smooth_planner/smooth_planner.hpp` + `planning/smooth_planner/smooth_planner.cpp`
+> 既有 `<planning/smooth_planner.hpp>` 通过转发头保留；实现按职责同目录放置，类型与调用方式不变。
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.3（已退役；与 legacy `dsp_traj` 完全同构）；精确定义**以本文为准**
 
 ## 接口

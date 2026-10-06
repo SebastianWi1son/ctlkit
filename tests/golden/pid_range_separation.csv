@@ -2,7 +2,7 @@
 # case: pid_range_separation
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: 2bd6a03207ab
 # params: conditional_integration=1 ki=8 thresh_i_sep=0.5 out_enabled=1 out_lower=-0.5 out_upper=1 i_enabled=1 i_lower=-0.25 i_upper=0.5
 # tol: 0.0
 # dev: 0.0

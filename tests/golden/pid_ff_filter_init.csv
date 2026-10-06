@@ -2,7 +2,7 @@
 # case: pid_ff_filter_init
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: 2bd6a03207ab
 # params: conditional_integration=1 kp=1 ki=2 kd=0.25 d_filter_Tf=0.125 max_rate_out=1 initial_error_prev=0.25 initial_measure_prev=0.25 initial_integral=0.125 initial_d_filter_output=0.5 initial_output=0.5 out_enabled=1 out_lower=-2 out_upper=2 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0

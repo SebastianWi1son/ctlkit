@@ -74,7 +74,21 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ctlkit/
 ├── pid/                     # inc/pid/ 与 src/
 ├── signal/                  # inc/signal/ 与 src/
-├── planning/                # inc/planning/ 与 src/
+├── planning/                # 按职责组织，头文件与实现并排
+│   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口
+│   ├── smooth_planner/      # SmoothPlanner 头文件与实现
+│   └── trapezoid/
+│       ├── planner/
+│       │   ├── planner.hpp · .cpp # 唯一调用入口：plan_trajectory / reference_at
+│       │   ├── contracts/   # 参考状态、约束、Phase 与 Profile
+│       │   ├── plan/        # 方向、阶段时长与轨迹组装
+│       │   ├── evaluate/    # 单段参考求值
+│       │   └── math/        # 基础公式
+│       └── solver/
+│           ├── contracts/  # 策略与结果
+│           ├── check/      # 制动条件判断
+│           ├── solve/      # 单次目标选择编排
+│           └── solver.hpp  # 唯一调用入口；完整运行编排仍为预留
 ├── version.hpp              # 版本唯一来源
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
@@ -96,6 +110,7 @@ ctlkit/
 ```
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。
+梯形轨迹的 Planner 与 Solver 实现范围见契约索引的开发中说明。
 PID 的 calc_derivative、calc_integral_candidate 与 calc_output_candidate 统一返回成功/失败；各函数校验自己的候选，失败由 reject_tick 统一报告。
 calc 通过全部候选检查后提交滤波/斜坡与历史；积分候选不修改成员，滤波和斜坡推进副本。
 数值拒绝与完整初始化保证统一见 PID 契约。

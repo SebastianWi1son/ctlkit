@@ -2,7 +2,7 @@
 # case: pid_range_ff_cancellation
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: 2bd6a03207ab
 # params: conditional_integration=0.0 kp=4 out_enabled=1 out_lower=0 out_upper=2 i_enabled=1 i_lower=-1 i_upper=0.5
 # tol: 0.0
 # dev: 0.0

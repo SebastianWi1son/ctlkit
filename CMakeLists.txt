@@ -9,6 +9,10 @@ string(REGEX REPLACE "[^0-9]" "" _ctlkit_vn "${_ctlkit_vn}")
 string(REGEX REPLACE "[^0-9]" "" _ctlkit_vp "${_ctlkit_vp}")
 project(ctlkit VERSION ${_ctlkit_vm}.${_ctlkit_vn}.${_ctlkit_vp} LANGUAGES CXX)
 
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
+
 # ctlkit —— 嵌入式实时控制原语（上游库）
 # 本 CMake 面向主机端：构建静态库 + 跑单测/示例。
 # 嵌入式下游消费方式见 README「下游消费方式」。

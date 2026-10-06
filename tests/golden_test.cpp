@@ -13,6 +13,8 @@
 #include <pid/pid.hpp>
 #include <signal/ramp.hpp>
 #include <planning/smooth_planner.hpp>
+#include <planning/trapezoid/planner/math/math.hpp>
+#include <planning/trapezoid/planner/planner.hpp>
 
 #include <cmath>
 #include <cerrno>
@@ -176,6 +178,12 @@ bool parse_file(const std::string &path, Case &c) {
     } else if (c.component == "smooth_planner") {
         expected_columns = "cmd dt expected";
         allowed = required = {"max_rate", "Tf"};
+    } else if (c.component == "kinematic_math") {
+        expected_columns = "operation first second third expected";
+    } else if (c.component == "trapezoid_core") {
+        expected_columns = "elapsed value rate accel";
+        allowed = required = {"start", "target", "start_rate", "max_rate", "max_accel",
+                              "phase_accel", "t_accel", "t_cruise", "t_brake"};
     } else if (c.component == "deadzone") {
         expected_columns = "error expected";
         allowed = {"range", "soft"};
@@ -191,12 +199,27 @@ bool parse_file(const std::string &path, Case &c) {
     for (const auto &key : required) {
         if (!c.params.count(key)) return invalid("缺少组件必需参数");
     }
+    if (c.component == "trapezoid_core"
+        && (c.params.at("max_rate") <= 0.0f || c.params.at("max_accel") <= 0.0f
+            || std::fabs(c.params.at("start_rate")) > c.params.at("max_rate")
+            || c.params.at("t_accel") < 0.0f || c.params.at("t_cruise") < 0.0f || c.params.at("t_brake") < 0.0f))
+        return invalid("梯形核心输入或阶段时长非法");
     std::istringstream column_stream(columns);
     std::string column;
     std::size_t width = 0;
     while (column_stream >> column) ++width;
     for (const auto &row : c.rows) {
         if (row.size() != width) return invalid("数据列数与 columns 不符");
+        if (c.component == "trapezoid_core" && row[0] < 0.0f)
+            return invalid("梯形核心 elapsed 不得为负");
+        if (c.component == "kinematic_math") {
+            const float op = row[0];
+            if (op < 0.0f || op > 5.0f || std::floor(op) != op)
+                return invalid("未知基础公式编号");
+            if (((op == 2.0f || op == 5.0f) && row[3] == 0.0f)
+                || (op == 4.0f && row[2] == 0.0f))
+                return invalid("基础公式分母不得为零");
+        }
         if (c.component == "pid_flags"
                 && ((row[4] != 0.0f && row[4] != 1.0f) || (row[5] != 0.0f && row[5] != 1.0f)))
             return invalid("标志列必须是 0 或 1");
@@ -350,6 +373,41 @@ bool run_case(const Case &c, Outcome &o) {
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
+        }
+    } else if (c.component == "trapezoid_core") {
+        namespace tp = ctl::planning::trapezoid;
+        const tp::RateTrapezoidConstrains limits{param(c, "max_rate"), param(c, "max_accel")};
+        const auto profile = tp::RateTrapezoidPlanner::plan_trajectory(param(c, "start"), param(c, "target"), limits, param(c, "start_rate"));
+        const float times[] = {param(c, "t_accel"), param(c, "t_cruise"), param(c, "t_brake")};
+        for (unsigned int j = 0; j < 3; ++j) check_row(profile.phase_[j].duration_, times[j], c.tol, o);
+        check_row(profile.duration_, times[0] + times[1] + times[2], c.tol, o);
+        for (const auto &r : c.rows) {
+            const auto state = tp::RateTrapezoidPlanner::reference_at(profile, r[0]);
+            check_row(state.value_, r[1], c.tol, o);
+            check_row(state.rate_, r[2], c.tol, o);
+            check_row(state.accel_, r[3], c.tol, o);
+            if (param(c, "start_rate") == 0.0f) {
+                const auto default_profile = tp::RateTrapezoidPlanner::plan_trajectory(param(c, "start"), param(c, "target"), limits);
+                const auto default_state = tp::RateTrapezoidPlanner::reference_at(default_profile, r[0]);
+                check_row(default_state.value_, r[1], c.tol, o);
+                check_row(default_state.rate_, r[2], c.tol, o);
+                check_row(default_state.accel_, r[3], c.tol, o);
+            }
+        }
+    } else if (c.component == "kinematic_math") {
+        namespace math = ctl::planning::trapezoid::math;
+        for (const auto &r : c.rows) {
+            float got = 0.0f;
+            switch (static_cast<int>(r[0])) {
+            case 0: got = math::span(r[1], r[2]); break;
+            case 1: got = math::span(r[1], r[2], r[3]); break;
+            case 2: got = math::span(math::RateChange{r[1], r[2]}, r[3]); break;
+            case 3: got = math::rate_at(r[1], r[2], r[3]); break;
+            case 4: got = math::duration(r[1], r[2]); break;
+            case 5: got = math::duration(math::RateChange{r[1], r[2]}, r[3]); break;
+            default: return false;
+            }
+            check_row(got, r[4], c.tol, o);
         }
     } else if (c.component == "deadzone") {
         ctl::signal::Deadzone inst(param(c, "range"), param(c, "soft", 1.0f) != 0.0f);

@@ -2,7 +2,7 @@
 # case: pid_range_i_clamp
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: 2bd6a03207ab
 # params: conditional_integration=0.0 ki=8 i_enabled=1 i_lower=-0.5 i_upper=1 out_enabled=0 out_lower=0 out_upper=0
 # tol: 0.0
 # dev: 0.0

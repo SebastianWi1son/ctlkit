@@ -2,7 +2,7 @@
 # case: pid_step_integral
 # component: pid
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: 2bd6a03207ab
 # params: kp=4.0 ki=200.0 kd=0.0 out_enabled=1 out_lower=-1000.0 out_upper=1000.0 i_enabled=1 i_lower=-1000.0 i_upper=1000.0
 # tol: 1.0224722656193155e-05
 # dev: 3.7384033202414457e-07
