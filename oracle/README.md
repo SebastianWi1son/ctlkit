@@ -221,3 +221,9 @@ trapezoid_evaluate_test 使用独立分类的 12 个 IEEE-754 输入检查 elaps
 期望来自契约谓词的解析分类，不由 Planner、求值器或被测输出生成，不使用近似数值容差。
 test_trapezoid_evaluate_mutations 在 GCC/Clang C++17 下验证 8 个实际编译成功的单处缺陷均由回归检出，
 另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；有限性验收不替代完整数值保护或在线 Solver 验收。
+
+规划基础数值检查的条件与限制见 [规划基础数值检查](../docs/public/spec/README.md#规划基础数值检查)。
+trapezoid_plan_numerics_test 使用独立选定的二进制幂及 IEEE-754 极值/邻接值；错误期望由平方、除法与加法的解析指数范围及 ties-to-even 舍入推导，注释逐组说明，无近似数值容差。
+覆盖静止旁路、移动同值目标、跨度/平方/分母/商/累加的异常、次正规数边界、正负初始 rate 和输入不变性；不调用 Planner 或被测输出生成输入。
+test_trapezoid_plan_numerics_mutations 在 GCC/Clang C++17 下验证 14 个实际编译成功的单处缺陷均由回归检出，
+另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；本批未修改数值 oracle，基础验收不替代完整公式或在线 Solver 验收。

@@ -55,7 +55,7 @@ generated: false
 
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 已有独立输入、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与公式数值保护尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入、规划基础数值、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -67,6 +67,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
 | solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；独立函数尚未接入在线 Solver |
+| solver/check/plan_numerics.hpp/.cpp | validate_plan_base_numerics 检查规划基础中间量，尚未接入 Planner 或在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -121,6 +122,22 @@ elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid
 两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
 调用方应在 reference_at 前校验 elapsed，在发布候选状态前校验参考输出；这些函数尚未自动接入 Planner 或在线 Solver。
 输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
+
+### 规划基础数值检查
+
+`check::validate_plan_base_numerics(start, target, constraints, rate_initial)` 要求约束、初态和目标已通过独立输入检查，
+不重新分类非法输入；所有检查通过返回 none，否则返回 numerical_failure，不修改输入。
+首先要求 target-start 有限；跨度为零且初始 rate 为零时提前返回，保持 Planner 静止路径不计算后续公式的行为。
+其余输入使用 float 检查以下基础量：
+
+- 初始 rate 平方、max_rate_ 平方及两倍 max_accel_ 均有限，除法分母严格为正。
+- 初始与最大 rate 的制动跨度幅值均有限；非零初始 rate 的制动跨度不得完全下溢为零，最大 rate 的制动跨度严格为正。
+- 加速跨度及加速/最大制动跨度之和均有限；初始 rate 恰好达到正负上限时允许零加速跨度。
+
+这些量与基础公式的 rate 平方、除法分母和制动跨度相对应；实现不引入 double 或默认回退，
+拒绝 fast-math 与 finite-math-only 编译模式。
+通过仅覆盖上述基础量，不保证平方根分支、阶段时长或阶段求值的全部中间量安全，也不保证一般相消误差、连续性或零时刻严格保留初态。
+该检查尚未自动接入 decide_target、Planner 或在线 Solver，既有纯算法调用前提保持。
 
 ### 算法与基础公式
 

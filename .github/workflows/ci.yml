@@ -60,6 +60,8 @@ jobs:
         run: python3 tests/test_trapezoid_profile_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形参考求值检查变异与编译模式反例
         run: python3 tests/test_trapezoid_evaluate_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形规划基础数值检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_plan_numerics_mutations.py --cxx ${{ matrix.cxx }}
       - name: 黄金读取器损坏输入反例
         run: python3 tests/test_golden_cli.py build/tests/golden_test
       - name: 单模块消费构建

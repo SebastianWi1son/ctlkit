@@ -65,6 +65,7 @@ int main() {
 #include <planning/trapezoid/solver/check/input.hpp>
 #include <planning/trapezoid/solver/check/profile.hpp>
 #include <planning/trapezoid/solver/check/evaluate.hpp>
+#include <planning/trapezoid/solver/check/plan_numerics.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
@@ -78,6 +79,7 @@ int main() {
     const auto profile = tp::check::validate_profile_structure(tp::RateTrapezoidProfile{});
     const auto elapsed = tp::check::validate_elapsed(0.0f);
     const auto reference = tp::check::validate_reference({0.5f, -1.0f, 0.0f});
+    const auto numerics = tp::check::validate_plan_base_numerics(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f);
     (void)output;
     (void)decision;
     (void)configuration;
@@ -87,6 +89,7 @@ int main() {
     (void)profile;
     (void)elapsed;
     (void)reference;
+    (void)numerics;
     return 0;
 }
 """,
