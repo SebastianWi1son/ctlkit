@@ -2,7 +2,7 @@
 # case: pid_ci_external
 # component: pid_conditional
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: f311fc072dda
 # params: conditional_integration=1.0 ki=2.0 out_enabled=0 out_lower=0 out_upper=0 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0

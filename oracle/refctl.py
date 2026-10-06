@@ -22,6 +22,24 @@ F32 = np.float32
 FLOAT_MAX = float(np.finfo(np.float32).max)  # Exact IEEE binary32 upper bound.
 
 
+def kinematic_math(operation, first, second, third, dtype=F64):
+    """Scalar constant-rate/acceleration relations from the planning contract."""
+    a, b, c = map(dtype, (first, second, third))
+    if operation == 0:  # Constant-rate span.
+        return dtype(a * b)
+    if operation == 1:  # Span from rate, acceleration and elapsed time.
+        return dtype(dtype(a * c) + dtype(dtype(dtype(0.5) * b) * dtype(c * c)))
+    if operation == 2:  # Span from a rate change and acceleration.
+        return dtype(dtype(dtype(b * b) - dtype(a * a)) / dtype(dtype(2) * c))
+    if operation == 3:  # Rate at elapsed time.
+        return dtype(a + dtype(b * c))
+    if operation == 4:  # Duration at a constant rate.
+        return dtype(a / b)
+    if operation == 5:  # Duration for a rate change.
+        return dtype(dtype(b - a) / c)
+    raise ValueError("Unknown kinematic formula")
+
+
 def is_finite(x):
     """非有限判定：NaN 自不相等；上下界取 float 最大值（与 C++ is_finite 同语义）。"""
     return (x == x) and (x <= FLOAT_MAX) and (x >= -FLOAT_MAX)

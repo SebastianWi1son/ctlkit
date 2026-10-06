@@ -15,6 +15,14 @@ GOLDEN = ROOT / "tests/golden"
 
 
 class GoldenCLITest(unittest.TestCase):
+    def test_kinematic_math_rejects_invalid_operations_and_denominators(self):
+        text = (GOLDEN / "trapezoid_math.csv").read_text()
+        headers = "\n".join(line for line in text.splitlines() if line.startswith("#"))
+        for row in ("6 1 2 3 0", "0.5 1 2 3 0", "4 1 0 0 0",
+                    "2 1 2 0 0", "5 1 2 0 0"):
+            with self.subTest(row=row):
+                self.assert_rejected(headers + "\n" + row + "\n")
+
     def run_fixture(self, text):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "fixture.csv"

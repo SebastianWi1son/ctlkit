@@ -2,7 +2,7 @@
 # case: pid_init_filter_ramp
 # component: pid_initialized
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: f311fc072dda
 # params: conditional_integration=0.0 kp=1.0 ki=2.0 kd=0.25 d_filter_Tf=0.125 max_rate_out=1.0 initial_error_prev=0.25 initial_measure_prev=4.0 initial_integral=0.125 initial_d_filter_output=0.5 initial_output=0.5 out_enabled=1 out_lower=-2.0 out_upper=2.0 i_enabled=1 i_lower=-1.0 i_upper=1.0
 # tol: 0.0
 # dev: 0.0

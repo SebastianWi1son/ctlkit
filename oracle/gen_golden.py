@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone  # noqa: E402
+from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, kinematic_math  # noqa: E402
 
 GOLDEN_DIR = os.path.join(ROOT, "tests", "golden")
 SAFETY = 8.0
@@ -333,6 +333,25 @@ def build_cases():
                  (0.5, 0.5, 0.125, 0, 0, 0, 0, 0)],
                 seed=(0.25, 0.25, -0.5, 0.5, 2))
 
+    # Fixed dyadic scalar inputs; Fraction validation proves exactness.
+    math_rows = []
+    for rate in (-2, 0, 1.5):
+        for elapsed in (0, 0.5, 2):
+            math_rows.append((0, rate, elapsed, 0))
+    for rate in (-2, 0, 1.5):
+        for accel in (-2, 0, 2):
+            for elapsed in (0, 0.5, 2):
+                math_rows.extend(((1, rate, accel, elapsed),
+                                  (3, rate, accel, elapsed)))
+    for initial, final in ((0, 2), (2, 0), (-1, 1), (-2, -1), (1.5, 1.5)):
+        for accel in (-2, 2):
+            math_rows.extend(((2, initial, final, accel),
+                              (5, initial, final, accel)))
+    for total_span in (-4, 0, 3):
+        for rate in (-2, 2):
+            math_rows.append((4, total_span, rate, 0))
+    add("trapezoid_math", "kinematic_math", {}, math_rows)
+
     for case in cases:
         if not case["component"].startswith("pid"):
             continue
@@ -355,6 +374,8 @@ def make_pid(p, dtype):
 
 def run_case(case, dtype):
     p = case["params"]
+    if case["component"] == "kinematic_math":
+        return [float(kinematic_math(*row, dtype=dtype)) for row in case["rows"]]
     if case["component"] == "pid":
         inst = make_pid(p, dtype)
         return [float(inst.calc(c, m, dt)) for c, m, dt in case["rows"]]
@@ -444,7 +465,10 @@ def main():
             scale = max(1.0, max(abs(r[0]) for r in exp64))
         # Fraction validation proves these dyadic trajectories exact; zero
         # rounding deviation needs no absolute floor. Legacy budgets stay intact.
-        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward") else SAFETY * dev + ABS_FLOOR * scale
+        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "kinematic_math") else SAFETY * dev + ABS_FLOOR * scale
+
+        if case["component"] == "kinematic_math":
+            assert dev == 0.0, "Exact scalar fixtures must have zero rounding deviation"
 
         path = os.path.join(GOLDEN_DIR, case["name"] + ".csv")
         with open(path, "w", encoding="utf-8") as f:
@@ -453,11 +477,12 @@ def main():
             f.write(f"# component: {case['component']}\n")
             f.write(f"# oracle: oracle/refctl.py\n")
             f.write(f"# oracle-sha256: {oracle_sha}\n")
-            f.write(f"# params: {param_str(case['params'])}\n")
+            f.write(f"# params: {param_str(case['params'])}".rstrip() + "\n")
             f.write(f"# tol: {tol!r}\n")
             f.write(f"# dev: {dev!r}\n")
             f.write(f"# scale: {scale!r}\n")
-            cols = {"pid": "cmd measure dt expected",
+            cols = {"kinematic_math": "operation first second third expected",
+                    "pid": "cmd measure dt expected",
                     "lpf": "raw dt expected",
                     "ramp": "cmd dt expected",
                     "smooth_planner": "cmd dt expected",

@@ -533,6 +533,33 @@ def validate_ranges():
         check(f"ranges lifecycle {dtype.__name__}", lifecycle)
 
 
+def validate_kinematic_math():
+    """Exact arithmetic validates fixed scalar fixtures independently."""
+    from gen_golden import build_cases
+    from refctl import F32, kinematic_math
+    cases = [case for case in build_cases() if case["component"] == "kinematic_math"]
+    check("kinematic math fixtures present", len(cases) == 1)
+    for dtype in (F32, F64):
+        exact = True
+        for operation, first, second, third in cases[0]["rows"]:
+            a, b, c = map(Fr, (first, second, third))
+            if operation == 0:
+                want = a * b
+            elif operation == 1:
+                want = a * c + b * c ** 2 / 2
+            elif operation == 2:
+                want = (b ** 2 - a ** 2) / (2 * c)
+            elif operation == 3:
+                want = a + b * c
+            elif operation == 4:
+                want = a / b
+            else:
+                want = (b - a) / c
+            got = kinematic_math(operation, first, second, third, dtype)
+            exact &= Fr.from_float(float(got)) == want
+        check(f"kinematic math Fraction {dtype.__name__}", exact)
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -545,6 +572,7 @@ def main():
     validate_initialization_lifecycle()
     validate_numeric_protection()
     validate_ranges()
+    validate_kinematic_math()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

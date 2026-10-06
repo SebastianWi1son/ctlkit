@@ -2,7 +2,7 @@
 # case: pid_init_separation
 # component: pid_initialized
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: f311fc072dda
 # params: conditional_integration=0.0 ki=4.0 thresh_i_sep=0.5 initial_error_prev=2.0 initial_measure_prev=2.0 initial_integral=0.125 initial_d_filter_output=0.0 initial_output=0.125 out_enabled=0 out_lower=0 out_upper=0 i_enabled=1 i_lower=-0.5 i_upper=0.5
 # tol: 0.0
 # dev: 0.0

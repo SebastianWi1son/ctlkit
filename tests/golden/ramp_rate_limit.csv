@@ -2,7 +2,7 @@
 # case: ramp_rate_limit
 # component: ramp
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: f311fc072dda
 # params: max_rate=10.0
 # tol: 3e-06
 # dev: 0.0

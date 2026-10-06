@@ -2,7 +2,7 @@
 # case: pid_range_external
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 3eb5c0ca5732
+# oracle-sha256: f311fc072dda
 # params: conditional_integration=1 ki=4 out_enabled=1 out_lower=-0.5 out_upper=1 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0

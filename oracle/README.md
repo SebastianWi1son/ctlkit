@@ -175,3 +175,15 @@ CI 的 `test_golden_cli.py` 使用已提交向量及其损坏变体看守格式�
 - 依赖版本见 `oracle/requirements.txt`（本机：Python 3.12.3 / numpy 1.26.4 / scipy 1.11.4）。
 - 每个 CSV 记录生成时的 `oracle-sha256`（前 12 位）+ `params` + `tol`，diff 可审计。
 - 黄金向量**提交进仓库**：CI（无 Python 环境假设）只跑 ctest，不重新生成。
+
+梯形组件的基础公式由 trapezoid_math 黄金向量覆盖六个标量重载，共 89 个固定输入。
+公式契约见 [契约索引](../docs/public/spec/README.md#核心与基础公式)。
+validate_kinematic_math 借 Fraction 逐项核对 float32/float64；固定输入、所有中间量及结果
+均为精确可表示的二进制有理数，dev=0，使用 tol=0。输入不由 C++ 或 oracle 输出生成。
+黄金读取器拒绝未知/非整数操作编号和零分母；本批仅验证公式，完整在线规划器尚未验收。
+
+2026-10-06：基础公式黄金回归在临时头文件副本验证六个单处变异，覆盖两个 span 时间公式、
+rate 变化 span、rate_at 和两个 duration；所有缺陷实际编译成功后均由零容差黄金回归检出。
+黄金读取器另有五种未知/非整数编号与零分母反例。
+梯形核心的 164 个固定解析采样点在 GCC/Clang C++17 下通过 Fraction 核对；
+此项临时回归不替代后续完整轨迹黄金向量与在线规划器验收。
