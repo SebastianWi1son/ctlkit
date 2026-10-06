@@ -7,6 +7,7 @@ add_library(ctl_planning STATIC
     trapezoid/solver/check/configuration.cpp
     trapezoid/solver/check/input.cpp
     trapezoid/solver/check/profile.cpp
+    trapezoid/solver/check/evaluate_numerics.cpp
     trapezoid/solver/check/evaluate.cpp
     trapezoid/solver/check/plan_timing.cpp
     trapezoid/solver/check/plan_numerics.cpp
@@ -27,6 +28,7 @@ add_library(ctl_planning STATIC
     trapezoid/solver/check/configuration.hpp
     trapezoid/solver/check/input.hpp
     trapezoid/solver/check/profile.hpp
+    trapezoid/solver/check/evaluate_numerics.hpp
     trapezoid/solver/check/evaluate.hpp
     trapezoid/solver/check/plan_numerics.hpp
     trapezoid/solver/solve/target_decision.hpp

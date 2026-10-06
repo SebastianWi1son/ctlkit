@@ -66,7 +66,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
-| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；独立函数尚未接入在线 Solver |
+| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；独立函数尚未接入在线 Solver |
 | solver/check/plan_numerics.hpp/.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
@@ -122,6 +122,19 @@ elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid
 两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
 调用方应在 reference_at 前校验 elapsed，在发布候选状态前校验参考输出；这些函数尚未自动接入 Planner 或在线 Solver。
 输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
+
+### 参考求值中间量检查
+
+`check::validate_phase_evaluation_numerics(phase, elapsed)` 自行检查 phase_start_ 三字段有限及 elapsed 有限非负；
+elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数不验证或限制阶段时长。
+按 core 乘法次序检查 rate·elapsed、半 accel·elapsed、再乘 elapsed、两项跨度之和、最终 value、accel·elapsed 及最终 rate 全部有限。
+不先算 elapsed²，避免零 accel 路径因无用平方溢出被拒绝；普通舍入与下溢允许，不承诺精度或导数限幅。
+用于阶段构造时可检查前两阶段的终点；用于查询时检查本次实际阶段与局部时间。
+
+`check::validate_profile_evaluation_numerics(profile, elapsed)` 要求 profile 已通过结构检查，自行校验 elapsed，
+按 reference_at 同样的严格阶段边界及时间减法选段，再调用单段检查；到达/超过总时长只使用已通过结构检查的 target，不检查未求值阶段。
+两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和实现位于 solver/check/evaluate_numerics.hpp/.cpp。
+尚未接入 Planner、decide_target 或在线 Solver；单次查询通过不代表整条轨迹的连续性、限幅、终点或全时域精度已验收。
 
 ### 规划基础数值检查
 
