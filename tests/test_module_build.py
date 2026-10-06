@@ -78,6 +78,7 @@ int main() {
 """,
     "planning": """
 #include <planning/smooth_planner/smooth_planner.hpp>
+#include <planning/smooth_planner/solver/check/checks.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
 #include <planning/trapezoid/solver/check/input.hpp>
@@ -89,6 +90,15 @@ int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
     const float output = planner.calc(1.0f, 0.125f);
+    const auto smooth_config = ctl::planning::smooth::check::validate_configuration_finite(1.0f, 0.125f);
+    const auto smooth_state = ctl::planning::smooth::check::validate_state({0.0f, 0.0f, 0.0f});
+    const auto smooth_candidate = ctl::planning::smooth::check::validate_candidate({0.0f, 0.0f, 0.0f});
+    const auto smooth_numerics = ctl::planning::smooth::check::validate_step_numerics(1.0f, 0.125f,
+        0.0f, 0.125f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
+    (void)smooth_config;
+    (void)smooth_state;
+    (void)smooth_candidate;
+    (void)smooth_numerics;
     namespace tp = ctl::planning::trapezoid;
     const auto decision = tp::decide_target(0.0f, 0.25f, {2.0f, 1.0f}, 1.0f, tp::BrakingPolicy::bypass);
     const auto configuration = tp::check::validate_constraints({2.0f, 1.0f});

@@ -1,5 +1,8 @@
 add_library(ctl_planning STATIC
     smooth_planner/smooth_planner.cpp
+    smooth_planner/solver/check/checks.cpp
+    smooth_planner/solver/check/checks.hpp
+    smooth_planner/solver/contracts/stage_values.hpp
     trapezoid/planner/planner.cpp
     trapezoid/planner/plan/profile_construction.cpp
     trapezoid/planner/evaluate/phase_reference.cpp

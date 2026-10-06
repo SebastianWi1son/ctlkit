@@ -249,3 +249,9 @@ signal_numerics_test 以零配置恒等式、binary32 指数范围和独立有�
 Deadzone 用 11×11 个固定标量组合验证有限域（含负 range）。无 DUT 生成输入、近似数值期望或容差；普通舍入为零的系数/步长明确接受。
 Ramp 的 upper 相等、lower 溢出且未使用等输入由 ±最大有限值的加减解析构造，用于判别检查的短路边界。
 test_signal_numerics_mutations 验证 15 个实际编译成功的缺陷均被检出，覆盖错误拒绝、分母/权重、步长/边界符号、短路等号及 Deadzone 域分类；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
+
+SmoothPlanner 独立组合检查见 [组件契约](../docs/public/spec/smooth_planner.md#独立组合检查)。
+smooth_checks_test 使用 11×11 配置组合与 11³ 三层值组合核对精确错误分类和字节不变性；
+单步固定夹具以零恒等式、binary32 上界检查优先级及共享数值拒绝，无 DUT 生成输入或数值容差。
+极值候选有意只用于分类，不作为真实 core 状态轨迹或候选来源一致性的证据。
+test_smooth_check_mutations 验证 14 个实际编译成功的缺陷，覆盖各层字段/类别、错误优先级、共享 Ramp/LPF 数值保护；另验公开头独立包含和底层数学模式拒绝，CI 在 GCC/Clang C++17 下运行。

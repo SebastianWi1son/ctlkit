@@ -53,6 +53,8 @@ generated: false
 | `SmoothPlanner` | [smooth_planner.md](smooth_planner.md) | 同上（`set_state` 由 cyclotron 侧补齐） | 对齐/模式切换需要 bompless |
 | `Deadzone` | [deadzone.md](deadzone.md) | cyclotron/foc（源自 lunokhod） | 唯一无状态组件；软/硬两模式；`range<=0` 直通 |
 
+SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_planner.md#独立组合检查)。
+
 ## Signal 独立检查
 
 SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl::signal::check`，公开头 `<signal/solver/check/input.hpp>`。
@@ -89,7 +91,7 @@ validate_lpf_numerics(time_constant, value_raw, value_previous, dt) 和 validate
 
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 已有独立输入、规划基础数值、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入、规划基础与阶段时长数值、轨迹结构、单次参考求值及中间量检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -101,7 +103,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
 | solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；独立函数尚未接入在线 Solver |
-| solver/check/plan_numerics.hpp/.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
+| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。

@@ -49,9 +49,8 @@ return error                                   # 区外原样
 
 ## 已知缺口
 
-- 无 NaN/Inf 防护：`error = NaN` → 比较为假 → 原样返回 NaN（与 PID 同类问题，见候选 C1）
+- 原有 `Deadzone::calc` 无 NaN/Inf 防护：`error = NaN` → 比较为假 → 原样返回 NaN
 - 软衰减在带内**有意**保留稳态误差（抑制超调/抖动的代价，属设计取舍）
-- 库里唯一使用 `<cmath>`（`std::fabs`）的组件；其余组件自带 float 原语（是否统一见打字缓冲区的模块 1 决策点）
 
 ## 用法约定
 

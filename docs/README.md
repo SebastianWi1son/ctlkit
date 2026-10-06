@@ -78,7 +78,7 @@ ctlkit/
 │   └── src/solver/check/    # 独立检查实现，不依赖 planning/PID
 ├── planning/                # 按职责组织，头文件与实现并排
 │   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口
-│   ├── smooth_planner/      # SmoothPlanner 头文件与实现
+│   ├── smooth_planner/      # 既有 core；solver/contracts 三层外部值，solver/check 组合检查
 │   └── trapezoid/
 │       ├── planner/
 │       │   ├── planner.hpp · .cpp # 唯一调用入口：plan_trajectory / reference_at

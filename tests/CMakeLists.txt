@@ -56,3 +56,7 @@ add_test(NAME signal_checks COMMAND signal_checks_test)
 add_executable(signal_numerics_test signal_numerics_test.cpp)
 target_link_libraries(signal_numerics_test PRIVATE ctlkit::signal)
 add_test(NAME signal_numerics COMMAND signal_numerics_test)
+
+add_executable(smooth_checks_test smooth_checks_test.cpp)
+target_link_libraries(smooth_checks_test PRIVATE ctlkit::planning)
+add_test(NAME smooth_checks COMMAND smooth_checks_test)
