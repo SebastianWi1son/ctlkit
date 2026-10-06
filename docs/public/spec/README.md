@@ -35,7 +35,8 @@ generated: false
 | planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal |
 
 每个模块拥有 inc/公开路径、src/实现与自己的 CMakeLists.txt；根目录不再设置 inc/src。
-外层 ctl 表示库，内层作用域表示模块；源码统一使用 namespace ctl::模块名 的 C++17 写法。
+外层 ctl 表示库，内层作用域表示模块；源码使用 C++17 的嵌套 namespace 写法。
+本次开发中的梯形轨迹进一步使用组件作用域，见下方声明说明；既有组件的类型身份不随本次调整迁移。
 类外成员定义仍写 PID::calc 等类限定符；这与外层 namespace 的限定职责不同。
 
 链接 ctlkit::ctl 可一次取得所有模块与版本头；只链接单模块时，公开 include 和依赖按上表传递。
@@ -51,3 +52,53 @@ generated: false
 | `Ramp` | [ramp.md](ramp.md) | 同上 | PID 输出斜坡、SmoothPlanner 限速共用 |
 | `SmoothPlanner` | [smooth_planner.md](smooth_planner.md) | 同上（`set_state` 由 cyclotron 侧补齐） | 对齐/模式切换需要 bompless |
 | `Deadzone` | [deadzone.md](deadzone.md) | cyclotron/foc（源自 lunokhod） | 唯一无状态组件；软/硬两模式；`range<=0` 直通 |
+
+## 梯形轨迹（开发中）
+
+这部分正在开发，核心已列入构建；完整规划器与运行时检查尚未实现，不属于上表已验收组件。
+所有梯形轨迹类型位于 `ctl::planning::trapezoid`；core 与 planner 是职责分组，不另建层级命名空间。
+
+| 分组 / 头文件 | 内容 |
+|---|---|
+| core / `planning/inc/planning/trapezoid/core/trapezoid_core.hpp` | 当前包含 `ReferenceState`、`RateTrapezoidConstrains`、`Phase`、`RateTrapezoidProfile` 及 `RateTrapezoidCore::plan`、`evaluate` 声明 |
+| planner / `planning/inc/planning/trapezoid/planner/trapezoid_planner.hpp` | 原有错误码、调用结果及 `TrapezoidPlanner` 声明；保留上层空间，本批不实现 |
+
+planner 头引用 core 头；core 头不引用 planner 头。planner 声明仍保留旧类型名和
+`clac` 拼写，尚待后续同步，本批不补充上层算法。
+
+用户回填中的 `planning/inc/planning/trapezoid/core/core.cpp` 已列入 `ctlkit::planning`
+的构建输入；头文件也列入目标供编辑器显示，不作为独立翻译单元编译。
+
+### 核心与基础公式
+
+`RateTrapezoidCore::plan(start, target, constrains)` 从零 rate 起步；四参数重载
+`plan(start, target, constrains, start_rate)` 接收起始参考 rate，结束 rate 均为零。
+三段分别为匀加速、匀 rate、匀减速；短变化量的匀 rate 段时长为零。
+起始 rate 与目标反向时，允许先背离起点后转向目标；value/rate 连续，accel 可跳变。
+`evaluate(profile, elapsed)` 按绝对轨迹时间定位阶段，阶段内使用匀加速度解析式；
+到达或超过总时长返回 target、零 rate 和零 accel。零变化量的合法静止输入产生零时长轨迹。
+
+核心调用方须保证输入有限、max_rate/max_accel 为正、起始 rate 绝对值不超过 max_rate，
+所有内部运算可表示。朝向目标时，total_span 至少为 start_rate²/(2·max_accel)；
+start 等于 target 时要求 start_rate 为零。evaluate 要求 elapsed 有限且非负。
+核心不执行运行时检查；目标近到无法按约束制动的输入不在本批契约内，其处理策略尚未定案。
+
+基础公式位于 `planning/inc/planning/trapezoid/core/math.hpp`，作用域为
+`ctl::planning::trapezoid::math`；它不依赖 Phase、轨迹、检查层或运行状态。
+`RateChange` 的 initial_rate_/final_rate_ 区分同为标量的时间输入与 rate 变化输入。
+下表中的 r₀/r₁ 为起止 rate、a 为带符号常量 accel、t 为时长、s 为带符号 span。
+
+| 函数 | 公式 |
+|---|---|
+| span(rate, elapsed) | r·t |
+| span(initial_rate, accel, elapsed) | r₀·t + ½·a·t² |
+| span(RateChange, accel) | (r₁² − r₀²)/(2·a) |
+| rate_at(initial_rate, accel, elapsed) | r₀ + a·t |
+| duration(total_span, rate) | s/r |
+| duration(RateChange, accel) | (r₁ − r₀)/a |
+
+math 调用方保证输入及中间结果有限、可表示，除法分母非零。
+带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
+math 不做钳位或默认值回退。calculate_phase_timing、evaluate_phase_reference 和
+construct_next_phase 留在 core.cpp 的匿名 namespace；它们组织公式、选择三角形/梯形并拼接阶段。
+本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
