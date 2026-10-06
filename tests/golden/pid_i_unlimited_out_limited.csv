@@ -2,7 +2,7 @@
 # case: pid_i_unlimited_out_limited
 # component: pid
 # oracle: oracle/refctl.py
-# oracle-sha256: f311fc072dda
+# oracle-sha256: 2bd6a03207ab
 # params: kp=0.0 ki=500.0 kd=0.0 out_enabled=1 out_lower=-1.0 out_upper=1.0 i_enabled=0 i_lower=0 i_upper=0
 # tol: 1e-06
 # dev: 0.0

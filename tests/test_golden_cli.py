@@ -15,6 +15,20 @@ GOLDEN = ROOT / "tests/golden"
 
 
 class GoldenCLITest(unittest.TestCase):
+    def test_trapezoid_core_rejects_invalid_inputs_and_timings(self):
+        text = (GOLDEN / "trapezoid_crossing.csv").read_text()
+        header = next(line for line in text.splitlines() if line.startswith("# params:"))
+        values = dict(token.split("=") for token in header.split(":", 1)[1].split())
+        for key in values:
+            params = {k: v for k, v in values.items() if k != key}
+            self.assert_rejected(text.replace(header, "# params: " + " ".join(k + "=" + v for k, v in params.items())))
+        for key, value in (("max_rate", "0"), ("max_accel", "-1"), ("start_rate", "3"),
+                           ("t_accel", "-1"), ("t_cruise", "-1"), ("t_brake", "-1")):
+            params = {**values, key: value}
+            self.assert_rejected(text.replace(header, "# params: " + " ".join(k + "=" + v for k, v in params.items())))
+        headers = "\n".join(line for line in text.splitlines() if line.startswith("#"))
+        self.assert_rejected(headers + "\n-1 0 0 0\n")
+
     def test_kinematic_math_rejects_invalid_operations_and_denominators(self):
         text = (GOLDEN / "trapezoid_math.csv").read_text()
         headers = "\n".join(line for line in text.splitlines() if line.startswith("#"))

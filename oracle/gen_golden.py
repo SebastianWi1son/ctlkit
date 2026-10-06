@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, kinematic_math  # noqa: E402
+from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, kinematic_math, prescribed_trapezoid  # noqa: E402
 
 GOLDEN_DIR = os.path.join(ROOT, "tests", "golden")
 SAFETY = 8.0
@@ -352,6 +352,28 @@ def build_cases():
             math_rows.append((4, total_span, rate, 0))
     add("trapezoid_math", "kinematic_math", {}, math_rows)
 
+    # Prescribed analytic phases, not timings obtained from a planner.
+    # With accel=1: peak=initial_rate+t_accel; area=sum((v0+v1)*t/2).
+    # Fraction validation checks each endpoint, limit and exact sample.
+    fixtures = [
+        ("cruise", 0, 8, 0, 1, (2, 2, 2)),
+        ("cruise_negative", 0, -8, 0, -1, (2, 2, 2)),
+        ("triangle", 0, 1, 0, 1, (1, 0, 1)),
+        ("initial_rate", 0, 1.75, 1, 1, (0.5, 0, 1.5)),
+        ("crossing", 0, 0.25, 1, -1, (1.5, 0, 0.5)),
+        ("crossing_negative", 0, -0.25, -1, 1, (1.5, 0, 0.5)),
+        ("crossing_shifted", 4, 4.25, 1, -1, (1.5, 0, 0.5)),
+        ("braking_boundary", 0, 0.5, 1, 1, (0, 0, 1)),
+        ("initial_away", 0, 3.5, -1, 1, (3, 0, 2)),
+        ("stationary", 4, 4, 0, 0, (0, 0, 0)),
+    ]
+    for name, start, target, rate, accel, durations in fixtures:
+        params = dict(start=start, target=target, start_rate=rate, max_rate=2, max_accel=1,
+                      phase_accel=accel, t_accel=durations[0], t_cruise=durations[1], t_brake=durations[2])
+        # Quarter-second sampling through the endpoint and one held sample.
+        add("trapezoid_" + name, "trapezoid_core", params,
+            [(k / 4,) for k in range(int(4 * sum(durations)) + 2)])
+
     for case in cases:
         if not case["component"].startswith("pid"):
             continue
@@ -444,7 +466,17 @@ def main():
     print(f"{'case':28s} {'component':15s} {'rows':>4s} {'dev(f32-f64)':>13s} {'scale':>8s} {'tol':>10s}")
 
     for case in build_cases():
-        if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward"):
+        if case["component"] == "trapezoid_core":
+            p = case["params"]
+            durations = [p[key] for key in ("t_accel", "t_cruise", "t_brake")]
+            exp64 = [prescribed_trapezoid(p["start"], p["start_rate"], p["phase_accel"], durations, row[0], F64)
+                     for row in case["rows"]]
+            exp32 = [prescribed_trapezoid(p["start"], p["start_rate"], p["phase_accel"], durations, row[0], F32)
+                     for row in case["rows"]]
+            dev = max(abs(a - b) for ra, rb in zip(exp32, exp64) for a, b in zip(ra, rb))
+            scale = max(1.0, max(abs(v) for row in exp64 for v in row))
+            assert dev == 0.0, "Prescribed dyadic phases must be exact"
+        elif case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward"):
             exp64 = run_pid_conditional(case, F64)
             exp32 = run_pid_conditional(case, F32)
             numeric = 6 if case["component"] == "pid_feedforward" else 5
@@ -465,7 +497,7 @@ def main():
             scale = max(1.0, max(abs(r[0]) for r in exp64))
         # Fraction validation proves these dyadic trajectories exact; zero
         # rounding deviation needs no absolute floor. Legacy budgets stay intact.
-        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "kinematic_math") else SAFETY * dev + ABS_FLOOR * scale
+        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "kinematic_math", "trapezoid_core") else SAFETY * dev + ABS_FLOOR * scale
 
         if case["component"] == "kinematic_math":
             assert dev == 0.0, "Exact scalar fixtures must have zero rounding deviation"
@@ -481,7 +513,8 @@ def main():
             f.write(f"# tol: {tol!r}\n")
             f.write(f"# dev: {dev!r}\n")
             f.write(f"# scale: {scale!r}\n")
-            cols = {"kinematic_math": "operation first second third expected",
+            cols = {"trapezoid_core": "elapsed value rate accel",
+                    "kinematic_math": "operation first second third expected",
                     "pid": "cmd measure dt expected",
                     "lpf": "raw dt expected",
                     "ramp": "cmd dt expected",

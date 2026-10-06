@@ -22,6 +22,21 @@ F32 = np.float32
 FLOAT_MAX = float(np.finfo(np.float32).max)  # Exact IEEE binary32 upper bound.
 
 
+def prescribed_trapezoid(start, start_rate, accel, durations, elapsed, dtype=F64):
+    """Integrate prescribed phases by rate-area; do not solve planning timings."""
+    value, rate, remaining = map(dtype, (start, start_rate, elapsed))
+    for acceleration, duration in zip((accel, 0, -accel), durations):
+        a, duration = map(dtype, (acceleration, duration))
+        used = min(remaining, duration)
+        end_rate = dtype(rate + dtype(a * used))
+        value = dtype(value + dtype(dtype(dtype(rate + end_rate) * used) / dtype(2)))
+        if remaining < duration:
+            return [float(value), float(end_rate), float(a)]
+        rate = end_rate
+        remaining = dtype(remaining - duration)
+    return [float(value), float(rate), 0.0]
+
+
 def kinematic_math(operation, first, second, third, dtype=F64):
     """Scalar constant-rate/acceleration relations from the planning contract."""
     a, b, c = map(dtype, (first, second, third))

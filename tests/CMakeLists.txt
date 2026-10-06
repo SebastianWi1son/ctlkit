@@ -10,6 +10,10 @@ add_executable(pid_numeric_test pid_numeric_test.cpp)
 target_link_libraries(pid_numeric_test PRIVATE ctlkit::pid)
 add_test(NAME pid_numeric COMMAND pid_numeric_test)
 
+add_executable(trapezoid_state_test trapezoid_state_test.cpp trapezoid_header_probe.cpp)
+target_link_libraries(trapezoid_state_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_state COMMAND trapezoid_state_test)
+
 # Namespace ownership and interface checks run in every compiler/standard job.
 add_executable(namespace_test namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE ctlkit::ctl)

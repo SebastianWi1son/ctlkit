@@ -560,6 +560,44 @@ def validate_kinematic_math():
         check(f"kinematic math Fraction {dtype.__name__}", exact)
 
 
+def validate_prescribed_trapezoid():
+    """Borrow exact area integration, independently of phase sampling/planning."""
+    from gen_golden import build_cases
+    from refctl import F32, prescribed_trapezoid
+    cases = [case for case in build_cases() if case["component"] == "trapezoid_core"]
+    check("trapezoid analytic fixtures present", len(cases) == 10)
+    for case in cases:
+        p = case["params"]
+        q, v = map(Fr, (p["start"], p["start_rate"]))
+        phases = []
+        for accel, name in zip((p["phase_accel"], 0, -p["phase_accel"]), ("t_accel", "t_cruise", "t_brake")):
+            a, duration = Fr(accel), Fr(p[name])
+            phases.append((q, v, a, duration))
+            end_rate = v + a * duration
+            check(case["name"] + " rate/accel bounds",
+                  max(abs(v), abs(end_rate)) <= Fr(p["max_rate"]) and abs(a) <= Fr(p["max_accel"]))
+            if name == "t_cruise" and duration > 0:
+                check(case["name"] + " cruise reaches limit", abs(v) == Fr(p["max_rate"]))
+            q += v * duration + a * duration ** 2 / 2
+            v = end_rate
+        check(case["name"] + " exact endpoint", q == Fr(p["target"]) and v == 0)
+        for dtype in (F32, F64):
+            exact = True
+            for (elapsed,) in case["rows"]:
+                remaining = Fr(elapsed)
+                want = (q, v, Fr(0))
+                for initial_value, initial_rate, a, duration in phases:
+                    if remaining < duration:
+                        want = (initial_value + initial_rate * remaining + a * remaining ** 2 / 2,
+                                initial_rate + a * remaining, a)
+                        break
+                    remaining -= duration
+                got = prescribed_trapezoid(p["start"], p["start_rate"], p["phase_accel"],
+                                           [p[key] for key in ("t_accel", "t_cruise", "t_brake")], elapsed, dtype)
+                exact &= tuple(Fr.from_float(value) for value in got) == want
+            check(case["name"] + f" Fraction samples {dtype.__name__}", exact)
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -573,6 +611,7 @@ def main():
     validate_numeric_protection()
     validate_ranges()
     validate_kinematic_math()
+    validate_prescribed_trapezoid()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")
