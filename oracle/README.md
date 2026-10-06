@@ -243,3 +243,9 @@ Signal 独立检查见 [对应契约](../docs/public/spec/README.md#signal-独�
 signal_checks_test 使用 13 个独立 IEEE-754 分类输入，逐项检查配置/输入/状态/dt/输出的精确错误类别，不比较近似数值，无容差。
 有限负配置被允许只说明该入口检查有限性，不为尚未定案的配置符号策略背书。
 test_signal_check_mutations 验证 13 个实际编译成功的缺陷均被检出，覆盖有限性/符号/零边界和错误分类，另验公开头独立包含及不安全数学模式拒绝；CI 在 GCC/Clang C++17 下运行。
+
+Signal 单步数值检查见 [对应契约](../docs/public/spec/README.md#signal-单步数值检查)。
+signal_numerics_test 以零配置恒等式、binary32 指数范围和独立有限性分类验证 LPF/Ramp 的正常、异常和错误优先级；
+Deadzone 用 11×11 个固定标量组合验证有限域（含负 range）。无 DUT 生成输入、近似数值期望或容差；普通舍入为零的系数/步长明确接受。
+Ramp 的 upper 相等、lower 溢出且未使用等输入由 ±最大有限值的加减解析构造，用于判别检查的短路边界。
+test_signal_numerics_mutations 验证 15 个实际编译成功的缺陷均被检出，覆盖错误拒绝、分母/权重、步长/边界符号、短路等号及 Deadzone 域分类；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。

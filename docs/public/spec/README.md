@@ -72,6 +72,21 @@ SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl:
 调用方可在构造、状态注入、计算或发布候选值前显式使用；LPF/Ramp/Deadzone/SmoothPlanner 的原有 calc、reset 和 set_state 尚未接入这些检查。
 因此新增入口不能代替调用方状态管理，也不能宣称既有原语已自动具备数值保护。
 
+### Signal 单步数值检查
+
+`<signal/solver/check/numerics.hpp>` 的三个纯函数返回 SignalError，不计算/发布组件状态；实现位于 signal/src/solver/check/numerics.cpp。
+validate_lpf_numerics(time_constant, value_raw, value_previous, dt) 和 validate_ramp_numerics(rate_max, value_command, value_previous, dt)
+自行按配置有限性 → 输入有限性 → 状态有限性 → dt 的顺序返回上述错误；配置符号为调用前提：time_constant 和 rate_max 非负。
+负 Tf/负 max_rate 不在本批检查契约的有效域内，不据这些函数的当前计算结果定义其错误分类。
+
+- LPF 检查 time_constant+dt 分母有限且严格为正，按原公式检查两个权重、加权项和最终输出有限；零 Tf 允许。
+- Ramp 检查 rate_max·dt 及 upper=previous+step 有限；仅当 command≤upper 才检查 lower=previous-step 有限，与 core 的短路次序一致；零 rate 允许。
+- 普通下溢/舍入为零的系数或步长允许；这些函数检查表示性，不承诺有效分辨率或误差上界。
+- validate_deadzone_request(range, value_error) 按配置 → 输入检查有限性，允许有限负 range；适用于软/硬模式。有限操作数在带内产生不大于 1 的比值及有限衰减，带外/非正 range 直通，因此不需要额外公式溢出保护。
+
+通过返回 none；任何被执行的公式中间量或候选输出不满足数值条件则返回 numerical_failure，不静默修正或回退。
+实现拒绝不安全数学模式；这些入口仍未接入原有 calc/set_state/reset，不保证调用方提供的 value_previous 与组件内部状态一致。
+
 ## 梯形轨迹（开发中）
 
 纯算法 Planner 已实现；Solver 已有独立输入、规划基础数值、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。

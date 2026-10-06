@@ -74,7 +74,7 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ctlkit/
 ├── pid/                     # inc/pid/ 与 src/
 ├── signal/                  # 既有 inc/signal/ 公开头与 src/ 原语实现
-│   ├── inc/signal/solver/    # contracts/error.hpp 与 check/ 公开独立检查
+│   ├── inc/signal/solver/    # contracts/error.hpp 与 check/input、numerics 公开独立检查
 │   └── src/solver/check/    # 独立检查实现，不依赖 planning/PID
 ├── planning/                # 按职责组织，头文件与实现并排
 │   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口

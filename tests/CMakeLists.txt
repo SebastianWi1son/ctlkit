@@ -52,3 +52,7 @@ add_test(NAME trapezoid_evaluate_numerics COMMAND trapezoid_evaluate_numerics_te
 add_executable(signal_checks_test signal_checks_test.cpp)
 target_link_libraries(signal_checks_test PRIVATE ctlkit::signal)
 add_test(NAME signal_checks COMMAND signal_checks_test)
+
+add_executable(signal_numerics_test signal_numerics_test.cpp)
+target_link_libraries(signal_numerics_test PRIVATE ctlkit::signal)
+add_test(NAME signal_numerics COMMAND signal_numerics_test)

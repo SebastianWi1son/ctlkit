@@ -31,6 +31,7 @@ int main() {
     "signal": """
 #include <signal/lpf.hpp>
 #include <signal/solver/check/input.hpp>
+#include <signal/solver/check/numerics.hpp>
 #include <signal/ramp.hpp>
 #include <signal/deadzone.hpp>
 int main() {
@@ -47,6 +48,12 @@ int main() {
     (void)state;
     (void)dt;
     (void)checked_output;
+    const auto filter_check = ctl::signal::check::validate_lpf_numerics(0.125f, 0.5f, 0.0f, 0.125f);
+    const auto ramp_check = ctl::signal::check::validate_ramp_numerics(1.0f, 0.5f, 0.0f, 0.125f);
+    const auto deadzone_check = ctl::signal::check::validate_deadzone_request(-1.0f, 0.5f);
+    (void)filter_check;
+    (void)ramp_check;
+    (void)deadzone_check;
     filter.reset();
     ramp.reset();
     const float filtered = filter.calc(0.5f, 0.125f);

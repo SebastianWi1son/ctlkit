@@ -43,6 +43,10 @@ return prev_
 - SmoothPlanner 的两级圆角（同一 `Tf` 先用两级，构成二阶低通）。
 - 与 Ramp 的 0 语义**不同**：LPF 的 0 = 直通；Ramp 的 0 = 冻结（见 `ramp.md`；0 语义已定案，docs/shared/roadmap.md §6 D-1）。
 
+## 可选独立检查
+
+调用入口与前提见 [Signal 单步数值检查](README.md#signal-单步数值检查)；原有 calc 尚未自动接入。
+
 ## 变更历史
 
 | 版本 | 变更 |
