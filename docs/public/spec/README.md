@@ -55,38 +55,52 @@ generated: false
 
 ## 梯形轨迹（开发中）
 
-这部分正在开发，核心已列入构建；完整规划器与运行时检查尚未实现，不属于上表已验收组件。
-公开梯形轨迹类型位于 `ctl::planning::trapezoid`；core 与 planner 是职责分组，不另建公开层级命名空间。
+纯算法 Planner 已实现；Solver 当前只有制动条件判断与单次目标决策，完整运行编排和数值检查尚未实现。
+这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
+planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
+算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
 
-| 分组 / 头文件 | 内容 |
+| 职责 / 入口 | 内容 |
 |---|---|
-| core / `planning/inc/planning/trapezoid/core/trapezoid_core.hpp` | 当前包含 `ReferenceState`、`RateTrapezoidConstrains`、`Phase`、`RateTrapezoidProfile` 及 `RateTrapezoidCore::plan`、`evaluate` 声明 |
-| planner / `planning/inc/planning/trapezoid/planner/trapezoid_planner.hpp` | BrakingPolicy、TargetDecision 与 decide_target 声明；保留完整 TrapezoidPlanner 的声明空间 |
+| planner / `planning/trapezoid/planner/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
+| planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
+| solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
+| solver/contracts | policy.hpp 保存 BrakingPolicy；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverError、SolverResult |
 
-planner 头引用 core 头；core 头不引用 planner 头。decide_target 的定义位于
-`planning/src/trapezoid/planner/trapezoid_planner.cpp`，制动不足判断在匿名 namespace 内。
-完整 TrapezoidPlanner 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
+Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
+decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
+RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
+当前调用方仍须保证有限输入、合法约束及可表示的内部运算；Solver 未提供完整数值保护。
 
-用户回填中的 `planning/inc/planning/trapezoid/core/core.cpp` 已列入 `ctlkit::planning`
-的构建输入；头文件也列入目标供编辑器显示，不作为独立翻译单元编译。
-顶层 CMake 配置开启编译数据库导出，生成的编译命令文件用于编辑器获取 include 路径和 C++17 配置。
+planning 按职责放置头文件和实现，不再区分 inc/src。构建目标仍为 ctlkit::planning，
+包括 SmoothPlanner 和梯形 Planner/Solver 的现有实现；头文件只列入编辑器目标，不作为独立翻译单元编译。
+顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
 
-### 核心与基础公式
+### 算法与基础公式
 
-`RateTrapezoidCore::plan(start, target, constrains, start_rate = 0.0f)` 是唯一的 plan 声明，
+`RateTrapezoidPlanner::plan_trajectory(start, target, constrains, start_rate = 0.0f)` 是唯一的轨迹规划声明，
 接收起始参考 rate；省略 start_rate 时从零 rate 起步，结束 rate 均为零。
 三段分别为匀加速、匀 rate、匀减速；短变化量的匀 rate 段时长为零。
-起始 rate 与目标反向时，允许先背离起点后转向目标；value/rate 连续，accel 可跳变。
-`evaluate(profile, elapsed)` 按绝对轨迹时间定位阶段，阶段内使用匀加速度解析式；
+起始 rate 与目标反向时，允许先背离起点后转向目标；解析轨迹的 value/rate 连续，float 求值存在舍入，accel 可跳变。
+`reference_at(profile, elapsed)` 按从整条轨迹起点计算的时间定位阶段，阶段内使用匀加速度解析式；
 到达或超过总时长返回 target、零 rate 和零 accel。零变化量的合法静止输入产生零时长轨迹。
+reference_at 不推进内部时钟，可按任意顺序查询轨迹；evaluate_phase_reference 的时间则从当前 Phase 的起点计算。
 
-核心调用方须保证输入有限、max_rate/max_accel 为正、起始 rate 绝对值不超过 max_rate，
-所有内部运算可表示。evaluate 要求 elapsed 有限且非负。
-核心允许越过目标后返回：方向由目标相对自然停止点的位置决定；第一恒 accel 段可以
+Planner 调用方须保证输入有限、max_rate/max_accel 为正、起始 rate 绝对值不超过 max_rate，
+所有内部运算可表示。reference_at 要求 elapsed 有限且非负。
+Planner 允许越过目标后返回：方向由目标相对自然停止点的位置决定；第一恒 accel 段可以
 先减速到零再反向加速，仍使用三个 Phase。start 等于 target 且 rate 非零时也需要制动返回。
-核心不执行运行时检查；NaN/Inf、非法约束、越限初始 rate 和不能表示的内部运算不在本批有效输入域内。
+Planner 不执行运行时检查；NaN/Inf、非法约束、越限初始 rate 和不能表示的内部运算不在本批有效输入域内。
 
-基础公式位于 `planning/inc/planning/trapezoid/core/math.hpp`，作用域为
+当前使用 float，已知自然停止点附近的舍入可能改变方向选择，并生成极小的负第一阶段时长，
+导致 reference_at(profile, 0) 的 value/rate 略偏离输入初态。
+GCC/Clang 已复现：start=0、target=0x1.8f9c18p-7、start_rate=1、max_rate=2、max_accel=41，
+第一阶段时长约 −1.454e−9 秒，零时刻 rate 约 0.9999998808，value 约 −1.110e−16。
+目标的精确值比理论制动变化量 1/82 小约 4.543e−10；该例输入与中间量均有限。
+这是当前实现的已知数值边界，不是已修复问题，也不是所有 float 输入的误差上界。
+要求该边界处阶段时长严格非负或零时刻严格保留初态的调用方，须待数值修正后验收；不要求引入 double。
+
+基础公式位于 `planning/trapezoid/planner/math/math.hpp`，作用域为
 `ctl::planning::trapezoid::math`；它不依赖 Phase、轨迹、检查层或运行状态。
 `RateChange` 的 initial_rate_/final_rate_ 区分同为标量的时间输入与 rate 变化输入。
 下表中的 r₀/r₁ 为起止 rate、a 为带符号常量 accel、t 为时长、s 为带符号 span。
@@ -102,23 +116,22 @@ planner 头引用 core 头；core 头不引用 planner 头。decide_target 的�
 
 math 调用方保证输入及中间结果有限、可表示，除法分母非零。
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
-math 不做钳位或默认值回退。core.cpp 只保留 plan 与 evaluate 两条主流程；
-plan 保留静止处理与轨迹组织，evaluate 保留终点保持、阶段定位与参考输出。
-私有辅助位于 `planning/src/trapezoid/core/profile_helpers.hpp` 和
-`planning/src/trapezoid/core/profile_helpers.cpp`，使用内部 detail 作用域，不通过公开 include 路径导出。
-calculate_direction 根据停止点选择方向，calculate_phase_timing 选择三角形/梯形并求阶段时长，
-evaluate_phase_reference 求单段参考，construct_next_phase 在匿名 namespace 内衔接相邻阶段，
-construct_profile 组装完整三段轨迹。此次搬运保持函数体与公式运算次序。
+math 不做钳位或默认值回退。planner.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
+plan_trajectory 保留静止处理与轨迹组织，reference_at 保留终点保持、阶段定位与参考输出。
+plan/profile_construction.hpp/.cpp 保存 calculate_direction、calculate_phase_timing 与 construct_profile；
+construct_next_phase 在该实现的匿名 namespace 内衔接相邻阶段。
+evaluate/phase_reference.hpp/.cpp 保存 evaluate_phase_reference，供构造与求值共同使用。
+这些辅助使用内部 detail 作用域，不属于稳定公开接口；本次搬运保持函数体和公式运算次序。
 本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
 
 ### 制动不足的目标选择
 
 `decide_target(start, request, constraints, start_rate, policy)` 是无状态的单次目标选择入口，
-输入必须满足 core 的前提，policy 必须为声明的枚举值。它不负责时间推进、退出旧轨迹或重新初始化。
+输入必须满足 Planner 的前提，policy 必须为声明的枚举值。它不负责时间推进、退出旧轨迹或重新初始化。
 
 | BrakingPolicy | 行为 |
 |---|---|
-| cross_and_return | 总是调用 core 生成轨迹；制动不足时越过目标后返回 |
+| cross_and_return | 总是调用 Planner 生成轨迹；制动不足时越过目标后返回 |
 | bypass | 当 rate 非零、目标在当前变化方向上且 remaining_span 严格小于 rate²/(2·max_accel) 时旁路，否则正常规划 |
 
 制动跨度恰好相等时仍规划；零 rate 的近目标和当前变化方向背后的目标不触发旁路。

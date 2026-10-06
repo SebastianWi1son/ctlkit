@@ -1,4 +1,5 @@
-#include <planning/trapezoid/planner/trapezoid_planner.hpp>
+#include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/planner/planner.hpp>
 
 #include <cstdio>
 #include <initializer_list>
@@ -26,12 +27,12 @@ int main() {
     // Initial conditions and translation invariance; no numeric oracle is
     // inferred from the implementation. Inputs are independently fixed.
     for (float rate : {-1.0f, 1.0f}) {
-        const auto origin = tp::RateTrapezoidCore::plan(0.0f, 0.0f, limits, rate);
-        const auto shifted = tp::RateTrapezoidCore::plan(4.0f, 4.0f, limits, rate);
+        const auto origin = tp::RateTrapezoidPlanner::plan_trajectory(0.0f, 0.0f, limits, rate);
+        const auto shifted = tp::RateTrapezoidPlanner::plan_trajectory(4.0f, 4.0f, limits, rate);
         check(origin.duration_ > 0.0f, "same target with nonzero rate needs a trajectory");
         check(origin.duration_ == shifted.duration_, "duration is translation invariant");
-        check(tp::RateTrapezoidCore::evaluate(origin, 0.0f).rate_ == rate, "preserve initial rate at the origin");
-        check(tp::RateTrapezoidCore::evaluate(shifted, 0.0f).rate_ == rate, "preserve initial rate after translation");
+        check(tp::RateTrapezoidPlanner::reference_at(origin, 0.0f).rate_ == rate, "preserve initial rate at the origin");
+        check(tp::RateTrapezoidPlanner::reference_at(shifted, 0.0f).rate_ == rate, "preserve initial rate after translation");
     }
 
     // Policy predicates use fixed dyadic inputs. With |rate|=1 and accel=1,

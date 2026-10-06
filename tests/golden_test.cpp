@@ -13,8 +13,8 @@
 #include <pid/pid.hpp>
 #include <signal/ramp.hpp>
 #include <planning/smooth_planner.hpp>
-#include <planning/trapezoid/core/math.hpp>
-#include <planning/trapezoid/core/trapezoid_core.hpp>
+#include <planning/trapezoid/planner/math/math.hpp>
+#include <planning/trapezoid/planner/planner.hpp>
 
 #include <cmath>
 #include <cerrno>
@@ -377,18 +377,18 @@ bool run_case(const Case &c, Outcome &o) {
     } else if (c.component == "trapezoid_core") {
         namespace tp = ctl::planning::trapezoid;
         const tp::RateTrapezoidConstrains limits{param(c, "max_rate"), param(c, "max_accel")};
-        const auto profile = tp::RateTrapezoidCore::plan(param(c, "start"), param(c, "target"), limits, param(c, "start_rate"));
+        const auto profile = tp::RateTrapezoidPlanner::plan_trajectory(param(c, "start"), param(c, "target"), limits, param(c, "start_rate"));
         const float times[] = {param(c, "t_accel"), param(c, "t_cruise"), param(c, "t_brake")};
         for (unsigned int j = 0; j < 3; ++j) check_row(profile.phase_[j].duration_, times[j], c.tol, o);
         check_row(profile.duration_, times[0] + times[1] + times[2], c.tol, o);
         for (const auto &r : c.rows) {
-            const auto state = tp::RateTrapezoidCore::evaluate(profile, r[0]);
+            const auto state = tp::RateTrapezoidPlanner::reference_at(profile, r[0]);
             check_row(state.value_, r[1], c.tol, o);
             check_row(state.rate_, r[2], c.tol, o);
             check_row(state.accel_, r[3], c.tol, o);
             if (param(c, "start_rate") == 0.0f) {
-                const auto default_profile = tp::RateTrapezoidCore::plan(param(c, "start"), param(c, "target"), limits);
-                const auto default_state = tp::RateTrapezoidCore::evaluate(default_profile, r[0]);
+                const auto default_profile = tp::RateTrapezoidPlanner::plan_trajectory(param(c, "start"), param(c, "target"), limits);
+                const auto default_state = tp::RateTrapezoidPlanner::reference_at(default_profile, r[0]);
                 check_row(default_state.value_, r[1], c.tol, o);
                 check_row(default_state.rate_, r[2], c.tol, o);
                 check_row(default_state.accel_, r[3], c.tol, o);

@@ -1,9 +1,10 @@
-#include "planning/trapezoid/core/trapezoid_core.hpp"
-#include "profile_helpers.hpp"
+#include "planner.hpp"
+#include "plan/profile_construction.hpp"
+#include "evaluate/phase_reference.hpp"
 
 namespace ctl::planning::trapezoid {
 
-RateTrapezoidProfile RateTrapezoidCore::plan(float start, float target,
+RateTrapezoidProfile RateTrapezoidPlanner::plan_trajectory(float start, float target,
                                              const RateTrapezoidConstrains &constrains,
                                              float start_rate) {
 
@@ -24,7 +25,7 @@ RateTrapezoidProfile RateTrapezoidCore::plan(float start, float target,
     return detail::construct_profile(target, {start, start_rate, accel}, timing);
 }
 
-ReferenceState RateTrapezoidCore::evaluate(const RateTrapezoidProfile &profile, float elapsed) {
+ReferenceState RateTrapezoidPlanner::reference_at(const RateTrapezoidProfile &profile, float elapsed) {
     if (elapsed >= profile.duration_) {
         return {profile.target_, 0.0f, 0.0f};
     }

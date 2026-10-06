@@ -179,11 +179,11 @@ def main():
         golden = temp / "golden"
         golden_command = base + [str(ROOT / "tests/golden_test.cpp"), str(unit),
             str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
-            str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/src/smooth_planner.cpp"),
-            str(ROOT / "planning/inc/planning/trapezoid/core/core.cpp"),
-            str(ROOT / "planning/src/trapezoid/core/profile_helpers.cpp"),
-            "-I" + str(ROOT / "planning/src/trapezoid/core"),
-            "-I" + str(ROOT / "planning/inc"), "-o", str(golden)]
+            str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/smooth_planner/smooth_planner.cpp"),
+            str(ROOT / "planning/trapezoid/planner/planner.cpp"),
+            str(ROOT / "planning/trapezoid/planner/plan/profile_construction.cpp"),
+            str(ROOT / "planning/trapezoid/planner/evaluate/phase_reference.cpp"),
+            "-I" + str(ROOT), "-o", str(golden)]
         vectors = sorted(str(path) for path in (ROOT / "tests/golden").glob("pid_*.csv"))
         if not vectors:
             raise RuntimeError("missing PID golden vectors")

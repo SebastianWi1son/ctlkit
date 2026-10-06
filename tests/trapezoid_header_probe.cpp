@@ -1,4 +1,4 @@
-#include <planning/trapezoid/planner/trapezoid_planner.hpp>
+#include <planning/trapezoid/solver/solver.hpp>
 
 namespace tp = ctl::planning::trapezoid;
 

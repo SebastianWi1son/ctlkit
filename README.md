@@ -44,7 +44,7 @@ Notch / 二阶滤波、观测器与状态估计（M4 预研）。
 ctlkit/
 ├── pid/                  # inc/pid/ + src/ + 模块构建
 ├── signal/               # inc/signal/ + src/ + 模块构建
-├── planning/             # inc/planning/ + src/ + 模块构建
+├── planning/             # 按职责组织的 planner / solver + 模块构建
 ├── version.hpp           # 版本唯一来源
 ├── examples/             # 最小示例（也可当文档看）
 ├── tests/                # 主机端单测 + golden/（oracle 生成的黄金向量）

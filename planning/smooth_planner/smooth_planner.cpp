@@ -1,4 +1,4 @@
-#include "planning/smooth_planner.hpp"
+#include "smooth_planner.hpp"
 
 namespace ctl::planning {
 

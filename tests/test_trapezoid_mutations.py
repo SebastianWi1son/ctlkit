@@ -6,9 +6,11 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "planning/inc/planning/trapezoid/core/core.cpp"
-HELPERS = ROOT / "planning/src/trapezoid/core/profile_helpers.cpp"
-PLANNER = ROOT / "planning/src/trapezoid/planner/trapezoid_planner.cpp"
+CORE = ROOT / "planning/trapezoid/planner/planner.cpp"
+HELPERS = ROOT / "planning/trapezoid/planner/plan/profile_construction.cpp"
+PHASE = ROOT / "planning/trapezoid/planner/evaluate/phase_reference.cpp"
+CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.cpp"
+PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.cpp"
 MUTATIONS = (
     ("braking uses rate limit", HELPERS,
      "math::RateChange{std::fabs(start_rate), 0.0f}, -max_accel)",
@@ -18,8 +20,8 @@ MUTATIONS = (
     ("direction ignores stopping point", HELPERS, "span_target >= span_stop", "span_target >= 0.0f * span_stop", "golden"),
     ("crossing loses signed span", CORE, "span_target * direction, start_rate * direction",
      "((span_target < 0.0f) ? -span_target : span_target), start_rate * direction", "golden"),
-    ("bypass rejects equality", PLANNER, "span_remaining < span_brake", "span_remaining <= span_brake", "state"),
-    ("bypass rejects targets behind", PLANNER, "span_remaining >= 0.0f && span_remaining < span_brake",
+    ("bypass rejects equality", CHECK, "span_remaining < span_brake", "span_remaining <= span_brake", "state"),
+    ("bypass rejects targets behind", CHECK, "span_remaining >= 0.0f && span_remaining < span_brake",
      "span_remaining < span_brake", "state"),
     ("policy reversed", PLANNER, "policy == BrakingPolicy::bypass", "policy == BrakingPolicy::cross_and_return", "state"),
 )
@@ -34,7 +36,7 @@ def main():
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
     args = parser.parse_args()
-    sources = {path: path.read_text() for path in (CORE, HELPERS, PLANNER)}
+    sources = {path: path.read_text() for path in (CORE, HELPERS, PHASE, CHECK, PLANNER)}
     for name, path, before, _, _ in MUTATIONS:
         if sources[path].count(before) != 1:
             raise RuntimeError(f"Stale mutation anchor: {name}")
@@ -42,21 +44,22 @@ def main():
     if not fixtures:
         raise RuntimeError("No committed trapezoid fixtures")
     flags = [args.cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror"]
-    for module in ("planning", "signal", "pid"):
+    for module in ("signal", "pid"):
         flags += ["-I", ROOT / module / "inc"]
-    flags += ["-I", CORE.parent]
-    flags += ["-I", HELPERS.parent]
+    flags += ["-I", ROOT]
+    for directory in dict.fromkeys(path.parent for path in sources):
+        flags += ["-I", directory]
     with tempfile.TemporaryDirectory(prefix="ctlkit_trapezoid_mutations_") as temporary:
         directory = Path(temporary)
 
-        def verify(name, core, helpers, planner, suite, broken):
+        def verify(name, units, suite, broken):
             executable = directory / "probe"
-            command = flags + [core, helpers, planner]
+            command = flags + units
             if suite == "state":
                 command += [ROOT / "tests/trapezoid_state_test.cpp", ROOT / "tests/trapezoid_header_probe.cpp"]
                 inputs = []
             else:
-                command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/src/smooth_planner.cpp",
+                command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/smooth_planner.cpp",
                             args.build_dir / "pid/libctl_pid.a", args.build_dir / "signal/libctl_signal.a"]
                 inputs = fixtures
             compiled = run(command + ["-o", executable])
@@ -69,13 +72,11 @@ def main():
             print(name + (": detected" if broken else ": passed"), flush=True)
 
         for suite in ("state", "golden"):
-            verify("baseline " + suite, CORE, HELPERS, PLANNER, suite, False)
+            verify("baseline " + suite, list(sources), suite, False)
         for name, path, before, after, suite in MUTATIONS:
             changed = directory / "mutated.cpp"
             changed.write_text(sources[path].replace(before, after))
-            verify(name, changed if path == CORE else CORE,
-                   changed if path == HELPERS else HELPERS,
-                   changed if path == PLANNER else PLANNER, suite, True)
+            verify(name, [changed if unit == path else unit for unit in sources], suite, True)
     return 0
 
 

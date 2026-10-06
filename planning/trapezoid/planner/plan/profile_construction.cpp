@@ -1,5 +1,6 @@
-#include "profile_helpers.hpp"
-#include "planning/trapezoid/core/math.hpp"
+#include "profile_construction.hpp"
+#include "planning/trapezoid/planner/evaluate/phase_reference.hpp"
+#include "planning/trapezoid/planner/math/math.hpp"
 
 #include <cmath>
 
@@ -34,16 +35,6 @@ PhaseTiming calculate_phase_timing(float span_directed, float start_rate,
         math::duration(math::RateChange{start_rate, peak_rate}, max_accel),
         cruise_time,
         math::duration(math::RateChange{peak_rate, 0.0f}, -max_accel)
-    };
-}
-
-// elapsed is measured from this phase's start.
-ReferenceState evaluate_phase_reference(const Phase &phase, float elapsed) {
-    const auto &start = phase.phase_start_;
-    return {
-        start.value_ + math::span(start.rate_, start.accel_, elapsed),
-        math::rate_at(start.rate_, start.accel_, elapsed),
-        start.accel_
     };
 }
 

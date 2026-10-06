@@ -59,8 +59,8 @@ int main() {
 }
 """,
     "planning": """
-#include <planning/smooth_planner.hpp>
-#include <planning/trapezoid/planner/trapezoid_planner.hpp>
+#include <planning/smooth_planner/smooth_planner.hpp>
+#include <planning/trapezoid/solver/solver.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);

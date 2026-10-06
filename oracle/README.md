@@ -177,7 +177,7 @@ CI 的 `test_golden_cli.py` 使用已提交向量及其损坏变体看守格式�
 - 黄金向量**提交进仓库**：CI（无 Python 环境假设）只跑 ctest，不重新生成。
 
 梯形组件的基础公式由 trapezoid_math 黄金向量覆盖六个标量重载，共 89 个固定输入。
-公式契约见 [契约索引](../docs/public/spec/README.md#核心与基础公式)。
+公式契约见 [契约索引](../docs/public/spec/README.md#算法与基础公式)。
 validate_kinematic_math 借 Fraction 逐项核对 float32/float64；固定输入、所有中间量及结果
 均为精确可表示的二进制有理数，dev=0，使用 tol=0。输入不由 C++ 或 oracle 输出生成。
 黄金读取器拒绝未知/非整数操作编号和零分母；该向量只验证公式，完整在线规划器尚未验收。
@@ -193,11 +193,11 @@ rate 变化 span、rate_at 和两个 duration；所有缺陷实际编译成功�
 gen_golden 的夹具直接指定解析阶段时长，不调用规划算法求输入或期望；
 refctl.prescribed_trapezoid 用 rate 面积积分，validate_prescribed_trapezoid 借 Fraction
 独立验证端点、各段 rate/accel 上限及每个采样。全部结果精确可表示，dev=0、tol=0；
-C++ 同时核对阶段时长、总时长与参考三通道，零初始 rate 另验证默认重载。
+C++ 同时核对阶段时长、总时长与参考三通道，零初始 rate 另验证省略参数调用。
 此验收范围不覆盖所有带无理数峰值的输入，也不代表完整在线规划器或数值检查层已完成。
 
 trapezoid_state_test 覆盖同目标非零 rate 的初态/平移性质和两种策略的边界；
-两个独立翻译单元共同使用 planner 头及 decide_target，编译/链接验证声明完整与无重复定义。
+两个独立翻译单元共同使用 Solver 头及 decide_target，编译/链接验证声明完整与无重复定义。
 test_trapezoid_mutations 先验证正常回归，再编译七个单处缺陷，覆盖制动公式参数、静止判定、
 停止点方向、有符号跨度、旁路相等/反向边界和策略选择；编译失败不算检出。
 脚本的源码锚点失效时明确报错；GCC/Clang C++17 的 CI 均运行它。
