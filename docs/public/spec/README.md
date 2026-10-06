@@ -55,7 +55,7 @@ generated: false
 
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 已有独立输入检查、制动条件判断与单次目标决策，完整运行编排和公式/结果数值检查尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入与轨迹结构检查、制动条件判断与单次目标决策，完整运行编排、公式数值保护与参考求值检查尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -66,7 +66,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
-| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；独立函数尚未接入在线 Solver |
+| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；独立函数尚未接入在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -94,6 +94,22 @@ rate 恰好等于正负上限合法；正负零 dt 均非法。正有限次正�
 但通过仅表示基本输入条件成立，不保证后续运算可表示、轨迹有效或时间累加安全。
 两个检查实现均拒绝 fast-math 与 finite-math-only 编译模式，避免有限性判断被优化掉。
 decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚未自动调用这批检查。
+
+### 轨迹结构检查
+
+`check::validate_profile_structure(profile)` 返回 SolverError；以下条件全部成立时为 none，
+否则为 numerical_failure，不修改轨迹或静默修正字段：
+
+- target_、duration_ 及三个阶段的 phase_start_ 的 value_/rate_/accel_、阶段 duration_ 均有限。
+- 总时长和每个阶段时长均非负；允许零时长，包括正负零，任意有限负时长均拒绝。
+- 从零开始按 phase_ 的顺序进行 float 时长累加，每步结果有限，最后结果与 duration_ 精确相等。
+
+顺序累加与 construct_profile 当前的三段求和顺序一致；不使用误差容差，
+外部构造的轨迹若按另一种加法分组得到不同总时长也会被拒绝。
+该实现同样拒绝 fast-math 与 finite-math-only 编译模式。
+检查只证明存储字段和时长关系满足上述条件；不证明公式中间量安全、导数限幅、阶段连续、终点匹配或求值结果有限。
+已知自然停止点舍入导致的负阶段时长会被显式拒绝，原有 core 数值边界仍未修复。
+该函数尚未接入 decide_target、Planner 或在线 Solver。
 
 ### 算法与基础公式
 

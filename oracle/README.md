@@ -207,4 +207,11 @@ trapezoid_checks_test 使用独立分类的 IEEE-754 固定值、标准浮点极
 验证错误类别、包含等号的边界和配置输入不变性；期望来自契约谓词的解析分类，不比较近似数值，不使用容差。
 test_trapezoid_check_mutations 验证 17 个实际编译成功的单处缺陷均由该回归检出，
 另检查三个头的独立包含以及两个实现各自对 fast-math/finite-math-only 的编译拒绝；CI 在 GCC/Clang C++17 下运行。
-这些验证不需要改动数值 oracle，也不代表公式/结果检查或在线 Solver 已验收。
+这些验证不需要改动数值 oracle，也不代表完整公式/结果检查或在线 Solver 已验收。
+
+轨迹结构检查的条件与限制见 [轨迹结构检查](../docs/public/spec/README.md#轨迹结构检查)。
+trapezoid_profile_test 独立指定解析轨迹与字段损坏输入，不调用 Planner 或辅助实现生成输入；
+验证每个阶段/字段、零和负时长、次正规数、浮点极值、总时长邻接差异、累加溢出、加法顺序与输入不变性。
+错误期望来自契约谓词，解析夹具的阶段值由 rate 面积推导，加法舍入例由 float32 的 24 位有效精度推导，无近似数值容差。
+test_trapezoid_profile_mutations 在 GCC/Clang C++17 下验证 12 个实际编译成功的单处缺陷均由该回归检出，
+另检查头文件独立包含和 fast-math/finite-math-only 模式拒绝；结构验收不替代完整数值保护或在线 Solver 验收。

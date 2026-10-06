@@ -63,6 +63,7 @@ int main() {
 #include <planning/trapezoid/solver/solver.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
 #include <planning/trapezoid/solver/check/input.hpp>
+#include <planning/trapezoid/solver/check/profile.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
@@ -73,12 +74,14 @@ int main() {
     const auto initial = tp::check::validate_initial_state(0.0f, 1.0f, {2.0f, 1.0f});
     const auto target = tp::check::validate_target(0.25f);
     const auto dt = tp::check::validate_dt(0.125f);
+    const auto profile = tp::check::validate_profile_structure(tp::RateTrapezoidProfile{});
     (void)output;
     (void)decision;
     (void)configuration;
     (void)initial;
     (void)target;
     (void)dt;
+    (void)profile;
     return 0;
 }
 """,
