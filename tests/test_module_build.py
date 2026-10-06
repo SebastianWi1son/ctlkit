@@ -30,12 +30,23 @@ int main() {
 """,
     "signal": """
 #include <signal/lpf.hpp>
+#include <signal/solver/check/input.hpp>
 #include <signal/ramp.hpp>
 #include <signal/deadzone.hpp>
 int main() {
     ctl::signal::LPF filter(0.125f);
     ctl::signal::Ramp ramp(1.0f);
     ctl::signal::Deadzone deadzone;
+    const auto config = ctl::signal::check::validate_configuration_finite(0.125f);
+    const auto input = ctl::signal::check::validate_input(0.5f);
+    const auto state = ctl::signal::check::validate_state(0.0f);
+    const auto dt = ctl::signal::check::validate_dt(0.125f);
+    const auto checked_output = ctl::signal::check::validate_output(0.5f);
+    (void)config;
+    (void)input;
+    (void)state;
+    (void)dt;
+    (void)checked_output;
     filter.reset();
     ramp.reset();
     const float filtered = filter.calc(0.5f, 0.125f);

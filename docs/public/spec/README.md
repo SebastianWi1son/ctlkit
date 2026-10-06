@@ -53,6 +53,25 @@ generated: false
 | `SmoothPlanner` | [smooth_planner.md](smooth_planner.md) | 同上（`set_state` 由 cyclotron 侧补齐） | 对齐/模式切换需要 bompless |
 | `Deadzone` | [deadzone.md](deadzone.md) | cyclotron/foc（源自 lunokhod） | 唯一无状态组件；软/硬两模式；`range<=0` 直通 |
 
+## Signal 独立检查
+
+SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl::signal::check`，公开头 `<signal/solver/check/input.hpp>`。
+实现按既有模块布局放在 signal/src/solver/check，signal 不依赖 planning 或 PID；原有组件头和类型身份保持。
+
+| 函数 | 检查条件 | 失败类别 |
+|---|---|---|
+| validate_configuration_finite(value_config) | 单个配置标量有限，仅检查表示性 | invalid_configuration |
+| validate_input(value_input) | 输入有限 | invalid_input |
+| validate_state(value_state) | 待注入/已知状态标量有限 | invalid_state |
+| validate_dt(dt) | 有限且严格为正 | invalid_dt |
+| validate_output(value_output) | 候选输出有限 | numerical_failure |
+
+通过返回 none，有限性函数均允许正负零、次正规数和有限负值；dt 不设额外大小门槛，正负零均拒绝。
+配置有限性通过不代表特定组件的配置语义有效；本批不定义负 Tf 或负 max_rate 的错误分类。
+零配置与 Deadzone 的负 range 行为保持各组件契约。检查不修改输入、不读取组件私有状态、不钳位或回退，拒绝 fast-math/finite-math-only。
+调用方可在构造、状态注入、计算或发布候选值前显式使用；LPF/Ramp/Deadzone/SmoothPlanner 的原有 calc、reset 和 set_state 尚未接入这些检查。
+因此新增入口不能代替调用方状态管理，也不能宣称既有原语已自动具备数值保护。
+
 ## 梯形轨迹（开发中）
 
 纯算法 Planner 已实现；Solver 已有独立输入、规划基础数值、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。

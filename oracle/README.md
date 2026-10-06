@@ -238,3 +238,8 @@ test_trapezoid_plan_timing_mutations 验证 13 个实际编译成功的缺陷均
 trapezoid_evaluate_numerics_test 使用固定参考与时间，以零恒等式、二进制指数范围判定各运算是否可表示，无近似数值容差。
 独立结构夹具覆盖三段选择、边界/局部时间、跳过零阶段、未使用阶段和终点保持；极值测试覆盖输入异常、乘法/最终值/最终 rate 溢出、相消与允许的次正规数舍入，并比较输入字节不变性。
 test_trapezoid_evaluate_numerics_mutations 验证 11 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
+
+Signal 独立检查见 [对应契约](../docs/public/spec/README.md#signal-独立检查)。
+signal_checks_test 使用 13 个独立 IEEE-754 分类输入，逐项检查配置/输入/状态/dt/输出的精确错误类别，不比较近似数值，无容差。
+有限负配置被允许只说明该入口检查有限性，不为尚未定案的配置符号策略背书。
+test_signal_check_mutations 验证 13 个实际编译成功的缺陷均被检出，覆盖有限性/符号/零边界和错误分类，另验公开头独立包含及不安全数学模式拒绝；CI 在 GCC/Clang C++17 下运行。

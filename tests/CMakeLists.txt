@@ -48,3 +48,7 @@ add_test(NAME trapezoid_plan_timing COMMAND trapezoid_plan_timing_test)
 add_executable(trapezoid_evaluate_numerics_test trapezoid_evaluate_numerics_test.cpp)
 target_link_libraries(trapezoid_evaluate_numerics_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_evaluate_numerics COMMAND trapezoid_evaluate_numerics_test)
+
+add_executable(signal_checks_test signal_checks_test.cpp)
+target_link_libraries(signal_checks_test PRIVATE ctlkit::signal)
+add_test(NAME signal_checks COMMAND signal_checks_test)
