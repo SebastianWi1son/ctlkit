@@ -68,6 +68,7 @@ planner 头引用 core 头；core 头不引用 planner 头。planner 声明仍�
 
 用户回填中的 `planning/inc/planning/trapezoid/core/core.cpp` 已列入 `ctlkit::planning`
 的构建输入；头文件也列入目标供编辑器显示，不作为独立翻译单元编译。
+顶层 CMake 配置开启编译数据库导出，生成的编译命令文件用于编辑器获取 include 路径和 C++17 配置。
 
 ### 核心与基础公式
 
