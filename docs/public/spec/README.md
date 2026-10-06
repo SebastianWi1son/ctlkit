@@ -67,7 +67,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
 | solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；独立函数尚未接入在线 Solver |
-| solver/check/plan_numerics.hpp/.cpp | validate_plan_base_numerics 检查规划基础中间量，尚未接入 Planner 或在线 Solver |
+| solver/check/plan_numerics.hpp/.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -138,6 +138,16 @@ elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid
 拒绝 fast-math 与 finite-math-only 编译模式。
 通过仅覆盖上述基础量，不保证平方根分支、阶段时长或阶段求值的全部中间量安全，也不保证一般相消误差、连续性或零时刻严格保留初态。
 该检查尚未自动接入 decide_target、Planner 或在线 Solver，既有纯算法调用前提保持。
+
+### 规划时长数值检查
+
+`check::validate_plan_timing_numerics(start, target, constraints, rate_initial)` 要求输入与 validate_plan_base_numerics 已通过，返回 none 或 numerical_failure。
+静止路径提前通过；其余按 core 的停止点方向与三角形/巡航分支检查：
+三角形分支的峰值跨度和平方根被开方量有限且非负，非零峰值跨度不得完全下溢为零被开方量；
+三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
+允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
+实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，尚未接入 Planner、decide_target 或在线 Solver。
+通过不保证阶段构造/求值中间量安全或轨迹精度；N10 的负时长会被拒绝，core 问题仍未修复。
 
 ### 算法与基础公式
 

@@ -227,3 +227,9 @@ trapezoid_plan_numerics_test 使用独立选定的二进制幂及 IEEE-754 极�
 覆盖静止旁路、移动同值目标、跨度/平方/分母/商/累加的异常、次正规数边界、正负初始 rate 和输入不变性；不调用 Planner 或被测输出生成输入。
 test_trapezoid_plan_numerics_mutations 在 GCC/Clang C++17 下验证 14 个实际编译成功的单处缺陷均由回归检出，
 另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；本批未修改数值 oracle，基础验收不替代完整公式或在线 Solver 验收。
+
+规划时长检查见 [规划时长数值检查](../docs/public/spec/README.md#规划时长数值检查)。
+trapezoid_plan_timing_test 的固定输入借二进制有理数与指数范围分类，无数值容差；
+覆盖双向三角形/巡航、等号、静止、非零初态/反向/同值/自然停止、被开方量下溢、阶段和总时长溢出及 N10 拒绝。
+测试先确认基础前提，输入不由 core 或检查器生成；检测 N10 不代表修复。
+test_trapezoid_plan_timing_mutations 验证 13 个实际编译成功的缺陷均被检出，另验独立包含和不安全数学模式拒绝；CI 在 GCC/Clang C++17 下运行。

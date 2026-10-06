@@ -9,8 +9,7 @@
 
 namespace ctl::planning::trapezoid::check {
 
-SolverError validate_plan_base_numerics(
-    float start, float target,
+SolverError validate_plan_base_numerics(float start, float target,
     const RateTrapezoidConstrains &constraints,
     float rate_initial) {
 

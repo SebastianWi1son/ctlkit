@@ -40,3 +40,7 @@ file(GLOB CTLKIT_GOLDEN_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/golden
 add_executable(golden_test golden_test.cpp)
 target_link_libraries(golden_test PRIVATE ctlkit::ctl)
 add_test(NAME golden COMMAND golden_test ${CTLKIT_GOLDEN_CSV})
+
+add_executable(trapezoid_plan_timing_test trapezoid_plan_timing_test.cpp)
+target_link_libraries(trapezoid_plan_timing_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_plan_timing COMMAND trapezoid_plan_timing_test)

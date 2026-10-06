@@ -89,6 +89,8 @@ int main() {
     (void)profile;
     (void)elapsed;
     (void)reference;
+    const auto timing = tp::check::validate_plan_timing_numerics(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f);
+    (void)timing;
     (void)numerics;
     return 0;
 }

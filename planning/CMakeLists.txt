@@ -8,6 +8,7 @@ add_library(ctl_planning STATIC
     trapezoid/solver/check/input.cpp
     trapezoid/solver/check/profile.cpp
     trapezoid/solver/check/evaluate.cpp
+    trapezoid/solver/check/plan_timing.cpp
     trapezoid/solver/check/plan_numerics.cpp
     trapezoid/solver/solve/target_decision.cpp
     smooth_planner.hpp
