@@ -1,5 +1,6 @@
 add_library(ctl_planning STATIC
     src/smooth_planner.cpp
+    src/trapezoid/planner/trapezoid_planner.cpp
     inc/planning/trapezoid/core/core.cpp
     inc/planning/trapezoid/core/math.hpp
     inc/planning/trapezoid/core/trapezoid_core.hpp

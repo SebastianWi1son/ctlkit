@@ -30,10 +30,9 @@ class RateTrapezoidCore {
 public:
     // Starts and finishes at zero rate.
     [[nodiscard]] static RateTrapezoidProfile plan(float start, float target, const RateTrapezoidConstrains &constrains);
-    // Finishes at zero rate; acceleration may jump.
+    // Finishes at zero rate; target crossing is allowed and acceleration may jump.
     // Requires finite inputs, positive limits and representable arithmetic.
-    // Initial rate must be within the rate limit and allow braking to the target.
-    // Equal start and target require zero start_rate.
+    // Initial rate must be within the rate limit.
     [[nodiscard]] static RateTrapezoidProfile plan(float start, float target, const RateTrapezoidConstrains &constrains, float start_rate);
     // elapsed must be finite and nonnegative.
     [[nodiscard]] static ReferenceState evaluate(const RateTrapezoidProfile &profile, float elapsed);

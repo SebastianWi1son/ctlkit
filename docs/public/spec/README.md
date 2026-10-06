@@ -56,15 +56,16 @@ generated: false
 ## 梯形轨迹（开发中）
 
 这部分正在开发，核心已列入构建；完整规划器与运行时检查尚未实现，不属于上表已验收组件。
-所有梯形轨迹类型位于 `ctl::planning::trapezoid`；core 与 planner 是职责分组，不另建层级命名空间。
+公开梯形轨迹类型位于 `ctl::planning::trapezoid`；core 与 planner 是职责分组，不另建公开层级命名空间。
 
 | 分组 / 头文件 | 内容 |
 |---|---|
 | core / `planning/inc/planning/trapezoid/core/trapezoid_core.hpp` | 当前包含 `ReferenceState`、`RateTrapezoidConstrains`、`Phase`、`RateTrapezoidProfile` 及 `RateTrapezoidCore::plan`、`evaluate` 声明 |
-| planner / `planning/inc/planning/trapezoid/planner/trapezoid_planner.hpp` | 原有错误码、调用结果及 `TrapezoidPlanner` 声明；保留上层空间，本批不实现 |
+| planner / `planning/inc/planning/trapezoid/planner/trapezoid_planner.hpp` | BrakingPolicy、TargetDecision 与 decide_target 声明；保留完整 TrapezoidPlanner 的声明空间 |
 
-planner 头引用 core 头；core 头不引用 planner 头。planner 声明仍保留旧类型名和
-`clac` 拼写，尚待后续同步，本批不补充上层算法。
+planner 头引用 core 头；core 头不引用 planner 头。decide_target 的定义位于
+`planning/src/trapezoid/planner/trapezoid_planner.cpp`，制动不足判断在匿名 namespace 内。
+完整 TrapezoidPlanner 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
 
 用户回填中的 `planning/inc/planning/trapezoid/core/core.cpp` 已列入 `ctlkit::planning`
 的构建输入；头文件也列入目标供编辑器显示，不作为独立翻译单元编译。
@@ -80,9 +81,10 @@ planner 头引用 core 头；core 头不引用 planner 头。planner 声明仍�
 到达或超过总时长返回 target、零 rate 和零 accel。零变化量的合法静止输入产生零时长轨迹。
 
 核心调用方须保证输入有限、max_rate/max_accel 为正、起始 rate 绝对值不超过 max_rate，
-所有内部运算可表示。朝向目标时，total_span 至少为 start_rate²/(2·max_accel)；
-start 等于 target 时要求 start_rate 为零。evaluate 要求 elapsed 有限且非负。
-核心不执行运行时检查；目标近到无法按约束制动的输入不在本批契约内，其处理策略尚未定案。
+所有内部运算可表示。evaluate 要求 elapsed 有限且非负。
+核心允许越过目标后返回：方向由目标相对自然停止点的位置决定；第一恒 accel 段可以
+先减速到零再反向加速，仍使用三个 Phase。start 等于 target 且 rate 非零时也需要制动返回。
+核心不执行运行时检查；NaN/Inf、非法约束、越限初始 rate 和不能表示的内部运算不在本批有效输入域内。
 
 基础公式位于 `planning/inc/planning/trapezoid/core/math.hpp`，作用域为
 `ctl::planning::trapezoid::math`；它不依赖 Phase、轨迹、检查层或运行状态。
@@ -104,3 +106,20 @@ math 不做钳位或默认值回退。core.cpp 的匿名 namespace 内，calcula
 三角形/梯形并求阶段时长，evaluate_phase_reference 求单段参考，construct_next_phase 衔接
 相邻阶段，construct_profile 组装完整三段轨迹。plan 保留静止处理、方向换算和组织调用。
 本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
+
+### 制动不足的目标选择
+
+`decide_target(start, request, constraints, start_rate, policy)` 是无状态的单次目标选择入口，
+输入必须满足 core 的前提，policy 必须为声明的枚举值。它不负责时间推进、退出旧轨迹或重新初始化。
+
+| BrakingPolicy | 行为 |
+|---|---|
+| cross_and_return | 总是调用 core 生成轨迹；制动不足时越过目标后返回 |
+| bypass | 当 rate 非零、目标在当前变化方向上且 remaining_span 严格小于 rate²/(2·max_accel) 时旁路，否则正常规划 |
+
+制动跨度恰好相等时仍规划；零 rate 的近目标和当前变化方向背后的目标不触发旁路。
+同值目标且非零 rate 属于制动不足，bypass 可以旁路；cross_and_return 则规划返回。
+TargetDecision 的 request_ 始终保留输入；planned 模式的 issue_ 为 none，profile_ 可用；
+bypassed 模式的 issue_ 为 insufficient_braking_span，调用方直接使用 request_，不得求值 profile_。
+旁路不提供规划导数，也不承诺 value/rate 连续或 rate/accel 上限。
+调用方负责清理旧轨迹、报告旁路原因，以及明确后续恢复规划的参考起点和 rate；本批不擅自指定该状态策略。
