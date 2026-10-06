@@ -215,3 +215,9 @@ trapezoid_profile_test 独立指定解析轨迹与字段损坏输入，不调用
 错误期望来自契约谓词，解析夹具的阶段值由 rate 面积推导，加法舍入例由 float32 的 24 位有效精度推导，无近似数值容差。
 test_trapezoid_profile_mutations 在 GCC/Clang C++17 下验证 12 个实际编译成功的单处缺陷均由该回归检出，
 另检查头文件独立包含和 fast-math/finite-math-only 模式拒绝；结构验收不替代完整数值保护或在线 Solver 验收。
+
+参考求值检查的条件与限制见 [参考求值检查](../docs/public/spec/README.md#参考求值检查)。
+trapezoid_evaluate_test 使用独立分类的 12 个 IEEE-754 输入检查 elapsed，并以三字段全部 1,728 种组合检查参考及输入不变性。
+期望来自契约谓词的解析分类，不由 Planner、求值器或被测输出生成，不使用近似数值容差。
+test_trapezoid_evaluate_mutations 在 GCC/Clang C++17 下验证 8 个实际编译成功的单处缺陷均由回归检出，
+另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；有限性验收不替代完整数值保护或在线 Solver 验收。

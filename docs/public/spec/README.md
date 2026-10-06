@@ -55,7 +55,7 @@ generated: false
 
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 已有独立输入与轨迹结构检查、制动条件判断与单次目标决策，完整运行编排、公式数值保护与参考求值检查尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入、轨迹结构与参考求值有限性检查、制动条件判断与单次目标决策，完整运行编排与公式数值保护尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -66,7 +66,7 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
-| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；独立函数尚未接入在线 Solver |
+| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；独立函数尚未接入在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -110,6 +110,17 @@ decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚�
 检查只证明存储字段和时长关系满足上述条件；不证明公式中间量安全、导数限幅、阶段连续、终点匹配或求值结果有限。
 已知自然停止点舍入导致的负阶段时长会被显式拒绝，原有 core 数值边界仍未修复。
 该函数尚未接入 decide_target、Planner 或在线 Solver。
+
+### 参考求值检查
+
+`check::validate_elapsed(elapsed)` 接受有限且非负的时间，允许正负零及超过轨迹总时长的有限值，
+不设置额外时间上限；非法时返回 numerical_failure，否则返回 none。
+elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid_dt 区分。
+`check::validate_reference(reference)` 接受 value_、rate_、accel_ 全部有限的参考，
+允许有限负值和零；任何字段非有限均返回 numerical_failure，否则返回 none。
+两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
+调用方应在 reference_at 前校验 elapsed，在发布候选状态前校验参考输出；这些函数尚未自动接入 Planner 或在线 Solver。
+输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
 
 ### 算法与基础公式
 

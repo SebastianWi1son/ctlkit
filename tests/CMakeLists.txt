@@ -22,6 +22,10 @@ add_executable(trapezoid_profile_test trapezoid_profile_test.cpp)
 target_link_libraries(trapezoid_profile_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_profile COMMAND trapezoid_profile_test)
 
+add_executable(trapezoid_evaluate_test trapezoid_evaluate_test.cpp)
+target_link_libraries(trapezoid_evaluate_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_evaluate COMMAND trapezoid_evaluate_test)
+
 # Namespace ownership and interface checks run in every compiler/standard job.
 add_executable(namespace_test namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE ctlkit::ctl)
