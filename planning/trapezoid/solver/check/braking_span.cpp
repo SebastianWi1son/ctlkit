@@ -1,5 +1,5 @@
 #include "braking_span.hpp"
-#include "planning/trapezoid/planner/math/math.hpp"
+#include "planning/trapezoid/core/math/math.hpp"
 
 #include <cmath>
 

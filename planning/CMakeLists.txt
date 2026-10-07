@@ -1,11 +1,11 @@
 add_library(ctl_planning STATIC
-    smooth_planner/smooth_planner.cpp
+    smooth_planner/core/smooth_planner.cpp
     smooth_planner/solver/check/checks.cpp
     smooth_planner/solver/check/checks.hpp
     smooth_planner/solver/contracts/stage_values.hpp
-    trapezoid/planner/planner.cpp
-    trapezoid/planner/plan/profile_construction.cpp
-    trapezoid/planner/evaluate/phase_reference.cpp
+    trapezoid/core/planner.cpp
+    trapezoid/core/plan/profile_construction.cpp
+    trapezoid/core/evaluate/phase_reference.cpp
     trapezoid/solver/check/braking_span.cpp
     trapezoid/solver/check/configuration.cpp
     trapezoid/solver/check/input.cpp
@@ -15,15 +15,14 @@ add_library(ctl_planning STATIC
     trapezoid/solver/check/plan_timing.cpp
     trapezoid/solver/check/plan_numerics.cpp
     trapezoid/solver/solve/target_decision.cpp
-    smooth_planner.hpp
-    smooth_planner/smooth_planner.hpp
-    trapezoid/planner/contracts/reference_state.hpp
-    trapezoid/planner/contracts/constraints.hpp
-    trapezoid/planner/contracts/profile.hpp
-    trapezoid/planner/math/math.hpp
-    trapezoid/planner/planner.hpp
-    trapezoid/planner/plan/profile_construction.hpp
-    trapezoid/planner/evaluate/phase_reference.hpp
+    smooth_planner/core/smooth_planner.hpp
+    trapezoid/core/contracts/reference_state.hpp
+    trapezoid/core/contracts/constraints.hpp
+    trapezoid/core/contracts/profile.hpp
+    trapezoid/core/math/math.hpp
+    trapezoid/core/planner.hpp
+    trapezoid/core/plan/profile_construction.hpp
+    trapezoid/core/evaluate/phase_reference.hpp
     trapezoid/solver/contracts/policy.hpp
     trapezoid/solver/contracts/error.hpp
     trapezoid/solver/contracts/result.hpp
@@ -40,4 +39,4 @@ add_library(ctl_planning STATIC
 add_library(ctlkit::planning ALIAS ctl_planning)
 target_include_directories(ctl_planning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_features(ctl_planning PUBLIC cxx_std_17)
-target_link_libraries(ctl_planning PUBLIC ctlkit::signal)
+target_link_libraries(ctl_planning PUBLIC ctlkit::signal ctlkit::shared)

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "planning/trapezoid/planner/contracts/constraints.hpp"
+#include "planning/trapezoid/core/contracts/constraints.hpp"
 
 namespace ctl::planning::trapezoid::check {
 

@@ -9,18 +9,18 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "planning/trapezoid/solver/check"
 SOURCE = CHECK / "evaluate.cpp"
 MUTATIONS = (
-    ("elapsed finite", "!std::isfinite(elapsed)", "false"),
+    ("elapsed finite", "!predicates::is_finite(elapsed)", "false"),
     ("negative elapsed", "elapsed < 0.0f", "false"),
     ("zero elapsed", "elapsed < 0.0f", "elapsed <= 0.0f"),
     ("elapsed error",
-     "if (!std::isfinite(elapsed) || elapsed < 0.0f) {\n        return SolverError::numerical_failure;",
-     "if (!std::isfinite(elapsed) || elapsed < 0.0f) {\n        return SolverError::invalid_dt;"),
-    ("reference value finite", "!std::isfinite(reference.value_)", "false"),
-    ("reference rate finite", "!std::isfinite(reference.rate_)", "false"),
-    ("reference accel finite", "!std::isfinite(reference.accel_)", "false"),
+     "if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {\n        return SolverError::numerical_failure;",
+     "if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {\n        return SolverError::invalid_dt;"),
+    ("reference value finite", "!predicates::is_finite(reference.value_)", "false"),
+    ("reference rate finite", "!predicates::is_finite(reference.rate_)", "false"),
+    ("reference accel finite", "!predicates::is_finite(reference.accel_)", "false"),
     ("reference error",
-     "|| !std::isfinite(reference.accel_)) {\n        return SolverError::numerical_failure;",
-     "|| !std::isfinite(reference.accel_)) {\n        return SolverError::invalid_initial_state;"),
+     "|| !predicates::is_finite(reference.accel_)) {\n        return SolverError::numerical_failure;",
+     "|| !predicates::is_finite(reference.accel_)) {\n        return SolverError::invalid_initial_state;"),
 )
 
 

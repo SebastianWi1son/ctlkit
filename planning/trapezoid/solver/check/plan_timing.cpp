@@ -1,5 +1,6 @@
+#include "planning/shared/numeric_predicates.hpp"
 #include "plan_numerics.hpp"
-#include "planning/trapezoid/planner/math/math.hpp"
+#include "planning/trapezoid/core/math/math.hpp"
 
 #include <cmath>
 
@@ -34,8 +35,8 @@ SolverError validate_plan_timing_numerics(float start, float target,
     if (span_directed < span_full_rate) {
         const float span_peak = span_directed + span_initial_brake;
         const float rate_peak_square = constraints.max_accel_ * span_peak;
-        if (!std::isfinite(span_peak) || span_peak < 0.0f
-            || !std::isfinite(rate_peak_square) || rate_peak_square < 0.0f
+        if (!predicates::is_finite(span_peak) || span_peak < 0.0f
+            || !predicates::is_finite(rate_peak_square) || rate_peak_square < 0.0f
             || (span_peak != 0.0f && rate_peak_square == 0.0f)) {
             return SolverError::numerical_failure;
         }
@@ -50,10 +51,10 @@ SolverError validate_plan_timing_numerics(float start, float target,
     const float duration_brake = math::duration({rate_peak, 0.0f},
         -constraints.max_accel_);
     const float duration_total = duration_accel + duration_cruise + duration_brake;
-    if (!std::isfinite(duration_accel) || duration_accel < 0.0f
-        || !std::isfinite(duration_cruise) || duration_cruise < 0.0f
-        || !std::isfinite(duration_brake) || duration_brake < 0.0f
-        || !std::isfinite(duration_total) || duration_total <= 0.0f) {
+    if (!predicates::is_finite(duration_accel) || duration_accel < 0.0f
+        || !predicates::is_finite(duration_cruise) || duration_cruise < 0.0f
+        || !predicates::is_finite(duration_brake) || duration_brake < 0.0f
+        || !predicates::is_finite(duration_total) || duration_total <= 0.0f) {
         return SolverError::numerical_failure;
     }
     return SolverError::none;

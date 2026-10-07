@@ -17,6 +17,7 @@ endif()
 # 本 CMake 面向主机端：构建静态库 + 跑单测/示例。
 # 嵌入式下游消费方式见 README「下游消费方式」。
 
+add_subdirectory(common)
 add_subdirectory(signal)
 add_subdirectory(pid)
 add_subdirectory(planning)

@@ -31,7 +31,7 @@ target_link_libraries(trapezoid_plan_numerics_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_plan_numerics COMMAND trapezoid_plan_numerics_test)
 
 # Namespace ownership and interface checks run in every compiler/standard job.
-add_executable(namespace_test namespace_test.cpp)
+add_executable(namespace_test namespace_test.cpp public_header_probe.cpp)
 target_link_libraries(namespace_test PRIVATE ctlkit::ctl)
 
 # 黄金向量回归：期望值来自 oracle（tests/golden/*.csv），容差记录在 CSV 头部。
@@ -60,3 +60,7 @@ add_test(NAME signal_numerics COMMAND signal_numerics_test)
 add_executable(smooth_checks_test smooth_checks_test.cpp)
 target_link_libraries(smooth_checks_test PRIVATE ctlkit::planning)
 add_test(NAME smooth_checks COMMAND smooth_checks_test)
+
+add_executable(numeric_predicates_test numeric_predicates_test.cpp)
+target_link_libraries(numeric_predicates_test PRIVATE ctlkit::shared)
+add_test(NAME numeric_predicates COMMAND numeric_predicates_test)

@@ -72,26 +72,21 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 
 ```text
 ctlkit/
-├── pid/                     # inc/pid/ 与 src/
-├── signal/                  # 既有 inc/signal/ 公开头与 src/ 原语实现
-│   ├── inc/signal/solver/    # contracts/error.hpp 与 check/input、numerics 公开独立检查
-│   └── src/solver/check/    # 独立检查实现，不依赖 planning/PID
-├── planning/                # 按职责组织，头文件与实现并排
-│   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口
-│   ├── smooth_planner/      # 既有 core；solver/contracts 三层外部值，solver/check 组合检查
+├── common/                  # 全库基础设施与仅头 CMake 目标
+├── pid/                     # pid.hpp、pid_types.hpp、pid.cpp 与模块构建
+├── signal/                  # 按工具组件组织；保留模块构建
+│   ├── shared/              # 错误类型、基础输入检查与库级谓词引用
+│   ├── lpf/                 # core 与 solver/check
+│   ├── ramp/                # core 与 solver/check
+│   └── deadzone/            # core 与 solver/check
+├── planning/
+│   ├── shared/              # 库级谓词的模块作用域引用
+│   ├── smooth_planner/      # core 与 solver/contracts、solver/check
 │   └── trapezoid/
-│       ├── planner/
-│       │   ├── planner.hpp · .cpp # 唯一调用入口：plan_trajectory / reference_at
-│       │   ├── contracts/   # 参考状态、约束、Phase 与 Profile
-│       │   ├── plan/        # 方向、阶段时长与轨迹组装
-│       │   ├── evaluate/    # 单段参考求值
-│       │   └── math/        # 基础公式
-│       └── solver/
-│           ├── contracts/  # 策略、独立错误类型与结果
-│           ├── check/      # configuration/input 输入、plan_numerics/plan_timing 规划数值、profile 结构、evaluate/evaluate_numerics 求值及制动检查
-│           ├── solve/      # 单次目标选择编排
-│           └── solver.hpp  # 唯一调用入口；完整运行编排仍为预留
+│       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
+│       └── solver/          # contracts、check、solve，在线 solver.hpp 仍预留
 ├── version.hpp              # 版本唯一来源
+├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
 ├── scripts/                 # 文档门禁、本地 CI、下游副本比对
@@ -110,6 +105,11 @@ ctlkit/
 │   └── research/reference/  # 原址保留的只读第三方快照
 └── trash/                   # 带日期的旧文档归档
 ```
+
+模块内的头文件与实现同目录，不再设置 inc/src 或 models 中间层，也不设置纯转发的组件入口。
+core 保存算法及必要状态，不依赖 solver；solver 保存检查、策略和求解编排。
+Signal 与 SmoothPlanner 当前只有独立检查，没有新增完整 Solver；目录整理不代表新增执行能力。
+common 保存全库基础设施，模块 shared 保存同领域共用设施；模块谓词头保留命名空间别名声明，不复制库级实现。
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。
 梯形轨迹的 Planner 与 Solver 实现范围见契约索引的开发中说明。

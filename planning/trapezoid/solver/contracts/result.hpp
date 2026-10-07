@@ -1,6 +1,6 @@
 #pragma once
 
-#include "planning/trapezoid/planner/contracts/profile.hpp"
+#include "planning/trapezoid/core/contracts/profile.hpp"
 #include "error.hpp"
 
 namespace ctl::planning::trapezoid {

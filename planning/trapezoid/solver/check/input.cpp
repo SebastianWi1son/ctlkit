@@ -1,3 +1,4 @@
+#include "planning/shared/numeric_predicates.hpp"
 #include "input.hpp"
 
 #include <cmath>
@@ -9,8 +10,8 @@
 namespace ctl::planning::trapezoid::check {
 
 SolverError validate_initial_state(float value, float rate, const RateTrapezoidConstrains &constraints) {
-    if (!std::isfinite(value)
-        || !std::isfinite(rate)
+    if (!predicates::is_finite(value)
+        || !predicates::is_finite(rate)
         || std::fabs(rate) > constraints.max_rate_) {
         return SolverError::invalid_initial_state;
     }
@@ -18,7 +19,7 @@ SolverError validate_initial_state(float value, float rate, const RateTrapezoidC
 }
 
 SolverError validate_target(float target) {
-    if (!std::isfinite(target)) {
+    if (!predicates::is_finite(target)) {
         return SolverError::invalid_target;
     }
 
@@ -26,7 +27,7 @@ SolverError validate_target(float target) {
 }
 
 SolverError validate_dt(float dt) {
-    if (!std::isfinite(dt) || dt <= 0.0f) {
+    if (!predicates::is_finite(dt) || dt <= 0.0f) {
         return SolverError::invalid_dt;
     }
 

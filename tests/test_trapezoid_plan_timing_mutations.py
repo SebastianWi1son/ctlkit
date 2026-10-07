@@ -15,7 +15,7 @@ MUTATIONS = [
     ('acceleration sign', SOURCE, 'duration_accel < 0.0f', 'false'),
     ('zero acceleration allowed', SOURCE, 'duration_accel < 0.0f', 'duration_accel <= 0.0f'),
     ('brake sign', SOURCE, '-constraints.max_accel_);\n    const float duration_total', 'constraints.max_accel_);\n    const float duration_total'),
-    ('total overflow', SOURCE, '!std::isfinite(duration_total)', 'std::isnan(duration_total)'),
+    ('total overflow', SOURCE, '!predicates::is_finite(duration_total)', 'std::isnan(duration_total)'),
 ]
 
 if __name__ == '__main__':

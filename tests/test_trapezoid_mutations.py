@@ -6,9 +6,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "planning/trapezoid/planner/planner.cpp"
-HELPERS = ROOT / "planning/trapezoid/planner/plan/profile_construction.cpp"
-PHASE = ROOT / "planning/trapezoid/planner/evaluate/phase_reference.cpp"
+CORE = ROOT / "planning/trapezoid/core/planner.cpp"
+HELPERS = ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"
+PHASE = ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"
 CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.cpp"
 PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.cpp"
 MUTATIONS = (
@@ -44,8 +44,6 @@ def main():
     if not fixtures:
         raise RuntimeError("No committed trapezoid fixtures")
     flags = [args.cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror"]
-    for module in ("signal", "pid"):
-        flags += ["-I", ROOT / module / "inc"]
     flags += ["-I", ROOT]
     for directory in dict.fromkeys(path.parent for path in sources):
         flags += ["-I", directory]
@@ -59,7 +57,7 @@ def main():
                 command += [ROOT / "tests/trapezoid_state_test.cpp", ROOT / "tests/trapezoid_header_probe.cpp"]
                 inputs = []
             else:
-                command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/smooth_planner.cpp",
+                command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/core/smooth_planner.cpp",
                             args.build_dir / "pid/libctl_pid.a", args.build_dir / "signal/libctl_signal.a"]
                 inputs = fixtures
             compiled = run(command + ["-o", executable])

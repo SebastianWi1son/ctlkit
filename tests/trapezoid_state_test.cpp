@@ -1,5 +1,5 @@
 #include <planning/trapezoid/solver/solver.hpp>
-#include <planning/trapezoid/planner/planner.hpp>
+#include <planning/trapezoid/core/planner.hpp>
 
 #include <cstdio>
 #include <initializer_list>

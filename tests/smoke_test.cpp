@@ -6,11 +6,11 @@
 //
 // 注意：本文件中的断言即当前行为契约的可执行版本；行为变更时必须同步改这里。
 
-#include <signal/deadzone.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
 #include <pid/pid.hpp>
-#include <signal/lpf.hpp>
-#include <signal/ramp.hpp>
-#include <planning/smooth_planner.hpp>
+#include <signal/lpf/core/lpf.hpp>
+#include <signal/ramp/core/ramp.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
 
 #include <cmath>
 #include <cstdio>

@@ -4,7 +4,7 @@ generated: false
 ---
 # PID — 行为契约
 
-> 源码：`pid/inc/pid/pid.hpp`（类）+ `pid/inc/pid/pid_types.hpp`（配置/端口/观测类型）+ `pid/src/pid.cpp`
+> 源码：`pid/pid.hpp`（类）+ `pid/pid_types.hpp`（配置/端口/观测类型）+ `pid/pid.cpp`
 > 血缘：lunokhod `control/wheel` → cyclotron `foc::algo::PID` → ctlkit `ctl::pid::PID`（库化时行为未变，M0 起按本文件演进）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.4（该文档已随本库独立而退役）；精确定义**以本文为准**
 

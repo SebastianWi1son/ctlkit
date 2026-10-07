@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "pid/src/pid.cpp"
+SOURCE = ROOT / "pid/pid.cpp"
 
 
 def main():
@@ -116,7 +116,7 @@ def main():
         "negative CI assumes symmetry": ("base_output <= range.lower_", "base_output <= -range.upper_", 1),
         "positive CI assumes symmetry": ("base_output >= range.upper_", "base_output >= -range.lower_", 1),
     })
-    header = (ROOT / "pid/inc/pid/pid_types.hpp").read_text()
+    header = (ROOT / "pid/pid_types.hpp").read_text()
     header_mutants = {
         "output symmetric argument": ("return out_range(-magnitude, magnitude);", "return out_range(-magnitude, 2 * magnitude);", 1),
         "integral symmetric argument": ("return i_range(-magnitude, magnitude);", "return i_range(-magnitude, 2 * magnitude);", 1),
@@ -147,9 +147,9 @@ def main():
         header_path.parent.mkdir(parents=True)
         header_path.write_text(header)
         base = [args.cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I" + str(temp / "inc"), "-I" + str(ROOT / "pid/inc"), "-I" + str(ROOT / "signal/inc")]
+                "-I" + str(temp / "inc"), "-I" + str(ROOT)]
         command = base + [str(ROOT / "tests/pid_numeric_test.cpp"), str(unit),
-                          str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
+                          str(ROOT / "signal/lpf/core/lpf.cpp"), str(ROOT / "signal/ramp/core/ramp.cpp"),
                           "-o", str(binary)]
 
         def compile_and_run(text):
@@ -178,11 +178,11 @@ def main():
 
         golden = temp / "golden"
         golden_command = base + [str(ROOT / "tests/golden_test.cpp"), str(unit),
-            str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
-            str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/smooth_planner/smooth_planner.cpp"),
-            str(ROOT / "planning/trapezoid/planner/planner.cpp"),
-            str(ROOT / "planning/trapezoid/planner/plan/profile_construction.cpp"),
-            str(ROOT / "planning/trapezoid/planner/evaluate/phase_reference.cpp"),
+            str(ROOT / "signal/lpf/core/lpf.cpp"), str(ROOT / "signal/ramp/core/ramp.cpp"),
+            str(ROOT / "signal/deadzone/core/deadzone.cpp"), str(ROOT / "planning/smooth_planner/core/smooth_planner.cpp"),
+            str(ROOT / "planning/trapezoid/core/planner.cpp"),
+            str(ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"),
+            str(ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"),
             "-I" + str(ROOT), "-o", str(golden)]
         vectors = sorted(str(path) for path in (ROOT / "tests/golden").glob("pid_*.csv"))
         if not vectors:

@@ -1,3 +1,4 @@
+#include "planning/shared/numeric_predicates.hpp"
 #include "evaluate.hpp"
 
 #include <cmath>
@@ -10,7 +11,7 @@
 namespace ctl::planning::trapezoid::check {
 
 SolverError validate_elapsed(float elapsed) {
-    if (!std::isfinite(elapsed) || elapsed < 0.0f) {
+    if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {
         return SolverError::numerical_failure;
     }
 
@@ -18,9 +19,9 @@ SolverError validate_elapsed(float elapsed) {
 }
 
 SolverError validate_reference(const ReferenceState &reference) {
-    if (!std::isfinite(reference.value_)
-        || !std::isfinite(reference.rate_)
-        || !std::isfinite(reference.accel_)) {
+    if (!predicates::is_finite(reference.value_)
+        || !predicates::is_finite(reference.rate_)
+        || !predicates::is_finite(reference.accel_)) {
         return SolverError::numerical_failure;
     }
 

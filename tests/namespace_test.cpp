@@ -1,8 +1,8 @@
 #include <pid/pid.hpp>
-#include <signal/lpf.hpp>
-#include <signal/ramp.hpp>
-#include <signal/deadzone.hpp>
-#include <planning/smooth_planner.hpp>
+#include <signal/lpf/core/lpf.hpp>
+#include <signal/ramp/core/ramp.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
 
 #include <type_traits>
 #include <utility>

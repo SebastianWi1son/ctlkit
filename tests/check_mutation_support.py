@@ -15,7 +15,7 @@ def verify_suite(name, sources, tests, headers, mutations, guards, diagnostic):
     units = [ROOT / source for source in sources]
     originals = {source: (ROOT / source).read_text() for source in sources}
     flags = [args.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
-             '-I', str(ROOT), '-I', str(ROOT / 'signal/inc')]
+             '-I', str(ROOT)]
     for directory in sorted({str(unit.parent) for unit in units}):
         flags += ['-I', directory]
 

@@ -1,4 +1,4 @@
-#include <signal/solver/check/input.hpp>
+#include <signal/shared/input_checks.hpp>
 #include <cstdio>
 #include <limits>
 

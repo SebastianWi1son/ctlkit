@@ -1,7 +1,7 @@
 #pragma once
 
 #include "planning/smooth_planner/solver/contracts/stage_values.hpp"
-#include "signal/solver/contracts/error.hpp"
+#include "signal/shared/error.hpp"
 
 namespace ctl::planning::smooth::check {
 

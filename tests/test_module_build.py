@@ -8,10 +8,16 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 CONSUMERS = {
+    "shared": """
+#include <common/numeric_predicates.hpp>
+int main() {
+    return ctl::shared::is_finite(0.0f) ? 0 : 1;
+}
+""",
     "all": """
 #include <pid/pid.hpp>
-#include <signal/deadzone.hpp>
-#include <planning/smooth_planner.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <version.hpp>
 int main() {
     ctl::pid::PID controller(ctl::pid::Config{});
@@ -29,11 +35,13 @@ int main() {
 }
 """,
     "signal": """
-#include <signal/lpf.hpp>
-#include <signal/solver/check/input.hpp>
-#include <signal/solver/check/numerics.hpp>
-#include <signal/ramp.hpp>
-#include <signal/deadzone.hpp>
+#include <signal/lpf/core/lpf.hpp>
+#include <signal/shared/input_checks.hpp>
+#include <signal/lpf/solver/check/numerics.hpp>
+#include <signal/ramp/solver/check/numerics.hpp>
+#include <signal/deadzone/solver/check/input.hpp>
+#include <signal/ramp/core/ramp.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
 int main() {
     ctl::signal::LPF filter(0.125f);
     ctl::signal::Ramp ramp(1.0f);
@@ -77,7 +85,7 @@ int main() {
 }
 """,
     "planning": """
-#include <planning/smooth_planner/smooth_planner.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
@@ -146,11 +154,11 @@ def main():
         for module, source in CONSUMERS.items():
             workspace = Path(temporary) / module
             workspace.mkdir()
-            dependencies = ["signal"] if module not in ("signal", "all") else []
+            dependencies = ["signal"] if module not in ("signal", "all", "shared") else []
             modules = dependencies + [module]
             cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
             for name in modules:
-                directory = ROOT if name == "all" else ROOT / name
+                directory = ROOT if name == "all" else ROOT / ("common" if name == "shared" else name)
                 cmake += f'add_subdirectory("{directory}" "{name}")\n'
             cmake += "add_executable(consumer consumer.cpp)\n"
             target = "ctl" if module == "all" else module
