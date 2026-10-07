@@ -18,21 +18,24 @@ RateTrapezoidProfile RateTrapezoidPlanner::plan_trajectory(float start, float ta
         return profile;
     }
 
-    const float direction = detail::calculate_direction(span_target, start_rate, constrains);
-    const auto timing = detail::calculate_phase_timing(span_target * direction, start_rate * direction, constrains);
-    const float accel = direction * constrains.max_accel_;
+    const auto solution = detail::calculate_plan(start, target, start_rate, constrains);
+    const float accel = solution.direction_ * constrains.max_accel_;
 
-    return detail::construct_profile(target, {start, start_rate, accel}, timing);
+    return detail::construct_profile(target, {start, start_rate, accel}, solution.timing_);
 }
 
 ReferenceState RateTrapezoidPlanner::reference_at(const RateTrapezoidProfile &profile, float elapsed) {
     if (elapsed >= profile.duration_) { return {profile.target_, 0.0f, 0.0f}; }
     for (unsigned int i = 0; i < 2; ++i) {
         const auto &phase = profile.phase_[i];
-        if (elapsed < phase.duration_) { return detail::evaluate_phase_reference(phase, elapsed); }
+        if (elapsed < phase.duration_) {
+            return elapsed == 0.0f ? phase.phase_start_
+                : detail::evaluate_phase_reference(phase, elapsed);
+        }
         elapsed -= phase.duration_;
     }
-    return detail::evaluate_phase_reference(profile.phase_[2], elapsed);
+    return elapsed == 0.0f ? profile.phase_[2].phase_start_
+        : detail::evaluate_phase_reference(profile.phase_[2], elapsed);
 }
 
 

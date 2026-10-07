@@ -1,25 +1,27 @@
-"""Planning-time classification defects; expected categories are analytic."""
+"""Shared planning arithmetic classification and wrapper defects."""
 from check_mutation_support import verify_suite
 
 SOURCE = 'planning/trapezoid/solver/check/plan_timing.cpp'
+CORE = 'planning/trapezoid/core/plan/profile_construction.cpp'
 MUTATIONS = [
-    ('stationary path', SOURCE, 'span_target == 0.0f && rate_initial == 0.0f', 'false'),
-    ('moving same target', SOURCE, 'span_target == 0.0f && rate_initial == 0.0f', 'span_target == 0.0f'),
-    ('stop direction', SOURCE, 'span_target >= span_stop', 'span_target < span_stop'),
-    ('directed initial rate', SOURCE, 'rate_initial * direction', 'rate_initial'),
-    ('peak span addition', SOURCE, 'span_directed + span_initial_brake', 'span_directed - span_initial_brake'),
-    ('radicand multiplication', SOURCE, 'constraints.max_accel_ * span_peak', 'constraints.max_accel_ / span_peak'),
-    ('radicand underflow', SOURCE, 'span_peak != 0.0f && rate_peak_square == 0.0f', 'false'),
-    ('zero peak allowed', SOURCE, 'rate_peak_square < 0.0f', 'rate_peak_square <= 0.0f'),
-    ('cruise division', SOURCE, 'duration_cruise = math::duration(span_directed - span_full_rate,\n            constraints.max_rate_);', 'duration_cruise = (span_directed - span_full_rate) * constraints.max_rate_;'),
-    ('acceleration sign', SOURCE, 'duration_accel < 0.0f', 'false'),
-    ('zero acceleration allowed', SOURCE, 'duration_accel < 0.0f', 'duration_accel <= 0.0f'),
-    ('brake sign', SOURCE, '-constraints.max_accel_);\n    const float duration_total', 'constraints.max_accel_);\n    const float duration_total'),
-    ('total overflow', SOURCE, '!predicates::is_finite(duration_total)', 'std::isnan(duration_total)'),
+    ('result reversed', SOURCE, 'solution.numerics_valid_ ? SolverError::none : SolverError::numerical_failure',
+     'solution.numerics_valid_ ? SolverError::numerical_failure : SolverError::none'),
+    ('result ignored', SOURCE, 'solution.numerics_valid_ ? SolverError::none : SolverError::numerical_failure',
+     '(static_cast<void>(solution), SolverError::none)'),
+    ('rate lost', SOURCE, 'start, target, rate_initial, constraints', 'start, target, 0.0f * rate_initial, constraints'),
+    ('target lost', SOURCE, 'start, target, rate_initial, constraints', 'start, start + 0.0f * target, rate_initial, constraints'),
+    ('error category', SOURCE, 'SolverError::numerical_failure;', 'SolverError::invalid_target;'),
+    ('stationary path', CORE, 'value_start == value_target && rate_initial == 0.0f',
+     '(static_cast<void>(value_target), false)'),
+    ('moving same target', CORE, 'value_start == value_target && rate_initial == 0.0f', 'value_start == value_target'),
+    ('residual underflow rejected', CORE, 'least_bit_exponent(first) + least_bit_exponent(second) < -149',
+     'least_bit_exponent(first) + least_bit_exponent(second) < -1000'),
+    ('total overflow rejected', CORE, '!std::isfinite(duration_total)', 'std::isnan(duration_total)'),
 ]
 
 if __name__ == '__main__':
-    verify_suite('plan_timing', ['planning/trapezoid/solver/check/plan_numerics.cpp', SOURCE],
+    verify_suite('plan_timing', ['planning/trapezoid/solver/check/plan_numerics.cpp', SOURCE,
+                 CORE, 'planning/trapezoid/core/evaluate/phase_reference.cpp'],
                  ['tests/trapezoid_plan_timing_test.cpp'],
                  ['planning/trapezoid/solver/check/plan_numerics.hpp'], MUTATIONS, [SOURCE],
                  'Trapezoid checks require finite-value checks')

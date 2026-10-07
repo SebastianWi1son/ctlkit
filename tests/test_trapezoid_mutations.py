@@ -12,19 +12,45 @@ PHASE = ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"
 CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.cpp"
 PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.cpp"
 MUTATIONS = (
-    ("braking uses rate limit", HELPERS,
-     "math::RateChange{std::fabs(start_rate), 0.0f}, -max_accel)",
-     "math::RateChange{std::fabs(start_rate), 0.0f}, -max_rate)", "golden"),
+    ("braking uses rate limit", HELPERS, "duration_brake = rate_peak / accel_max;",
+     "duration_brake = rate_peak / rate_max;", "golden"),
     ("stationary ignores initial rate", CORE, "span_target == 0.0f && start_rate == 0.0f",
      "span_target == 0.0f && start == 0.0f", "state"),
-    ("direction ignores stopping point", HELPERS, "span_target >= span_stop", "span_target >= 0.0f * span_stop", "golden"),
-    ("crossing loses signed span", CORE, "span_target * direction, start_rate * direction",
-     "((span_target < 0.0f) ? -span_target : span_target), start_rate * direction", "golden"),
-    ("bypass rejects equality", CHECK, "span_remaining < span_brake", "span_remaining <= span_brake", "state"),
-    ("bypass rejects targets behind", CHECK, "span_remaining >= 0.0f && span_remaining < span_brake",
-     "span_remaining < span_brake", "state"),
+    ("direction ignores stopping point", HELPERS, "residual_stop >= 0.0f ? 1.0f : -1.0f",
+     "value_target >= value_start ? 1.0f : -1.0f", "golden"),
+    ("crossing loses signed rate", HELPERS, "rate_initial * direction", "std::fabs(rate_initial)", "golden"),
+    ("bypass rejects equality", CHECK, "direction * residual_stop < 0.0f", "direction * residual_stop <= 0.0f", "state"),
+    ("bypass rejects targets behind", CHECK, "direction * (request - start) >= 0.0f",
+     "(static_cast<void>(request - start), true)", "state"),
     ("policy reversed", PLANNER, "policy == BrakingPolicy::bypass", "policy == BrakingPolicy::cross_and_return", "state"),
+    ("bypass loses exact stopping boundary", CHECK,
+     "detail::calculate_stop_residual(start, request,\n        start_rate, constraints.max_accel_)",
+     "constraints.max_accel_ * ((request - start) - start_rate * std::fabs(start_rate) / (2.0f * constraints.max_accel_))",
+     "state"),
+    ("residual span tail sign", HELPERS, "+ (start_virtual - value_start)",
+     "- (start_virtual - value_start)", "residual"),
+    ("residual half rate", HELPERS, "0.5f * rate_initial", "rate_initial", "residual"),
+    ("residual signed magnitude", HELPERS, "-half_rate, std::fabs(rate_initial)", "-half_rate, rate_initial", "residual"),
+    ("residual product tail lost", HELPERS, "std::fma(first, second, -product_hi)",
+     "0.0f * std::fma(first, second, -product_hi)", "residual"),
+    ("residual fused product lost", HELPERS, "std::fma(first, second, -product_hi)",
+     "first * second - product_hi", "residual"),
+    ("residual span tail lost", HELPERS, "accel_max, span_lo)", "accel_max, 0.0f * span_lo)", "residual"),
+    ("residual expansion error lost", HELPERS, "(sum - sum_virtual) + (terms[i] - term_virtual)",
+     "0.0f * ((sum - sum_virtual) + (terms[i] - term_virtual))", "residual"),
+    ("residual stop sign", HELPERS, "-half_rate, std::fabs(rate_initial)", "half_rate, std::fabs(rate_initial)", "residual"),
+    ("planner discards residual repair", CORE, "detail::calculate_plan(start, target, start_rate, constrains)",
+     "detail::calculate_plan(start, target, 0.0f * start_rate, constrains)", "golden"),
+    ("first reference loses initial state", CORE, "elapsed == 0.0f ? phase.phase_start_",
+     "elapsed == 0.0f ? ReferenceState{}", "residual"),
+    ("zero durations alter initial state", HELPERS, "previous.duration_ == 0.0f ? previous.phase_start_",
+     "previous.duration_ == 0.0f ? ReferenceState{}", "residual"),
+    ("triangle loses return peak", HELPERS, "std::sqrt(rate_peak_square)",
+     "0.0f * std::sqrt(rate_peak_square)", "golden"),
+    ("cruise division replaced", HELPERS, "(cruise_square / rate_max) / accel_max",
+     "(cruise_square * rate_max) / accel_max", "golden"),
 )
+
 
 
 def run(command):
@@ -56,6 +82,9 @@ def main():
             if suite == "state":
                 command += [ROOT / "tests/trapezoid_state_test.cpp", ROOT / "tests/trapezoid_header_probe.cpp"]
                 inputs = []
+            elif suite == "residual":
+                command += [ROOT / "tests/trapezoid_stop_residual_test.cpp"]
+                inputs = []
             else:
                 command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/core/smooth_planner.cpp",
                             args.build_dir / "pid/libctl_pid.a", args.build_dir / "signal/libctl_signal.a"]
@@ -69,12 +98,17 @@ def main():
                 raise RuntimeError(f"{name}: exit {result.returncode}, wanted {expected}\n{result.stdout}{result.stderr}")
             print(name + (": detected" if broken else ": passed"), flush=True)
 
-        for suite in ("state", "golden"):
+        for suite in ("state", "golden", "residual"):
             verify("baseline " + suite, list(sources), suite, False)
         for name, path, before, after, suite in MUTATIONS:
             changed = directory / "mutated.cpp"
             changed.write_text(sources[path].replace(before, after))
             verify(name, [changed if unit == path else unit for unit in sources], suite, True)
+        for mode in ("-ffast-math", "-ffinite-math-only"):
+            result = run(flags + [mode, "-c", HELPERS, "-o", directory / "mode.o"])
+            if result.returncode == 0 or "Trapezoid residual requires strict floating-point arithmetic" not in result.stderr:
+                raise RuntimeError(f"Residual arithmetic: {mode} not explicitly rejected\n{result.stderr}")
+        print("Residual math guards: passed", flush=True)
     return 0
 
 

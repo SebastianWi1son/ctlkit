@@ -57,5 +57,24 @@ int main() {
         check(tp::decide_target(0.0f, 0.0f, limits, direction, tp::BrakingPolicy::bypass).mode_ == tp::TargetMode::bypassed,
               "same target with nonzero rate bypasses");
     }
+    // Fraction: 41*0x1.8f9c18p-7 - 1/2 = -5*2^-28;
+    // the next target has residual +21*2^-30. Compare both sides of the
+    // exact stopping boundary, independently of rounded braking distance.
+    for (float direction : {-1.0f, 1.0f}) {
+        const tp::RateTrapezoidConstrains boundary_limits{2, 41};
+        const float target = direction * 0x1.8f9c18p-7f;
+        check(tp::decide_target(0, target, boundary_limits, direction,
+              tp::BrakingPolicy::bypass).mode_ == tp::TargetMode::bypassed,
+              "rounded stopping boundary still bypasses insufficient span");
+        check(tp::decide_target(0, direction * 0x1.8f9c1ap-7f,
+              boundary_limits, direction, tp::BrakingPolicy::bypass).mode_ == tp::TargetMode::planned,
+              "next target beyond exact stopping boundary stays planned");
+        const auto crossing = tp::decide_target(0, target, boundary_limits,
+              direction, tp::BrakingPolicy::cross_and_return);
+        check(crossing.mode_ == tp::TargetMode::planned,
+              "rounded stopping boundary supports cross-and-return");
+        check(tp::RateTrapezoidPlanner::reference_at(crossing.profile_, 0).rate_ == direction,
+              "boundary policy preserves initial rate");
+    }
     return failures == 0 ? 0 : 1;
 }
