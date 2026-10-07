@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, kinematic_math, prescribed_trapezoid  # noqa: E402
+from refctl import F32, F64, LPF, PID, Ramp, SmoothPlanner, Deadzone, kinematic_math, prescribed_trapezoid, boundary_trapezoid  # noqa: E402
 
 GOLDEN_DIR = os.path.join(ROOT, "tests", "golden")
 SAFETY = 8.0
@@ -352,6 +352,25 @@ def build_cases():
             math_rows.append((4, total_span, rate, 0))
     add("trapezoid_math", "kinematic_math", {}, math_rows)
 
+    # Inputs are fixed independently of the DUT; stopping-point classification
+    # uses Fraction and trajectory integration uses the Decimal energy model.
+    boundary_cases = [
+        ("n10", 0, float.fromhex("0x1.8f9c18p-7"), 1, 41,
+         (0, 0.01, 0.02439, 0.024394, 0.024395, 0.0244, 0.03)),
+        ("n10_next", 0, float.fromhex("0x1.8f9c1ap-7"), 1, 41,
+         (0, 0.000001, 0.01, 0.02439, 0.0244, 0.03)),
+        ("span_tail", 2**-27, 0.5, 1, 1,
+         (0, 0.5, 1, 1.00004, 1.0001, 1.001)),
+        ("product_tail", 0, 0.5+2**-23, 1+2**-23, 1,
+         (0, 0.5, 1, 1.000001, 1.01)),
+    ]
+    for name, start, target, rate, accel, samples in boundary_cases:
+        for sign in (1, -1):
+            params = dict(start=float(F32(sign*start)), target=float(F32(sign*target)),
+                          start_rate=float(F32(sign*rate)), max_rate=2, max_accel=accel)
+            add("trapezoid_boundary_" + name + ("_pos" if sign > 0 else "_neg"),
+                "trapezoid_boundary", params, [(float(F32(t)),) for t in samples])
+
     # Prescribed analytic phases, not timings obtained from a planner.
     # With accel=1: peak=initial_rate+t_accel; area=sum((v0+v1)*t/2).
     # Fraction validation checks each endpoint, limit and exact sample.
@@ -466,7 +485,14 @@ def main():
     print(f"{'case':28s} {'component':15s} {'rows':>4s} {'dev(f32-f64)':>13s} {'scale':>8s} {'tol':>10s}")
 
     for case in build_cases():
-        if case["component"] == "trapezoid_core":
+        if case["component"] == "trapezoid_boundary":
+            p = case["params"]
+            exp64 = [boundary_trapezoid(p["start"], p["target"], p["start_rate"],
+                     p["max_rate"], p["max_accel"], row[0]) for row in case["rows"]]
+            # Field budgets are analytic gamma_n bounds, not a float32 DUT fit.
+            dev = 0.0
+            scale = max(1.0, max(abs(v) for row in exp64 for v in row[:6]))
+        elif case["component"] == "trapezoid_core":
             p = case["params"]
             durations = [p[key] for key in ("t_accel", "t_cruise", "t_brake")]
             exp64 = [prescribed_trapezoid(p["start"], p["start_rate"], p["phase_accel"], durations, row[0], F64)
@@ -497,7 +523,7 @@ def main():
             scale = max(1.0, max(abs(r[0]) for r in exp64))
         # Fraction validation proves these dyadic trajectories exact; zero
         # rounding deviation needs no absolute floor. Legacy budgets stay intact.
-        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "kinematic_math", "trapezoid_core") else SAFETY * dev + ABS_FLOOR * scale
+        tol = 0.0 if case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "kinematic_math", "trapezoid_core", "trapezoid_boundary") else SAFETY * dev + ABS_FLOOR * scale
 
         if case["component"] == "kinematic_math":
             assert dev == 0.0, "Exact scalar fixtures must have zero rounding deviation"
@@ -513,7 +539,8 @@ def main():
             f.write(f"# tol: {tol!r}\n")
             f.write(f"# dev: {dev!r}\n")
             f.write(f"# scale: {scale!r}\n")
-            cols = {"trapezoid_core": "elapsed value rate accel",
+            cols = {"trapezoid_boundary": "elapsed value rate accel t_accel t_cruise t_brake tol_value tol_rate tol_time",
+                    "trapezoid_core": "elapsed value rate accel",
                     "kinematic_math": "operation first second third expected",
                     "pid": "cmd measure dt expected",
                     "lpf": "raw dt expected",

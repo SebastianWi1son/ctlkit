@@ -180,6 +180,9 @@ bool parse_file(const std::string &path, Case &c) {
         allowed = required = {"max_rate", "Tf"};
     } else if (c.component == "kinematic_math") {
         expected_columns = "operation first second third expected";
+    } else if (c.component == "trapezoid_boundary") {
+        expected_columns = "elapsed value rate accel t_accel t_cruise t_brake tol_value tol_rate tol_time";
+        allowed = required = {"start", "target", "start_rate", "max_rate", "max_accel"};
     } else if (c.component == "trapezoid_core") {
         expected_columns = "elapsed value rate accel";
         allowed = required = {"start", "target", "start_rate", "max_rate", "max_accel",
@@ -199,17 +202,23 @@ bool parse_file(const std::string &path, Case &c) {
     for (const auto &key : required) {
         if (!c.params.count(key)) return invalid("缺少组件必需参数");
     }
-    if (c.component == "trapezoid_core"
+    if ((c.component == "trapezoid_core" || c.component == "trapezoid_boundary")
         && (c.params.at("max_rate") <= 0.0f || c.params.at("max_accel") <= 0.0f
-            || std::fabs(c.params.at("start_rate")) > c.params.at("max_rate")
-            || c.params.at("t_accel") < 0.0f || c.params.at("t_cruise") < 0.0f || c.params.at("t_brake") < 0.0f))
-        return invalid("梯形核心输入或阶段时长非法");
+            || std::fabs(c.params.at("start_rate")) > c.params.at("max_rate")))
+        return invalid("梯形核心输入非法");
+    if (c.component == "trapezoid_core"
+        && (c.params.at("t_accel") < 0.0f || c.params.at("t_cruise") < 0.0f || c.params.at("t_brake") < 0.0f))
+        return invalid("梯形核心阶段时长非法");
     std::istringstream column_stream(columns);
     std::string column;
     std::size_t width = 0;
     while (column_stream >> column) ++width;
     for (const auto &row : c.rows) {
         if (row.size() != width) return invalid("数据列数与 columns 不符");
+        if (c.component == "trapezoid_boundary"
+            && (row[0] < 0.0f || row[4] < 0.0f || row[5] < 0.0f || row[6] < 0.0f
+                || row[7] < 0.0f || row[8] < 0.0f || row[9] < 0.0f))
+            return invalid("边界轨迹时间或误差预算不得为负");
         if (c.component == "trapezoid_core" && row[0] < 0.0f)
             return invalid("梯形核心 elapsed 不得为负");
         if (c.component == "kinematic_math") {
@@ -373,6 +382,24 @@ bool run_case(const Case &c, Outcome &o) {
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
+        }
+    } else if (c.component == "trapezoid_boundary") {
+        namespace tp = ctl::planning::trapezoid;
+        const tp::RateTrapezoidConstrains limits{param(c, "max_rate"), param(c, "max_accel")};
+        const auto profile = tp::RateTrapezoidPlanner::plan_trajectory(
+            param(c, "start"), param(c, "target"), limits, param(c, "start_rate"));
+        for (const auto &r : c.rows) {
+            const auto state = tp::RateTrapezoidPlanner::reference_at(profile, r[0]);
+            check_row(state.value_, r[1], r[7], o);
+            check_row(state.rate_, r[2], r[8], o);
+            check_row(state.accel_, r[3], 0.0f, o);
+            for (unsigned int j = 0; j < 3; ++j)
+                check_row(profile.phase_[j].duration_, r[4+j], r[9], o);
+            check_row(profile.duration_, r[4]+r[5]+r[6], r[9], o);
+            if (r[0] == 0.0f) {
+                check_row(state.value_, param(c, "start"), 0.0f, o);
+                check_row(state.rate_, param(c, "start_rate"), 0.0f, o);
+            }
         }
     } else if (c.component == "trapezoid_core") {
         namespace tp = ctl::planning::trapezoid;

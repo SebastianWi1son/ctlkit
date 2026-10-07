@@ -162,7 +162,7 @@ decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚�
 外部构造的轨迹若按另一种加法分组得到不同总时长也会被拒绝。
 该实现同样拒绝 fast-math 与 finite-math-only 编译模式。
 检查只证明存储字段和时长关系满足上述条件；不证明公式中间量安全、导数限幅、阶段连续、终点匹配或求值结果有限。
-已知自然停止点舍入导致的负阶段时长会被显式拒绝，原有 core 数值边界仍未修复。
+自然停止点附近的方向与时长修正见 [停止点残差与共同求解](#停止点残差与共同求解)。
 该函数尚未接入 decide_target、Planner 或在线 Solver。
 
 ### 参考求值检查
@@ -208,12 +208,12 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 ### 规划时长数值检查
 
 `check::validate_plan_timing_numerics(start, target, constraints, rate_initial)` 要求输入与 validate_plan_base_numerics 已通过，返回 none 或 numerical_failure。
-静止路径提前通过；其余按 core 的停止点方向与三角形/巡航分支检查：
-三角形分支的峰值跨度和平方根被开方量有限且非负，非零峰值跨度不得完全下溢为零被开方量；
+静止路径提前通过；其余调用 core 的 detail::calculate_plan，直接使用共同求解的 numerics_valid_，
+不另算一套方向或时长。残差、峰值平方及相关分母必须可可靠表示；
 三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
 允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
-实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，尚未接入 Planner、decide_target 或在线 Solver。
-通过不保证阶段构造/求值中间量安全或轨迹精度；N10 的负时长会被拒绝，core 问题仍未修复。
+实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp；在线 Solver 的受检调用链尚未实现。
+通过不保证阶段构造/求值中间量安全或轨迹精度；原 N10 输入现在通过并生成合法时长。
 
 ### 算法与基础公式
 
@@ -229,15 +229,15 @@ Planner 调用方须保证输入有限、max_rate/max_accel 为正、起始 rate
 所有内部运算可表示。reference_at 要求 elapsed 有限且非负。
 Planner 允许越过目标后返回：方向由目标相对自然停止点的位置决定；第一恒 accel 段可以
 先减速到零再反向加速，仍使用三个 Phase。start 等于 target 且 rate 非零时也需要制动返回。
-Planner 不执行运行时检查；NaN/Inf、非法约束、越限初始 rate 和不能表示的内部运算不在本批有效输入域内。
+Planner 不代替独立输入检查；NaN/Inf、非法约束、越限初始 rate 不在有效输入域内。
+共同求解遇到无法可靠表示的残差或时长时返回无效解，Planner 交付含 NaN 时长的轨迹，
+对应时长检查返回 numerical_failure；不把失败静默钳成零时长或默认方向。
 
-当前使用 float，已知自然停止点附近的舍入可能改变方向选择，并生成极小的负第一阶段时长，
-导致 reference_at(profile, 0) 的 value/rate 略偏离输入初态。
-GCC/Clang 已复现：start=0、target=0x1.8f9c18p-7、start_rate=1、max_rate=2、max_accel=41，
-第一阶段时长约 −1.454e−9 秒，零时刻 rate 约 0.9999998808，value 约 −1.110e−16。
-目标的精确值比理论制动变化量 1/82 小约 4.543e−10；该例输入与中间量均有限。
-这是当前实现的已知数值边界，不是已修复问题，也不是所有 float 输入的误差上界。
-要求该边界处阶段时长严格非负或零时刻严格保留初态的调用方，须待数值修正后验收；不要求引入 double。
+2026-10-07 修复 N10：start=0、target=0x1.8f9c18p-7、start_rate=1、max_rate=2、max_accel=41
+及其镜像、邻接目标和减法/乘法尾项边界均纳入回归。方向、时长和制动不足判断采用
+[共同数值求解](#停止点残差与共同求解)，阶段时长非负；合法非静止轨迹在零时刻精确保留输入 value/rate。
+阶段构造跳过零时长算术，reference_at 在阶段局部时间为零时直接返回阶段起点。
+独立边界轨迹及误差预算见 [oracle 说明](../../../oracle/README.md)，不据这些用例承诺所有 float 输入逐位连续。
 
 基础公式位于 `planning/trapezoid/core/math/math.hpp`，作用域为
 `ctl::planning::trapezoid::math`；它不依赖 Phase、轨迹、检查层或运行状态。
@@ -257,11 +257,33 @@ math 调用方保证输入及中间结果有限、可表示，除法分母非零
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
 math 不做钳位或默认值回退。planner.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
 plan_trajectory 保留静止处理与轨迹组织，reference_at 保留终点保持、阶段定位与参考输出。
-plan/profile_construction.hpp/.cpp 保存 calculate_direction、calculate_phase_timing 与 construct_profile；
+plan/profile_construction.hpp/.cpp 保存 calculate_stop_residual、calculate_plan 与 construct_profile；
 construct_next_phase 在该实现的匿名 namespace 内衔接相邻阶段。
 evaluate/phase_reference.hpp/.cpp 保存 evaluate_phase_reference，供构造与求值共同使用。
-这些辅助使用内部 detail 作用域，不属于稳定公开接口；本次搬运保持函数体和公式运算次序。
-本次公式拆分重排部分 float 运算，数学关系保持，不承诺与拆分前逐位相等。
+这些辅助使用内部 detail 作用域，不属于稳定公开接口；数值修正保持数学关系与公开计算签名，
+不承诺与修正前逐位相等。
+
+### 停止点残差与共同求解
+
+内部 detail::calculate_stop_residual(value_start, value_target, rate_initial, accel_max)
+位于 core/plan/profile_construction.hpp/.cpp，计算残差
+D = accel_max·(value_target−value_start) − rate_initial·abs(rate_initial)/2。
+TwoDiff 保留跨度减法尾项，FMA 保留三个乘积的尾项，TwoSum 将它们累计为最多六个 float 的
+无堆分配展开，再返回 float 近似幅值。可接受算术域内保留精确残差的符号和零判定；不引入 double。
+输入须有限且 accel_max 严格为正；任何乘积最低有效位低于 binary32 最小量子 2⁻¹⁴⁹、
+中间量溢出或非零展开最终丢失为零均返回 NaN。该限制可能拒绝有限但极端的输入。
+要求 IEEE binary32、round-to-nearest/ties-to-even、渐进下溢及按 float 精度执行；
+不支持 FTZ/DAZ、额外中间精度或改变舍入模式，拒绝 fast-math/finite-math-only 编译模式。
+
+detail::calculate_plan 一次求 D，同时给出 direction_、PhaseTiming 和 numerics_valid_，
+Planner 与时长检查共享此实现。令 u=direction·rate_initial、R=abs(D)、a=max_accel：
+峰值平方在 u≥0 时为 u²+R，否则为 R。三角形路径在 u≥0 时以 R/((peak+u)·a)
+代替 (peak−u)/a，避免邻近停止点的相消；u<0 时使用 (peak−u)/a。
+巡航路径先限峰值，再由剩余峰值平方计算巡航时长。非零所需时长若下溢为零也拒绝。
+时长有限非负、总时长有限且正才标记有效；静止输入保留零时长路径。
+这项数值修正不改变静态规划/查询职责，也不实现在线 Solver。
+展开算法依据 [Shewchuk 的浮点展开方法](https://www.cs.cmu.edu/~quake/robust.html)；
+解析回归、完整边界轨迹及期望值依据见 [oracle 说明](../../../oracle/README.md)。
 
 ### 制动不足的目标选择
 
@@ -274,6 +296,8 @@ evaluate/phase_reference.hpp/.cpp 保存 evaluate_phase_reference，供构造与
 | bypass | 当 rate 非零、目标在当前变化方向上且 remaining_span 严格小于 rate²/(2·max_accel) 时旁路，否则正常规划 |
 
 制动跨度恰好相等时仍规划；零 rate 的近目标和当前变化方向背后的目标不触发旁路。
+insufficient_braking_span 用当前 rate 的符号与同一停止点残差判断严格制动不足，避免先舍入制动跨度。
+其 bool 接口要求残差算术可表示；不满足时 abort，不能把数值失败伪装成“制动足够”。
 同值目标且非零 rate 属于制动不足，bypass 可以旁路；cross_and_return 则规划返回。
 TargetDecision 的 request_ 始终保留输入；planned 模式的 issue_ 为 none，profile_ 可用；
 bypassed 模式的 issue_ 为 insufficient_braking_span，调用方直接使用 request_，不得求值 profile_。

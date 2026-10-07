@@ -48,9 +48,11 @@ int main() {
         // all phase durations finite but their sum overflows.
         {"total duration overflow", 0, 0x1p127f, 1, 0x1p-127f, 0, Error::numerical_failure},
         {"finite long duration", 0, 0x1p125f, 1, 0x1p-125f, 0, Error::none},
-        // N10 independently recorded binary32 input: rounding chooses forward,
-        // sqrt yields <1, so acceleration time is negative. Detection only.
-        {"natural stop rounding", 0, 0x1.8f9c18p-7f, 2, 41, 1, Error::numerical_failure},
+        // Exact D=-5*2^-28: a representable crossing/return trajectory.
+        {"natural stop rounding repaired", 0, 0x1.8f9c18p-7f, 2, 41, 1, Error::none},
+        {"natural stop mirror repaired", 0, -0x1.8f9c18p-7f, 2, 41, -1, Error::none},
+        // Rounded target-start is 1/2, but exact D=-2^-27.
+        {"subtraction tail repaired", 0x1p-27f, 0.5f, 2, 1, 1, Error::none},
     };
     int failures = 0;
     for (const auto &entry : cases) {

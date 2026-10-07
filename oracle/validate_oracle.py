@@ -598,6 +598,49 @@ def validate_prescribed_trapezoid():
             check(case["name"] + f" Fraction samples {dtype.__name__}", exact)
 
 
+def validate_boundary_trapezoid():
+    """Exact Fraction area/endpoint checks independently validate Decimal roots."""
+    from gen_golden import build_cases
+    from refctl import boundary_profile, boundary_trapezoid
+    cases = [case for case in build_cases() if case["component"] == "trapezoid_boundary"]
+    check("boundary fixtures present", len(cases) == 8)
+    for case in cases:
+        p = case["params"]
+        model = boundary_profile(p["start"], p["target"], p["start_rate"], p["max_rate"], p["max_accel"])
+        q, v = Fr(p["start"]), Fr(p["start_rate"])
+        times = tuple(map(Fr, model["times"]))
+        accel = Fr(model["accel"])
+        phases = []
+        for a, duration in zip((accel, Fr(0), -accel), times):
+            phases.append((q, v, a, duration))
+            q += v*duration + a*duration**2/2
+            v += a*duration
+        scale = max(Fr(1), abs(Fr(p["start"])), abs(Fr(p["target"])),
+                    abs(Fr(p["start_rate"])), abs(accel), sum(times))
+        # 80-digit Decimal: at most 64 operations, with up to cubic scale
+        # amplification through root/time and area arithmetic.
+        decimal_budget = 64 * scale**3 / Fr(10**79)
+        check(case["name"] + " exact-area endpoint",
+              abs(q-Fr(p["target"])) <= decimal_budget and abs(v) <= decimal_budget)
+        check(case["name"] + " positive durations", all(t >= 0 for t in times))
+        for (elapsed,) in case["rows"]:
+            remaining = Fr(elapsed)
+            want = (Fr(p["target"]), Fr(0), Fr(0))
+            if remaining < sum(times):
+                for initial, rate, a, duration in phases:
+                    if remaining < duration:
+                        want = (initial+rate*remaining+a*remaining**2/2, rate+a*remaining, a)
+                        break
+                    remaining -= duration
+            got = boundary_trapezoid(p["start"], p["target"], p["start_rate"],
+                                     p["max_rate"], p["max_accel"], elapsed)
+            rounded_ok = all(abs(Fr(value)-expected) <= decimal_budget + abs(expected)/2**52
+                             for value, expected in zip(got[:3], want))
+            check(case["name"] + " Fraction sample", rounded_ok)
+            if elapsed == 0:
+                check(case["name"] + " exact initial", got[:2] == [p["start"], p["start_rate"]])
+
+
 def main():
     print("oracle 自验（外借尺子：scipy.signal.lfilter / fractions.Fraction / 解析式）")
     validate_lpf()
@@ -612,6 +655,7 @@ def main():
     validate_ranges()
     validate_kinematic_math()
     validate_prescribed_trapezoid()
+    validate_boundary_trapezoid()
     print()
     if FAIL:
         print(f"❌ {FAIL} 项未通过 —— oracle 不可信，先修 oracle")

@@ -45,6 +45,10 @@ add_executable(trapezoid_plan_timing_test trapezoid_plan_timing_test.cpp)
 target_link_libraries(trapezoid_plan_timing_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_plan_timing COMMAND trapezoid_plan_timing_test)
 
+add_executable(trapezoid_stop_residual_test trapezoid_stop_residual_test.cpp)
+target_link_libraries(trapezoid_stop_residual_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_stop_residual COMMAND trapezoid_stop_residual_test)
+
 add_executable(trapezoid_evaluate_numerics_test trapezoid_evaluate_numerics_test.cpp)
 target_link_libraries(trapezoid_evaluate_numerics_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_evaluate_numerics COMMAND trapezoid_evaluate_numerics_test)

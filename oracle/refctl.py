@@ -16,10 +16,64 @@
 """
 
 import numpy as np
+from decimal import Decimal, localcontext
+from fractions import Fraction
 
 F64 = np.float64
 F32 = np.float32
 FLOAT_MAX = float(np.finfo(np.float32).max)  # Exact IEEE binary32 upper bound.
+
+
+def boundary_profile(start, target, rate, rate_max, accel_max):
+    """Independent exact stopping-position/energy model, evaluated at 80 digits."""
+    q0, q1, v0, vmax, amax = map(Fraction, (start, target, rate, rate_max, accel_max))
+    stopping_position = q0 + v0 * abs(v0) / (2 * amax)
+    direction = 1 if q1 >= stopping_position else -1
+    distance, initial_rate = direction * (q1-q0), direction * v0
+    energy_peak = amax * distance + initial_rate**2 / 2
+    with localcontext() as context:
+        context.prec = 80
+        dec = lambda q: Decimal(q.numerator) / Decimal(q.denominator)
+        peak = dec(min(energy_peak, vmax**2)).sqrt()
+        acceleration = direction * dec(amax)
+        duration_accel = (peak-dec(initial_rate)) / dec(amax)
+        distance_ramps = (vmax**2-initial_rate**2)/(2*amax) + vmax**2/(2*amax)
+        duration_cruise = dec((distance-distance_ramps)/vmax) if energy_peak > vmax**2 else Decimal(0)
+        duration_brake = peak / dec(amax)
+        return dict(start=dec(q0), target=dec(q1), rate=dec(v0), accel=acceleration,
+                    peak=peak, energy_peak=energy_peak, direction=direction,
+                    times=(duration_accel, duration_cruise, duration_brake))
+
+
+def boundary_trapezoid(start, target, rate, rate_max, accel_max, elapsed):
+    """Area integration plus analytic binary32 forward-error budgets; no DUT data."""
+    profile = boundary_profile(start, target, rate, rate_max, accel_max)
+    with localcontext() as context:
+        context.prec = 80
+        times = profile["times"]
+        duration = sum(times)
+        remaining = Decimal(Fraction(elapsed).numerator) / Decimal(Fraction(elapsed).denominator)
+        value, velocity = profile["start"], profile["rate"]
+        reference = (profile["target"], Decimal(0), Decimal(0))
+        if remaining < duration:
+            for accel, time in zip((profile["accel"], Decimal(0), -profile["accel"]), times):
+                used = min(time, remaining)
+                final_rate = velocity + accel*used
+                value += (velocity+final_rate)*used/2
+                if remaining < time:
+                    reference = (value, final_rate, accel)
+                    break
+                remaining -= time
+                velocity = final_rate
+        # u=2^-24; gamma_n=n*u/(1-n*u). Operation-count budgets cover
+        # residual rounding, sqrt/division, phase propagation and query sums.
+        u = Decimal(2)**-24
+        gamma = lambda n: n*u/(1-n*u)
+        tol_time = gamma(16)*duration
+        tol_rate = gamma(32)*(abs(profile["rate"])+abs(profile["accel"])*duration+profile["peak"])
+        tol_value = gamma(64)*(abs(profile["start"])+abs(profile["target"])
+                              + abs(profile["rate"])*duration+abs(profile["accel"])*duration**2/2)
+        return list(map(float, (*reference, *times, tol_value, tol_rate, tol_time)))
 
 
 def prescribed_trapezoid(start, start_rate, accel, durations, elapsed, dtype=F64):
