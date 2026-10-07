@@ -26,9 +26,7 @@ RateTrapezoidProfile RateTrapezoidPlanner::plan_trajectory(float start, float ta
 }
 
 ReferenceState RateTrapezoidPlanner::reference_at(const RateTrapezoidProfile &profile, float elapsed) {
-    if (elapsed >= profile.duration_) {
-        return {profile.target_, 0.0f, 0.0f};
-    }
+    if (elapsed >= profile.duration_) { return {profile.target_, 0.0f, 0.0f}; }
     for (unsigned int i = 0; i < 2; ++i) {
         const auto &phase = profile.phase_[i];
         if (elapsed < phase.duration_) { return detail::evaluate_phase_reference(phase, elapsed); }

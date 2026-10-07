@@ -7,9 +7,10 @@
 namespace ctl::planning::trapezoid::detail {
 
 float calculate_direction(float span_target, float start_rate, const RateTrapezoidConstrains &constrains) {
+    // accel and spen for stop
     const float accel_stop = (start_rate > 0.0f) ? -constrains.max_accel_ : constrains.max_accel_;
     const float span_stop = math::span(math::RateChange{start_rate, 0.0f}, accel_stop);
-
+    // trajectory plan dierection
     const float direction = (span_target >= span_stop) ? 1.0f : -1.0f;
     return direction;
 }
@@ -19,14 +20,14 @@ PhaseTiming calculate_phase_timing(float span_directed, float start_rate,
                                    const RateTrapezoidConstrains &constrains) {
     const float max_rate = constrains.max_rate_;
     const float max_accel = constrains.max_accel_;
-    const float initial_span_brake = math::span(math::RateChange{std::fabs(start_rate), 0.0f}, -max_accel);
+    const float span_initial_brake = math::span(math::RateChange{std::fabs(start_rate), 0.0f}, -max_accel);
     const float span_full_rate = math::span(math::RateChange{start_rate, max_rate}, max_accel)
                                + math::span(math::RateChange{max_rate, 0.0f}, -max_accel);
 
     float peak_rate = max_rate;
     float cruise_time = 0.0f;
     if (span_directed < span_full_rate) {
-        peak_rate = std::sqrt(max_accel * (span_directed + initial_span_brake));
+        peak_rate = std::sqrt(max_accel * (span_directed + span_initial_brake));
     } else {
         cruise_time = math::duration(span_directed - span_full_rate, max_rate);
     }
