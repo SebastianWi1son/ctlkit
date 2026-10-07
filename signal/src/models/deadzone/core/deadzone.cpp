@@ -1,4 +1,4 @@
-#include "signal/deadzone.hpp"
+#include "signal/models/deadzone/core/deadzone.hpp"
 
 namespace ctl::signal {
 

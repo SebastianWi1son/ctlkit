@@ -1,6 +1,6 @@
 #include "profile_construction.hpp"
-#include "planning/trapezoid/planner/evaluate/phase_reference.hpp"
-#include "planning/trapezoid/planner/math/math.hpp"
+#include "planning/models/trapezoid/planner/evaluate/phase_reference.hpp"
+#include "planning/models/trapezoid/planner/math/math.hpp"
 
 #include <cmath>
 

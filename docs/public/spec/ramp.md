@@ -4,7 +4,7 @@ generated: false
 ---
 # Ramp — 行为契约
 
-> 源码：`signal/inc/signal/ramp.hpp` + `signal/src/ramp.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.2（已退役）；精确定义**以本文为准**
+> 源码：`signal/inc/signal/models/ramp/core/ramp.hpp` + `signal/src/models/ramp/core/ramp.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.2（已退役）；精确定义**以本文为准**
 
 ## 接口
 

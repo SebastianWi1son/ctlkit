@@ -1,7 +1,7 @@
 """Signal finite classifications and positive-dt domain."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'signal/src/solver/check/input.cpp'
+SOURCE = 'signal/src/compatibility/check_input.cpp'
 MUTATIONS = []
 for role in ('config', 'input', 'state', 'output'):
     MUTATIONS.append((role + ' finite', SOURCE, f'std::isfinite(value_{role})', f'!std::isnan(value_{role})'))

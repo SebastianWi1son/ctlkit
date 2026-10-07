@@ -1,14 +1,4 @@
 #pragma once
 
-namespace ctl::signal {
-
-enum class SignalError {
-    none,
-    invalid_configuration,
-    invalid_input,
-    invalid_state,
-    invalid_dt,
-    numerical_failure
-};
-
-} // namespace ctl::signal
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "signal/shared/error.hpp"

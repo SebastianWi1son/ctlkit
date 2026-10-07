@@ -34,14 +34,15 @@ generated: false
 | signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf.hpp>`、`<signal/ramp.hpp>`、`<signal/deadzone.hpp>` | ctlkit::signal，无其他模块依赖 |
 | planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal |
 
-每个模块拥有 inc/公开路径、src/实现与自己的 CMakeLists.txt；根目录不再设置 inc/src。
+signal/PID 保留 inc/公开路径、src/实现；planning 的头文件与实现并排。signal 与 planning 的工具实现统一归属 models，各模块保留自己的 CMakeLists.txt。
 外层 ctl 表示库，内层作用域表示模块；源码使用 C++17 的嵌套 namespace 写法。
 本次开发中的梯形轨迹进一步使用组件作用域，见下方声明说明；既有组件的类型身份不随本次调整迁移。
 类外成员定义仍写 PID::calc 等类限定符；这与外层 namespace 的限定职责不同。
 
 链接 ctlkit::ctl 可一次取得所有模块与版本头；只链接单模块时，公开 include 和依赖按上表传递。
-版本唯一来源在根 version.hpp。这次路径和实际类型身份迁移属于 1.0.0 的破坏性改动，
+版本唯一来源在根 version.hpp。早先迁移模块公开路径和实际类型身份属于 1.0.0 的破坏性改动，
 下游必须更新包含路径、调用类型和构建输入并重新编译；该次目录迁移的算法行为保持；同一未发布 1.0.0 中的限幅配置变更及迁移统一见 PID 契约。
+本次 models 整理保留迁移后的公开头、类型与函数签名；CMake 消费方式保持，手动枚举实现文件的构建须跟随新源码位置。
 
 ## 组件索引
 
@@ -58,7 +59,8 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 ## Signal 独立检查
 
 SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl::signal::check`，公开头 `<signal/solver/check/input.hpp>`。
-实现按既有模块布局放在 signal/src/solver/check，signal 不依赖 planning 或 PID；原有组件头和类型身份保持。
+定义位于 signal/inc/signal/shared/error.hpp，旧错误头为转发入口；各工具实现位于 signal/src/models 下各自的 solver/check，signal 不依赖 planning 或 PID。
+既有标量检查作为兼容入口保留，实现位于 signal/src/compatibility/check_input.cpp；新工具检查按模型组织，原有公开头、类型身份与函数签名保持。
 
 | 函数 | 检查条件 | 失败类别 |
 |---|---|---|
@@ -76,7 +78,9 @@ SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl:
 
 ### Signal 单步数值检查
 
-`<signal/solver/check/numerics.hpp>` 的三个纯函数返回 SignalError，不计算/发布组件状态；实现位于 signal/src/solver/check/numerics.cpp。
+独立公开头为 `<signal/models/lpf/solver/check/numerics.hpp>`、`<signal/models/ramp/solver/check/numerics.hpp>`、`<signal/models/deadzone/solver/check/input.hpp>`；旧 numerics 头仅聚合转发。
+
+`<signal/solver/check/numerics.hpp>` 的三个纯函数返回 SignalError，不计算/发布组件状态；实现分别位于 signal/src/models/lpf/solver/check/numerics.cpp、signal/src/models/ramp/solver/check/numerics.cpp 和 signal/src/models/deadzone/solver/check/input.cpp。
 validate_lpf_numerics(time_constant, value_raw, value_previous, dt) 和 validate_ramp_numerics(rate_max, value_command, value_previous, dt)
 自行按配置有限性 → 输入有限性 → 状态有限性 → dt 的顺序返回上述错误；配置符号为调用前提：time_constant 和 rate_max 非负。
 负 Tf/负 max_rate 不在本批检查契约的有效域内，不据这些函数的当前计算结果定义其错误分类。
@@ -98,19 +102,19 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 
 | 职责 / 入口 | 内容 |
 |---|---|
-| planner / `planning/trapezoid/planner/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
+| planner / `planning/models/trapezoid/planner/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
-| solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
+| solver / `planning/models/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
 | solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；独立函数尚未接入在线 Solver |
 | solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
 
-Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
-decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
+Planner 不依赖 Solver。Solver 的制动判断位于 `planning/models/trapezoid/solver/check/braking_span.cpp`；
+decide_target 的编排位于 `planning/models/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
 RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
 当前调用方仍须保证有限输入、合法约束及可表示的内部运算；Solver 未提供完整数值保护。
 
-planning 按职责放置头文件和实现，不再区分 inc/src。构建目标仍为 ctlkit::planning，
+planning 在 models 下按工具及职责放置头文件和实现，不区分 inc/src；旧头路径作为兼容转发保留。构建目标仍为 ctlkit::planning，
 包括 SmoothPlanner 和梯形 Planner/Solver 的现有实现；头文件只列入编辑器目标，不作为独立翻译单元编译。
 顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
 
@@ -222,7 +226,7 @@ GCC/Clang 已复现：start=0、target=0x1.8f9c18p-7、start_rate=1、max_rate=2
 这是当前实现的已知数值边界，不是已修复问题，也不是所有 float 输入的误差上界。
 要求该边界处阶段时长严格非负或零时刻严格保留初态的调用方，须待数值修正后验收；不要求引入 double。
 
-基础公式位于 `planning/trapezoid/planner/math/math.hpp`，作用域为
+基础公式位于 `planning/models/trapezoid/planner/math/math.hpp`，作用域为
 `ctl::planning::trapezoid::math`；它不依赖 Phase、轨迹、检查层或运行状态。
 `RateChange` 的 initial_rate_/final_rate_ 区分同为标量的时间输入与 rate 变化输入。
 下表中的 r₀/r₁ 为起止 rate、a 为带符号常量 accel、t 为时长、s 为带符号 span。

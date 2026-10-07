@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / "planning/trapezoid/solver/check"
+CHECK = ROOT / "planning/models/trapezoid/solver/check"
 SOURCE = CHECK / "profile.cpp"
 MUTATIONS = (
     ("target finite", "!std::isfinite(profile.target_)", "false"),
@@ -40,7 +40,7 @@ def main():
         if (name == "first error" and count < 1) or (name != "first error" and count != 1):
             raise RuntimeError(f"Stale mutation anchor: {name}")
 
-    header = '#include <planning/trapezoid/solver/check/profile.hpp>\n'
+    header = '#include <planning/models/trapezoid/solver/check/profile.hpp>\n'
     compiled = run(flags + ["-fsyntax-only", "-x", "c++", "-"], input=header)
     if compiled.returncode:
         raise RuntimeError(f"Standalone profile header failed\n{compiled.stderr}")

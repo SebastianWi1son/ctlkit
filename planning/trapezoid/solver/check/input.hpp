@@ -1,13 +1,4 @@
 #pragma once
 
-#include "planning/trapezoid/planner/contracts/constraints.hpp"
-#include "planning/trapezoid/solver/contracts/error.hpp"
-
-namespace ctl::planning::trapezoid::check {
-
-// Requires constraints that passed validate_constraints().
-[[nodiscard]] SolverError validate_initial_state(float value, float rate, const RateTrapezoidConstrains &constraints);
-[[nodiscard]] SolverError validate_target(float target);
-[[nodiscard]] SolverError validate_dt(float dt);
-
-} // namespace ctl::planning::trapezoid::check
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "planning/models/trapezoid/solver/check/input.hpp"

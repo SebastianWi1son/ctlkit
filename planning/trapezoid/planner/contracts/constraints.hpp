@@ -1,10 +1,4 @@
 #pragma once
 
-namespace ctl::planning::trapezoid {
-
-struct RateTrapezoidConstrains {
-    float max_rate_ = 0.0f;
-    float max_accel_ = 0.0f;
-};
-
-} // namespace ctl::planning::trapezoid
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "planning/models/trapezoid/planner/contracts/constraints.hpp"

@@ -31,7 +31,9 @@ int main() {
     "signal": """
 #include <signal/lpf.hpp>
 #include <signal/solver/check/input.hpp>
-#include <signal/solver/check/numerics.hpp>
+#include <signal/models/lpf/solver/check/numerics.hpp>
+#include <signal/models/ramp/solver/check/numerics.hpp>
+#include <signal/models/deadzone/solver/check/input.hpp>
 #include <signal/ramp.hpp>
 #include <signal/deadzone.hpp>
 int main() {
@@ -78,14 +80,14 @@ int main() {
 """,
     "planning": """
 #include <planning/smooth_planner/smooth_planner.hpp>
-#include <planning/smooth_planner/solver/check/checks.hpp>
+#include <planning/models/smooth_planner/solver/check/checks.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
-#include <planning/trapezoid/solver/check/configuration.hpp>
-#include <planning/trapezoid/solver/check/input.hpp>
-#include <planning/trapezoid/solver/check/profile.hpp>
-#include <planning/trapezoid/solver/check/evaluate.hpp>
-#include <planning/trapezoid/solver/check/evaluate_numerics.hpp>
-#include <planning/trapezoid/solver/check/plan_numerics.hpp>
+#include <planning/models/trapezoid/solver/check/configuration.hpp>
+#include <planning/models/trapezoid/solver/check/input.hpp>
+#include <planning/models/trapezoid/solver/check/profile.hpp>
+#include <planning/models/trapezoid/solver/check/evaluate.hpp>
+#include <planning/models/trapezoid/solver/check/evaluate_numerics.hpp>
+#include <planning/models/trapezoid/solver/check/plan_numerics.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);

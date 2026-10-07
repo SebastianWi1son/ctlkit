@@ -149,7 +149,7 @@ def main():
         base = [args.cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-I" + str(temp / "inc"), "-I" + str(ROOT / "pid/inc"), "-I" + str(ROOT / "signal/inc")]
         command = base + [str(ROOT / "tests/pid_numeric_test.cpp"), str(unit),
-                          str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
+                          str(ROOT / "signal/src/models/lpf/core/lpf.cpp"), str(ROOT / "signal/src/models/ramp/core/ramp.cpp"),
                           "-o", str(binary)]
 
         def compile_and_run(text):
@@ -178,11 +178,11 @@ def main():
 
         golden = temp / "golden"
         golden_command = base + [str(ROOT / "tests/golden_test.cpp"), str(unit),
-            str(ROOT / "signal/src/lpf.cpp"), str(ROOT / "signal/src/ramp.cpp"),
-            str(ROOT / "signal/src/deadzone.cpp"), str(ROOT / "planning/smooth_planner/smooth_planner.cpp"),
-            str(ROOT / "planning/trapezoid/planner/planner.cpp"),
-            str(ROOT / "planning/trapezoid/planner/plan/profile_construction.cpp"),
-            str(ROOT / "planning/trapezoid/planner/evaluate/phase_reference.cpp"),
+            str(ROOT / "signal/src/models/lpf/core/lpf.cpp"), str(ROOT / "signal/src/models/ramp/core/ramp.cpp"),
+            str(ROOT / "signal/src/models/deadzone/core/deadzone.cpp"), str(ROOT / "planning/models/smooth_planner/core/smooth_planner.cpp"),
+            str(ROOT / "planning/models/trapezoid/planner/planner.cpp"),
+            str(ROOT / "planning/models/trapezoid/planner/plan/profile_construction.cpp"),
+            str(ROOT / "planning/models/trapezoid/planner/evaluate/phase_reference.cpp"),
             "-I" + str(ROOT), "-o", str(golden)]
         vectors = sorted(str(path) for path in (ROOT / "tests/golden").glob("pid_*.csv"))
         if not vectors:

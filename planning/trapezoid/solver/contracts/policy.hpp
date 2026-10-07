@@ -1,10 +1,4 @@
 #pragma once
 
-namespace ctl::planning::trapezoid {
-
-enum class BrakingPolicy {
-    cross_and_return,
-    bypass,
-};
-
-} // namespace ctl::planning::trapezoid
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "planning/models/trapezoid/solver/contracts/policy.hpp"

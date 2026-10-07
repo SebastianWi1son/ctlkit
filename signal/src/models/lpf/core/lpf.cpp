@@ -1,4 +1,4 @@
-#include "signal/lpf.hpp"
+#include "signal/models/lpf/core/lpf.hpp"
 
 namespace ctl::signal {
 

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / "planning/trapezoid/solver/check"
+CHECK = ROOT / "planning/models/trapezoid/solver/check"
 SOURCE = CHECK / "plan_numerics.cpp"
 MUTATIONS = (
     ("target span finite", "!std::isfinite(span_target)", "false"),
@@ -41,7 +41,7 @@ def main():
         if (name == "error category" and count < 1) or (name != "error category" and count != 1):
             raise RuntimeError(f"Stale mutation anchor: {name}")
 
-    header = '#include <planning/trapezoid/solver/check/plan_numerics.hpp>\n'
+    header = '#include <planning/models/trapezoid/solver/check/plan_numerics.hpp>\n'
     compiled = run(flags + ["-fsyntax-only", "-x", "c++", "-"], input=header)
     if compiled.returncode:
         raise RuntimeError(f"Standalone plan_numerics header failed\n{compiled.stderr}")

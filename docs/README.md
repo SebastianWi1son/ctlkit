@@ -73,24 +73,17 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ```text
 ctlkit/
 ├── pid/                     # inc/pid/ 与 src/
-├── signal/                  # 既有 inc/signal/ 公开头与 src/ 原语实现
-│   ├── inc/signal/solver/    # contracts/error.hpp 与 check/input、numerics 公开独立检查
-│   └── src/solver/check/    # 独立检查实现，不依赖 planning/PID
-├── planning/                # 按职责组织，头文件与实现并排
-│   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口
-│   ├── smooth_planner/      # 既有 core；solver/contracts 三层外部值，solver/check 组合检查
-│   └── trapezoid/
-│       ├── planner/
-│       │   ├── planner.hpp · .cpp # 唯一调用入口：plan_trajectory / reference_at
-│       │   ├── contracts/   # 参考状态、约束、Phase 与 Profile
-│       │   ├── plan/        # 方向、阶段时长与轨迹组装
-│       │   ├── evaluate/    # 单段参考求值
-│       │   └── math/        # 基础公式
-│       └── solver/
-│           ├── contracts/  # 策略、独立错误类型与结果
-│           ├── check/      # configuration/input 输入、plan_numerics/plan_timing 规划数值、profile 结构、evaluate/evaluate_numerics 求值及制动检查
-│           ├── solve/      # 单次目标选择编排
-│           └── solver.hpp  # 唯一调用入口；完整运行编排仍为预留
+├── signal/                  # 保留 inc/signal/ 与 src/ 分离，旧公开头兼容转发
+│   ├── inc/signal/shared/   # 家族共享错误类型
+│   ├── inc/signal/models/   # lpf/ramp/deadzone：core、solver/check
+│   ├── src/models/         # 与公开模型头同样按工具及职责组织
+│   └── src/compatibility/  # 旧标量检查入口实现
+├── planning/                # 头文件与实现并排，旧公开头兼容转发
+│   └── models/
+│       ├── smooth_planner/  # core、solver/contracts、solver/check
+│       └── trapezoid/
+│           ├── planner/    # contracts、plan、evaluate、math，入口 planner.hpp
+│           └── solver/     # contracts、check、solve，在线 solver.hpp 仍预留
 ├── version.hpp              # 版本唯一来源
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验

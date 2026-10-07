@@ -1,4 +1,4 @@
-#include "signal/ramp.hpp"
+#include "signal/models/ramp/core/ramp.hpp"
 
 namespace ctl::signal {
 

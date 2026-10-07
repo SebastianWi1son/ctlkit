@@ -1,9 +1,4 @@
 #pragma once
 
-#include "../contracts/profile.hpp"
-
-namespace ctl::planning::trapezoid::detail {
-
-ReferenceState evaluate_phase_reference(const Phase &phase, float elapsed);
-
-} // namespace ctl::planning::trapezoid::detail
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "planning/models/trapezoid/planner/evaluate/phase_reference.hpp"

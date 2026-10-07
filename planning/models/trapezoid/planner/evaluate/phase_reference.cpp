@@ -1,5 +1,5 @@
 #include "phase_reference.hpp"
-#include "planning/trapezoid/planner/math/math.hpp"
+#include "planning/models/trapezoid/planner/math/math.hpp"
 
 namespace ctl::planning::trapezoid::detail {
 

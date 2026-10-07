@@ -1,10 +1,4 @@
 #pragma once
 
-#include "planning/trapezoid/planner/contracts/constraints.hpp"
-
-namespace ctl::planning::trapezoid::check {
-
-bool insufficient_braking_span(float start, float request,
-                               const RateTrapezoidConstrains &constraints, float start_rate);
-
-} // namespace ctl::planning::trapezoid::check
+// Compatibility include; implementation belongs to the model/shared directory.
+#include "planning/models/trapezoid/solver/check/braking_span.hpp"

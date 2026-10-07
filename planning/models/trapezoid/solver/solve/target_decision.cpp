@@ -1,6 +1,6 @@
 #include "target_decision.hpp"
-#include "planning/trapezoid/solver/check/braking_span.hpp"
-#include "planning/trapezoid/planner/planner.hpp"
+#include "planning/models/trapezoid/solver/check/braking_span.hpp"
+#include "planning/models/trapezoid/planner/planner.hpp"
 
 namespace ctl::planning::trapezoid {
 

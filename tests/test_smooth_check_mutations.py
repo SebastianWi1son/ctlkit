@@ -1,7 +1,7 @@
 """Combined check field coverage, error categories and shared numeric guard defects."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'planning/smooth_planner/solver/check/checks.cpp'
+SOURCE = 'planning/models/smooth_planner/solver/check/checks.cpp'
 MUTATIONS = [
     ('rate configuration reject', SOURCE, 'error_rate != SignalError::none', 'error_rate == SignalError::none'),
     ('time configuration category', SOURCE, 'sc::validate_configuration_finite(time_constant);', 'sc::validate_input(time_constant);'),
@@ -20,9 +20,11 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('smooth_checks', ['signal/src/solver/check/input.cpp',
-                 'signal/src/solver/check/numerics.cpp', SOURCE], ['tests/smooth_checks_test.cpp'],
+    verify_suite('smooth_checks', ['signal/src/compatibility/check_input.cpp',
+                 'signal/src/models/lpf/solver/check/numerics.cpp',
+                 'signal/src/models/ramp/solver/check/numerics.cpp',
+                 'signal/src/models/deadzone/solver/check/input.cpp', SOURCE], ['tests/smooth_checks_test.cpp'],
                  ['planning/smooth_planner/solver/contracts/stage_values.hpp',
-                  'planning/smooth_planner/solver/check/checks.hpp'], MUTATIONS,
-                 ['signal/src/solver/check/input.cpp', 'signal/src/solver/check/numerics.cpp'],
+                  'planning/models/smooth_planner/solver/check/checks.hpp'], MUTATIONS,
+                 ['signal/src/compatibility/check_input.cpp', 'signal/src/models/lpf/solver/check/numerics.cpp'],
                  'Signal checks require finite-value checks')

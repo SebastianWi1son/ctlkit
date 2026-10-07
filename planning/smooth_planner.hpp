@@ -1,3 +1,3 @@
 #pragma once
 
-#include "smooth_planner/smooth_planner.hpp"
+#include "planning/models/smooth_planner/core/smooth_planner.hpp"
