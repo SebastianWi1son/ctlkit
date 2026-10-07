@@ -9,15 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 CONSUMERS = {
     "shared": """
-#include <shared/numeric_predicates.hpp>
+#include <common/numeric_predicates.hpp>
 int main() {
     return ctl::shared::is_finite(0.0f) ? 0 : 1;
 }
 """,
     "all": """
 #include <pid/pid.hpp>
-#include <signal/deadzone.hpp>
-#include <planning/smooth_planner.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <version.hpp>
 int main() {
     ctl::pid::PID controller(ctl::pid::Config{});
@@ -35,13 +35,13 @@ int main() {
 }
 """,
     "signal": """
-#include <signal/lpf.hpp>
-#include <signal/solver/check/input.hpp>
-#include <signal/models/lpf/solver/check/numerics.hpp>
-#include <signal/models/ramp/solver/check/numerics.hpp>
-#include <signal/models/deadzone/solver/check/input.hpp>
-#include <signal/ramp.hpp>
-#include <signal/deadzone.hpp>
+#include <signal/lpf/core/lpf.hpp>
+#include <signal/shared/input_checks.hpp>
+#include <signal/lpf/solver/check/numerics.hpp>
+#include <signal/ramp/solver/check/numerics.hpp>
+#include <signal/deadzone/solver/check/input.hpp>
+#include <signal/ramp/core/ramp.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
 int main() {
     ctl::signal::LPF filter(0.125f);
     ctl::signal::Ramp ramp(1.0f);
@@ -85,15 +85,15 @@ int main() {
 }
 """,
     "planning": """
-#include <planning/smooth_planner/smooth_planner.hpp>
-#include <planning/models/smooth_planner/solver/check/checks.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
+#include <planning/smooth_planner/solver/check/checks.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
-#include <planning/models/trapezoid/solver/check/configuration.hpp>
-#include <planning/models/trapezoid/solver/check/input.hpp>
-#include <planning/models/trapezoid/solver/check/profile.hpp>
-#include <planning/models/trapezoid/solver/check/evaluate.hpp>
-#include <planning/models/trapezoid/solver/check/evaluate_numerics.hpp>
-#include <planning/models/trapezoid/solver/check/plan_numerics.hpp>
+#include <planning/trapezoid/solver/check/configuration.hpp>
+#include <planning/trapezoid/solver/check/input.hpp>
+#include <planning/trapezoid/solver/check/profile.hpp>
+#include <planning/trapezoid/solver/check/evaluate.hpp>
+#include <planning/trapezoid/solver/check/evaluate_numerics.hpp>
+#include <planning/trapezoid/solver/check/plan_numerics.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
@@ -158,7 +158,7 @@ def main():
             modules = dependencies + [module]
             cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
             for name in modules:
-                directory = ROOT if name == "all" else ROOT / name
+                directory = ROOT if name == "all" else ROOT / ("common" if name == "shared" else name)
                 cmake += f'add_subdirectory("{directory}" "{name}")\n'
             cmake += "add_executable(consumer consumer.cpp)\n"
             target = "ctl" if module == "all" else module

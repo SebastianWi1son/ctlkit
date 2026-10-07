@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / 'shared/numeric_predicates.hpp'
+HEADER = ROOT / 'common/numeric_predicates.hpp'
 MUTATIONS = [
     ('infinity accepted', '!std::isnan(value)'),
     ('sign policy injected', 'std::isfinite(value) && value > 0.0f'),
@@ -24,8 +24,8 @@ def main():
         raise RuntimeError('Stale predicate mutation anchor')
     with tempfile.TemporaryDirectory(prefix='ctlkit_numeric_predicate_mutations_') as temporary:
         directory = Path(temporary)
-        (directory / 'shared').mkdir()
-        changed = directory / 'shared/numeric_predicates.hpp'
+        (directory / 'common').mkdir()
+        changed = directory / 'common/numeric_predicates.hpp'
         flags = [args.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
                  '-I', str(directory), '-I', str(ROOT)]
         def run(command, **kwargs):
@@ -43,7 +43,7 @@ def main():
         changed.write_text(original)
         for mode in ('-ffast-math', '-ffinite-math-only'):
             result = run(flags + [mode, '-fsyntax-only', '-x', 'c++', '-'],
-                         input='#include <shared/numeric_predicates.hpp>\n')
+                         input='#include <common/numeric_predicates.hpp>\n')
             if result.returncode == 0 or 'ctlkit predicates require finite-value checks' not in result.stderr:
                 raise RuntimeError(f'{mode}: predicate guard missing\n{result.stderr}')
             print(mode + ': rejected', flush=True)

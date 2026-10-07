@@ -1,4 +1,15 @@
 #pragma once
 
-// Compatibility include; implementation belongs to the model/shared directory.
-#include "planning/models/trapezoid/solver/contracts/error.hpp"
+namespace ctl::planning::trapezoid {
+
+enum class SolverError {
+    none,
+    invalid_constraints,
+    not_initialized,
+    invalid_initial_state,
+    invalid_target,
+    invalid_dt,
+    numerical_failure,
+};
+
+} // namespace ctl::planning::trapezoid

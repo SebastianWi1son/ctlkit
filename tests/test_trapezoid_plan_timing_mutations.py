@@ -1,7 +1,7 @@
 """Planning-time classification defects; expected categories are analytic."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'planning/models/trapezoid/solver/check/plan_timing.cpp'
+SOURCE = 'planning/trapezoid/solver/check/plan_timing.cpp'
 MUTATIONS = [
     ('stationary path', SOURCE, 'span_target == 0.0f && rate_initial == 0.0f', 'false'),
     ('moving same target', SOURCE, 'span_target == 0.0f && rate_initial == 0.0f', 'span_target == 0.0f'),
@@ -19,7 +19,7 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('plan_timing', ['planning/models/trapezoid/solver/check/plan_numerics.cpp', SOURCE],
+    verify_suite('plan_timing', ['planning/trapezoid/solver/check/plan_numerics.cpp', SOURCE],
                  ['tests/trapezoid_plan_timing_test.cpp'],
-                 ['planning/models/trapezoid/solver/check/plan_numerics.hpp'], MUTATIONS, [SOURCE],
+                 ['planning/trapezoid/solver/check/plan_numerics.hpp'], MUTATIONS, [SOURCE],
                  'Trapezoid checks require finite-value checks')

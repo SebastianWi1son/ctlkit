@@ -1,4 +1,6 @@
-#include <signal/solver/check/numerics.hpp>
+#include <signal/lpf/solver/check/numerics.hpp>
+#include <signal/ramp/solver/check/numerics.hpp>
+#include <signal/deadzone/solver/check/input.hpp>
 #include <cstdio>
 #include <limits>
 

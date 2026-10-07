@@ -1,4 +1,4 @@
-#include <shared/numeric_predicates.hpp>
+#include <common/numeric_predicates.hpp>
 #include <cstdio>
 #include <limits>
 

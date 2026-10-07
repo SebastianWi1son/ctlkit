@@ -1,4 +1,12 @@
 #pragma once
 
-// Compatibility include; implementation belongs to the model/shared directory.
-#include "planning/models/smooth_planner/solver/contracts/stage_values.hpp"
+namespace ctl::planning::smooth {
+
+// Caller-supplied values; not a snapshot interface for SmoothPlanner.
+struct StageValues {
+    float ramp_;
+    float filter_first_;
+    float filter_second_;
+};
+
+} // namespace ctl::planning::smooth

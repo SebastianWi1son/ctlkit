@@ -1,7 +1,7 @@
 """Single-query selection and representability defects."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'planning/models/trapezoid/solver/check/evaluate_numerics.cpp'
+SOURCE = 'planning/trapezoid/solver/check/evaluate_numerics.cpp'
 MUTATIONS = [
     ('elapsed validation', SOURCE, 'validate_elapsed(elapsed) != SolverError::none\n        ||', 'false\n        ||'),
     ('value overflow guard', SOURCE, '!predicates::is_finite(value_final)', 'std::isnan(value_final)'),
@@ -17,8 +17,8 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('evaluate_numerics', ['planning/models/trapezoid/solver/check/evaluate.cpp',
-                 'planning/models/trapezoid/solver/check/profile.cpp', SOURCE],
+    verify_suite('evaluate_numerics', ['planning/trapezoid/solver/check/evaluate.cpp',
+                 'planning/trapezoid/solver/check/profile.cpp', SOURCE],
                  ['tests/trapezoid_evaluate_numerics_test.cpp'],
-                 ['planning/models/trapezoid/solver/check/evaluate_numerics.hpp'], MUTATIONS, [SOURCE],
+                 ['planning/trapezoid/solver/check/evaluate_numerics.hpp'], MUTATIONS, [SOURCE],
                  'Trapezoid checks require finite-value checks')

@@ -72,21 +72,21 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 
 ```text
 ctlkit/
-├── shared/                  # 库级 bool 数值谓词与仅头 CMake 目标
-├── pid/                     # inc/pid/ 与 src/，本次暂不整理
-├── signal/                  # 保留 inc/signal/ 与 src/ 分离，旧公开头兼容转发
-│   ├── inc/signal/shared/   # 家族共享错误类型及库级谓词的引用
-│   ├── inc/signal/models/   # lpf/ramp/deadzone：core、solver/check
-│   ├── src/models/         # 与公开模型头同样按工具及职责组织
-│   └── src/compatibility/  # 旧标量检查入口实现
-├── planning/                # 头文件与实现并排，旧公开头兼容转发
-│   ├── shared/              # 家族数值谓词引用，bool 与工具 check 分工
-│   └── models/
-│       ├── smooth_planner/  # core、solver/contracts、solver/check
-│       └── trapezoid/
-│           ├── planner/    # contracts、plan、evaluate、math，入口 planner.hpp
-│           └── solver/     # contracts、check、solve，在线 solver.hpp 仍预留
+├── common/                  # 全库基础设施与仅头 CMake 目标
+├── pid/                     # pid.hpp、pid_types.hpp、pid.cpp 与模块构建
+├── signal/                  # 按工具组件组织；保留模块构建
+│   ├── shared/              # 错误类型、基础输入检查与库级谓词引用
+│   ├── lpf/                 # core 与 solver/check
+│   ├── ramp/                # core 与 solver/check
+│   └── deadzone/            # core 与 solver/check
+├── planning/
+│   ├── shared/              # 库级谓词的模块作用域引用
+│   ├── smooth_planner/      # core 与 solver/contracts、solver/check
+│   └── trapezoid/
+│       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
+│       └── solver/          # contracts、check、solve，在线 solver.hpp 仍预留
 ├── version.hpp              # 版本唯一来源
+├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
 ├── scripts/                 # 文档门禁、本地 CI、下游副本比对
@@ -105,6 +105,11 @@ ctlkit/
 │   └── research/reference/  # 原址保留的只读第三方快照
 └── trash/                   # 带日期的旧文档归档
 ```
+
+模块内的头文件与实现同目录，不再设置 inc/src 或 models 中间层，也不设置纯转发的组件入口。
+core 保存算法及必要状态，不依赖 solver；solver 保存检查、策略和求解编排。
+Signal 与 SmoothPlanner 当前只有独立检查，没有新增完整 Solver；目录整理不代表新增执行能力。
+common 保存全库基础设施，模块 shared 保存同领域共用设施；模块谓词头保留命名空间别名声明，不复制库级实现。
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。
 梯形轨迹的 Planner 与 Solver 实现范围见契约索引的开发中说明。

@@ -6,15 +6,15 @@
 //   · 容差来自 CSV 头部记录的推导值：
 //       tol = 8·(oracle float32 自身偏差) + 1e-6·scale
 //     （推导过程见 oracle/gen_golden.py 文件头）；
-//   · 判别力：故意改坏 inc/ 下一行实现 → 本测试必须变红（见 oracle/README.md）。
+//   · 判别力：故意改坏一行算法实现 → 本测试必须变红（见 oracle/README.md）。
 
-#include <signal/deadzone.hpp>
-#include <signal/lpf.hpp>
+#include <signal/deadzone/core/deadzone.hpp>
+#include <signal/lpf/core/lpf.hpp>
 #include <pid/pid.hpp>
-#include <signal/ramp.hpp>
-#include <planning/smooth_planner.hpp>
-#include <planning/trapezoid/planner/math/math.hpp>
-#include <planning/trapezoid/planner/planner.hpp>
+#include <signal/ramp/core/ramp.hpp>
+#include <planning/smooth_planner/core/smooth_planner.hpp>
+#include <planning/trapezoid/core/math/math.hpp>
+#include <planning/trapezoid/core/planner.hpp>
 
 #include <cmath>
 #include <cerrno>

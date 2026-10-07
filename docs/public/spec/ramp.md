@@ -4,14 +4,14 @@ generated: false
 ---
 # Ramp — 行为契约
 
-> 源码：`signal/inc/signal/models/ramp/core/ramp.hpp` + `signal/src/models/ramp/core/ramp.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.2（已退役）；精确定义**以本文为准**
+> 源码：`signal/ramp/core/ramp.hpp` + `signal/ramp/core/ramp.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.2（已退役）；精确定义**以本文为准**
 
 ## 接口
 
 ```cpp
 class Ramp {
 public:
-    explicit Ramp(float max_rate);   // 速率上限（单位/秒）；构造后不可变
+    Ramp(float max_rate);   // 速率上限（单位/秒）；构造后不可变
     float calc(float cmd, float dt);
     void reset();                    // prev_ = 0
     void set_state(float x);         // prev_ = x（bumpless transfer）

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "shared/numeric_predicates.hpp"
+#include "common/numeric_predicates.hpp"
 
 namespace ctl::planning::predicates {
 

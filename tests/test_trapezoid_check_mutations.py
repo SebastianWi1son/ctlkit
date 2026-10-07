@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = ROOT / "planning/models/trapezoid/solver/check"
+CHECK = ROOT / "planning/trapezoid/solver/check"
 CONFIGURATION = CHECK / "configuration.cpp"
 INPUT = CHECK / "input.cpp"
 MUTATIONS = (

@@ -9,13 +9,13 @@
 
 两种下游布局（对应 migration_WORK.md §2.1）：
 
-  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning,shared} 和 version.hpp` 逐字拷上游。
+  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning,common} 和 version.hpp` 逐字拷上游。
      比对**只在该目录**内按相对路径逐个文件进行；下游其它地方的**同名文件**必须二选一：
        · 删掉（不再需要）；或
        · 改成「转发头」——文件里带标记行 `// ctlkit-forwarder`，且确实 `#include "pid/…" 等模块头`。
        未标记的同名文件一律判失败（防止「旧副本留在原地各改各的」再次分叉）。
 
-  ② **散拷贝**（旧布局）：旧上游文件名唯一时，全树按文件名逐一比对（允许来源戳行）；模型目录中的同名文件要求 vendor 相对路径。
+  ② **散拷贝**（旧布局）：旧上游文件名唯一时，全树按文件名逐一比对（允许来源戳行）；组件目录中的同名文件要求 vendor 相对路径。
 
 判据：
   · 上游每个文件在下游都能找到；
@@ -34,7 +34,7 @@ import tempfile
 STAMP = re.compile(r"^\s*//\s*from ctlkit\b")
 FORWARDER = re.compile(r"^\s*//.*ctlkit-forwarder")
 # 转发头必须包含新的模块公开头或版本头。
-CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+[<"](?:(?:pid|signal|planning|shared)/[^">]+|version\.hpp)[">]')
+CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+[<"](?:(?:pid|signal|planning|common)/[^">]+|version\.hpp)[">]')
 SKIP_DIRS = {".git", "build", "cmake-build-debug", "cmake-build-release", "__pycache__", ".idea"}
 VENDOR_CANDIDATES = ("third_party/ctlkit", "vendor/ctlkit", "third_party/ctl-kit")
 
@@ -48,7 +48,7 @@ def norm_lines(path: pathlib.Path):
 def library_files(lib: pathlib.Path):
     """Module headers/sources and the shared version metadata."""
     rels = [lib / "version.hpp"] if (lib / "version.hpp").is_file() else []
-    for module in ("pid", "signal", "planning", "shared"):
+    for module in ("pid", "signal", "planning", "common"):
         rels.extend(sorted((lib / module).rglob("*.hpp")))
         rels.extend(sorted((lib / module).rglob("*.cpp")))
     return {p.relative_to(lib).as_posix(): p for p in rels}
@@ -125,7 +125,7 @@ def compare(target: pathlib.Path, lib: pathlib.Path, vendor_rel: str, quiet: boo
         # ── 布局②：全树按文件名比对（旧散拷贝）──
         names = [pathlib.Path(rel).name for rel in libs]
         if len(names) != len(set(names)):
-            return 1, ["❌ 上游存在同名模型文件，散拷贝无法确定归属；请保留 vendor 相对路径。"]
+            return 1, ["❌ 上游存在同名组件文件，散拷贝无法确定归属；请保留 vendor 相对路径。"]
         hits = {name: [] for name in names}
         for p in iter_files(target):
             if p.name in hits:
@@ -197,26 +197,26 @@ def selftest() -> int:
     print("downstream_diff.py 自测：")
     case("① 干净的 vendor + 转发头 → 通过", lambda d, v, l: None, 0)
     case("② vendor 里改一行 → 变红",
-         lambda d, v, l: (v / "pid" / "src" / "pid.cpp").write_text(
-             (v / "pid" / "src" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
+         lambda d, v, l: (v / "pid" / "pid.cpp").write_text(
+             (v / "pid" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
     case("③ vendor 缺一个文件 → 变红",
-         lambda d, v, l: (v / "signal" / "src" / "models" / "ramp" / "core" / "ramp.cpp").unlink(), 1)
+         lambda d, v, l: (v / "signal" / "ramp" / "core" / "ramp.cpp").unlink(), 1)
     case("④ 转发头去掉标记（旧副本嫌疑）→ 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8"), 1)
     case("⑤ 标了转发头却没包含模块头 → 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '// ctlkit-forwarder\n#pragma once\n', encoding="utf-8"), 1)
-    case("⑥ 模型实现缺失 → 变红",
-         lambda d, v, l: (v / "planning/models/smooth_planner/core/smooth_planner.cpp").unlink(), 1)
-    case("⑦ 模型检查被改 → 变红",
-         lambda d, v, l: (v / "signal/src/models/lpf/solver/check/numerics.cpp").write_text(
+    case("⑥ 组件实现缺失 → 变红",
+         lambda d, v, l: (v / "planning/smooth_planner/core/smooth_planner.cpp").unlink(), 1)
+    case("⑦ 组件检查被改 → 变红",
+         lambda d, v, l: (v / "signal/lpf/solver/check/numerics.cpp").write_text(
              "// modified check\n", encoding="utf-8"), 1)
     case("⑧ 库级谓词缺失 → 变红",
-         lambda d, v, l: (v / "shared/numeric_predicates.hpp").unlink(), 1)
-    case("⑨ 家族谓词缺失 → 变红",
+         lambda d, v, l: (v / "common/numeric_predicates.hpp").unlink(), 1)
+    case("⑨ 模块谓词缺失 → 变红",
          lambda d, v, l: (v / "planning/shared/numeric_predicates.hpp").unlink(), 1)
-    case("⑩ 模型散拷贝归属不明 → 变红",
+    case("⑩ 组件散拷贝归属不明 → 变红",
          lambda d, v, l: shutil.rmtree(v), 1)
     with tempfile.TemporaryDirectory() as td:
         old = pathlib.Path(td)

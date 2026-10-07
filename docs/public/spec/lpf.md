@@ -4,14 +4,14 @@ generated: false
 ---
 # LPF — 行为契约
 
-> 源码：`signal/inc/signal/models/lpf/core/lpf.hpp` + `signal/src/models/lpf/core/lpf.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.1（已退役）；精确定义**以本文为准**
+> 源码：`signal/lpf/core/lpf.hpp` + `signal/lpf/core/lpf.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.1（已退役）；精确定义**以本文为准**
 
 ## 接口
 
 ```cpp
 class LPF {
 public:
-    explicit LPF(float Tf);      // Tf: 时间常数（秒）；构造后不可变
+    LPF(float Tf);      // Tf: 时间常数（秒）；构造后不可变
     float calc(float raw, float dt);
     void reset();                // prev_ = 0
     void set_state(float x);     // prev_ = x（bumpless transfer）

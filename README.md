@@ -27,10 +27,10 @@ generated: false
 | 组件 | 头文件 | 说明 | 行为契约 |
 |---|---|---|---|
 | `PID` | `<pid/pid.hpp>`（类型：`<pid/pid_types.hpp>`） | 微分先行 + 梯形积分 + 积分分离 + D 项 LPF + 输出斜坡 + dt 守卫；观测出口 + 每拍端口 + 数值异常保护 | [docs/public/spec/pid.md](docs/public/spec/pid.md) |
-| `LPF` | `<signal/lpf.hpp>` | 一阶低通 `α = dt/(Tf+dt)`；Tf=0 直通 | [docs/public/spec/lpf.md](docs/public/spec/lpf.md) |
-| `Ramp` | `<signal/ramp.hpp>` | 斜率限幅（每帧 clamp 到 `prev ± max_rate·dt`） | [docs/public/spec/ramp.md](docs/public/spec/ramp.md) |
-| `SmoothPlanner` | `<planning/smooth_planner.hpp>` | 二阶轨迹规划 = Ramp + 两级 LPF | [docs/public/spec/smooth_planner.md](docs/public/spec/smooth_planner.md) |
-| `Deadzone` | `<signal/deadzone.hpp>` | 抛物线软死区 / 硬死区；`range<=0` 直通 | [docs/public/spec/deadzone.md](docs/public/spec/deadzone.md) |
+| `LPF` | `<signal/lpf/core/lpf.hpp>` | 一阶低通 `α = dt/(Tf+dt)`；Tf=0 直通 | [docs/public/spec/lpf.md](docs/public/spec/lpf.md) |
+| `Ramp` | `<signal/ramp/core/ramp.hpp>` | 斜率限幅（每帧 clamp 到 `prev ± max_rate·dt`） | [docs/public/spec/ramp.md](docs/public/spec/ramp.md) |
+| `SmoothPlanner` | `<planning/smooth_planner/core/smooth_planner.hpp>` | 二阶轨迹规划 = Ramp + 两级 LPF | [docs/public/spec/smooth_planner.md](docs/public/spec/smooth_planner.md) |
+| `Deadzone` | `<signal/deadzone/core/deadzone.hpp>` | 抛物线软死区 / 硬死区；`range<=0` 直通 | [docs/public/spec/deadzone.md](docs/public/spec/deadzone.md) |
 
 **待纳入候选**（尚未收编，见 [docs/shared/roadmap.md](docs/shared/roadmap.md)）：
 Notch / 二阶滤波、观测器与状态估计（M4 预研）。
@@ -40,23 +40,7 @@ Notch / 二阶滤波、观测器与状态估计（M4 预研）。
 
 ## 目录结构
 
-```
-ctlkit/
-├── pid/                  # inc/pid/ + src/ + 模块构建
-├── signal/               # inc/signal/ + src/ + 模块构建
-├── planning/             # 按职责组织的 planner / solver + 模块构建
-├── version.hpp           # 版本唯一来源
-├── examples/             # 最小示例（也可当文档看）
-├── tests/                # 主机端单测 + golden/（oracle 生成的黄金向量）
-├── oracle/               # 唯一可信 oracle（期望值来源，见 oracle/README.md）
-├── scripts/              # 文档门禁与本 CI 脚本
-├── CMakeLists.txt        # 主机端构建（静态库 + 测试 + 示例）
-└── docs/
-    ├── public/           # 产品与贡献者文档
-    ├── shared/           # 维护者事实、开放问题与调研
-    ├── user/             # 用户学习笔记
-    └── agent/            # 临时施工材料，Git 忽略
-```
+完整目录地图见 [文档入口 §6](docs/README.md#6-目录地图)；包含路径、模块目标及迁移要求见 [模块布局契约](docs/public/spec/README.md#命名空间与模块布局)。
 
 ## 测试与 oracle
 
@@ -84,16 +68,16 @@ ctest --test-dir build --output-on-failure
 **整目录 vendor + 转发头**（旧版本已在两个下游演练；本轮上游迁移尚未同步，验收范围见 [开放问题](docs/shared/OPEN_GAPS.md) N9）：
 
 ```bash
-mkdir -p <下游>/third_party/ctlkit && cp -r pid signal planning shared version.hpp CMakeLists.txt <下游>/third_party/ctlkit/   # 1 逐字拷
+mkdir -p <下游>/third_party/ctlkit && cp -r pid signal planning common version.hpp CMakeLists.txt <下游>/third_party/ctlkit/   # 1 逐字拷
 python3 scripts/downstream_diff.py <下游>                                        # 5 校验（含转发头合规）
 ```
 
 2. 在 vendor 目录写 `VERSION`：版本 + 上游 sha + 拷贝日期 + 校验命令（未发布就记分支 + sha，别写成版本号）。
 3. 下游旧位置的头文件改成**转发头**：带标记行 `// ctlkit-forwarder`，内容为包含新模块头 + `using` 别名（如 using ctl::pid::PID）。
    下游原有的类名与命名空间（含历史遗留的全局名）都保留 → **调用点零改动**。
-4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的公开头路径及递归实现文件，位置和依赖关系见 [契约索引](docs/public/spec/README.md)。共享谓词和版本头需要 ctlkit 根包含路径。
+4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的公开头路径及递归实现文件，位置和依赖关系见 [契约索引](docs/public/spec/README.md)。所有模块统一使用 ctlkit 根包含路径。
 
-副本校验递归覆盖四个模块的头文件、实现与版本头；当前模型目录含同名文件，必须保留 vendor 相对路径。旧版上游文件名唯一时仍支持散拷贝校验。
+副本校验递归覆盖四个模块的头文件、实现与版本头；当前组件目录含同名文件，必须保留 vendor 相对路径。旧版上游文件名唯一时仍支持散拷贝校验。
 
 - 纪律：下游**只改调用点**，库文件一律从上游拷；升级上游 = 重拷 vendor 目录，diff 脚本守门。
 - 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.out_range_`），
