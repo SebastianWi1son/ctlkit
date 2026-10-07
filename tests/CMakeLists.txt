@@ -60,3 +60,7 @@ add_test(NAME signal_numerics COMMAND signal_numerics_test)
 add_executable(smooth_checks_test smooth_checks_test.cpp)
 target_link_libraries(smooth_checks_test PRIVATE ctlkit::planning)
 add_test(NAME smooth_checks COMMAND smooth_checks_test)
+
+add_executable(numeric_predicates_test numeric_predicates_test.cpp)
+target_link_libraries(numeric_predicates_test PRIVATE ctlkit::shared)
+add_test(NAME numeric_predicates COMMAND numeric_predicates_test)

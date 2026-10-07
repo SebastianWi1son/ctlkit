@@ -4,8 +4,8 @@ from check_mutation_support import verify_suite
 SOURCE = 'planning/models/trapezoid/solver/check/evaluate_numerics.cpp'
 MUTATIONS = [
     ('elapsed validation', SOURCE, 'validate_elapsed(elapsed) != SolverError::none\n        ||', 'false\n        ||'),
-    ('value overflow guard', SOURCE, '!std::isfinite(value_final)', 'std::isnan(value_final)'),
-    ('rate overflow guard', SOURCE, '!std::isfinite(rate_final)', 'std::isnan(rate_final)'),
+    ('value overflow guard', SOURCE, '!predicates::is_finite(value_final)', 'std::isnan(value_final)'),
+    ('rate overflow guard', SOURCE, '!predicates::is_finite(rate_final)', 'std::isnan(rate_final)'),
     ('value addition', SOURCE, 'reference.value_ + span_total', 'reference.value_ - span_total'),
     ('rate addition', SOURCE, 'reference.rate_ + rate_change', 'reference.rate_ - rate_change'),
     ('zero acceleration time square', SOURCE, 'rate_half_change * elapsed', 'accel_half * (elapsed * elapsed)'),

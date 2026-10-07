@@ -31,8 +31,9 @@ generated: false
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
 | pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 signal |
-| signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf.hpp>`、`<signal/ramp.hpp>`、`<signal/deadzone.hpp>` | ctlkit::signal，无其他模块依赖 |
-| planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal |
+| signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf.hpp>`、`<signal/ramp.hpp>`、`<signal/deadzone.hpp>` | ctlkit::signal，公开依赖 shared（仅头） |
+| planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal、shared |
+| shared / ctl::shared | 数值谓词 | `<shared/numeric_predicates.hpp>` | ctlkit::shared，仅头，无其他模块依赖 |
 
 signal/PID 保留 inc/公开路径、src/实现；planning 的头文件与实现并排。signal 与 planning 的工具实现统一归属 models，各模块保留自己的 CMakeLists.txt。
 外层 ctl 表示库，内层作用域表示模块；源码使用 C++17 的嵌套 namespace 写法。
@@ -55,6 +56,15 @@ signal/PID 保留 inc/公开路径、src/实现；planning 的头文件与实现
 | `Deadzone` | [deadzone.md](deadzone.md) | cyclotron/foc（源自 lunokhod） | 唯一无状态组件；软/硬两模式；`range<=0` 直通 |
 
 SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_planner.md#独立组合检查)。
+
+## 共享数值谓词
+
+`shared/numeric_predicates.hpp` 定义 `ctl::shared::is_finite(float value)`，只返回 bool：所有有限 float（含负值、正负零与次正规数）为 true，NaN/正负 Inf 为 false。
+它不决定配置范围、dt 有效域、状态/输出错误分类，不执行修正或状态更新；拒绝 fast-math/finite-math-only。
+`<signal/shared/numeric_predicates.hpp>`与 `<planning/shared/numeric_predicates.hpp>` 将同一函数分别引入 `ctl::signal::predicates` 和 `ctl::planning::predicates`，不重复实现。
+工具的 solver/check 组合这些谓词并返回自己的错误类别；新模型实现不依赖旧 Signal 标量检查入口。
+shared 的 CMake 目标为 ctlkit::shared，Signal 独立 add_subdirectory 时会同时导入该仅头依赖。
+本次只改变归属与复用，保留既有错误枚举、检查顺序、符号前提、数值公式与 float 运算次序；PID 源码暂不整理。
 
 ## Signal 独立检查
 

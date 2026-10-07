@@ -9,13 +9,13 @@
 
 两种下游布局（对应 migration_WORK.md §2.1）：
 
-  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning} 和 version.hpp` 逐字拷上游。
+  ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning,shared} 和 version.hpp` 逐字拷上游。
      比对**只在该目录**内按相对路径逐个文件进行；下游其它地方的**同名文件**必须二选一：
        · 删掉（不再需要）；或
        · 改成「转发头」——文件里带标记行 `// ctlkit-forwarder`，且确实 `#include "pid/…" 等模块头`。
        未标记的同名文件一律判失败（防止「旧副本留在原地各改各的」再次分叉）。
 
-  ② **散拷贝**（旧布局）：全树按文件名找同名文件逐一比对（允许来源戳行）。
+  ② **散拷贝**（旧布局）：旧上游文件名唯一时，全树按文件名逐一比对（允许来源戳行）；模型目录中的同名文件要求 vendor 相对路径。
 
 判据：
   · 上游每个文件在下游都能找到；
@@ -34,7 +34,7 @@ import tempfile
 STAMP = re.compile(r"^\s*//\s*from ctlkit\b")
 FORWARDER = re.compile(r"^\s*//.*ctlkit-forwarder")
 # 转发头必须包含新的模块公开头或版本头。
-CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+[<"](?:(?:pid|signal|planning)/[^">]+|version\.hpp)[">]')
+CTL_INCLUDE = re.compile(r'^\s*#\s*include\s+[<"](?:(?:pid|signal|planning|shared)/[^">]+|version\.hpp)[">]')
 SKIP_DIRS = {".git", "build", "cmake-build-debug", "cmake-build-release", "__pycache__", ".idea"}
 VENDOR_CANDIDATES = ("third_party/ctlkit", "vendor/ctlkit", "third_party/ctl-kit")
 
@@ -48,9 +48,9 @@ def norm_lines(path: pathlib.Path):
 def library_files(lib: pathlib.Path):
     """Module headers/sources and the shared version metadata."""
     rels = [lib / "version.hpp"] if (lib / "version.hpp").is_file() else []
-    for module in ("pid", "signal", "planning"):
-        rels.extend(sorted((lib / module / "inc").rglob("*.hpp")))
-        rels.extend(sorted((lib / module / "src").glob("*.cpp")))
+    for module in ("pid", "signal", "planning", "shared"):
+        rels.extend(sorted((lib / module).rglob("*.hpp")))
+        rels.extend(sorted((lib / module).rglob("*.cpp")))
     return {p.relative_to(lib).as_posix(): p for p in rels}
 
 
@@ -123,7 +123,10 @@ def compare(target: pathlib.Path, lib: pathlib.Path, vendor_rel: str, quiet: boo
         scope_desc = f"vendor 目录 {vendor.relative_to(target).as_posix()}"
     else:
         # ── 布局②：全树按文件名比对（旧散拷贝）──
-        hits = {pathlib.Path(rel).name: [] for rel in libs}
+        names = [pathlib.Path(rel).name for rel in libs]
+        if len(names) != len(set(names)):
+            return 1, ["❌ 上游存在同名模型文件，散拷贝无法确定归属；请保留 vendor 相对路径。"]
+        hits = {name: [] for name in names}
         for p in iter_files(target):
             if p.name in hits:
                 hits[p.name].append(p)
@@ -167,21 +170,23 @@ def selftest() -> int:
     lib = pathlib.Path(__file__).resolve().parent.parent
     fails = 0
 
-    def case(name, mutate, expect_rc, vendor_rel=""):
+    def case(name, mutate, expect_rc, vendor_rel="", reference=None):
         nonlocal fails
         with tempfile.TemporaryDirectory() as td:
             down = pathlib.Path(td) / "down"
             vend = down / "third_party" / "ctlkit"
             vend.mkdir(parents=True)
-            for module in ("pid", "signal", "planning"):
-                shutil.copytree(lib / module, vend / module)
-            shutil.copy2(lib / "version.hpp", vend / "version.hpp")
+            source = reference or lib
+            for rel, path in library_files(source).items():
+                destination = vend / rel
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, destination)
             legacy = down / "inc" / "foc" / "algo"
             legacy.mkdir(parents=True, exist_ok=True)
             (legacy / "pid.hpp").write_text(
                 '// ctlkit-forwarder —— 转发到上游\n#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8")
             mutate(down, vend, legacy)
-            rc, lines = compare(down, lib, vendor_rel, quiet=True)
+            rc, lines = compare(down, source, vendor_rel, quiet=True)
             if rc == expect_rc:
                 print(f"  ✅ {name}（退出码 {rc} 符合预期）")
             else:
@@ -195,24 +200,39 @@ def selftest() -> int:
          lambda d, v, l: (v / "pid" / "src" / "pid.cpp").write_text(
              (v / "pid" / "src" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
     case("③ vendor 缺一个文件 → 变红",
-         lambda d, v, l: (v / "signal" / "src" / "ramp.cpp").unlink(), 1)
+         lambda d, v, l: (v / "signal" / "src" / "models" / "ramp" / "core" / "ramp.cpp").unlink(), 1)
     case("④ 转发头去掉标记（旧副本嫌疑）→ 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8"), 1)
     case("⑤ 标了转发头却没包含模块头 → 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '// ctlkit-forwarder\n#pragma once\n', encoding="utf-8"), 1)
-    def scatter(down, vend, legacy):
-        shutil.rmtree(vend)
-        flat = down / "legacy"
-        flat.mkdir()
-        for src in library_files(lib).values():
-            shutil.copy2(src, flat / src.name)
-
-    case("⑥ 散拷贝布局（无 vendor 目录，全树按文件名比对）→ 通过", scatter, 0)
-    case("⑦ 散拷贝里改一行 → 变红",
-         lambda d, v, l: (scatter(d, v, l), (d / "legacy" / "ramp.cpp").write_text(
-             (d / "legacy" / "ramp.cpp").read_text(encoding="utf-8") + "// 偷偷改一行\n", encoding="utf-8")), 1)
+    case("⑥ 模型实现缺失 → 变红",
+         lambda d, v, l: (v / "planning/models/smooth_planner/core/smooth_planner.cpp").unlink(), 1)
+    case("⑦ 模型检查被改 → 变红",
+         lambda d, v, l: (v / "signal/src/models/lpf/solver/check/numerics.cpp").write_text(
+             "// modified check\n", encoding="utf-8"), 1)
+    case("⑧ 库级谓词缺失 → 变红",
+         lambda d, v, l: (v / "shared/numeric_predicates.hpp").unlink(), 1)
+    case("⑨ 家族谓词缺失 → 变红",
+         lambda d, v, l: (v / "planning/shared/numeric_predicates.hpp").unlink(), 1)
+    case("⑩ 模型散拷贝归属不明 → 变红",
+         lambda d, v, l: shutil.rmtree(v), 1)
+    with tempfile.TemporaryDirectory() as td:
+        old = pathlib.Path(td)
+        (old / "signal/src").mkdir(parents=True)
+        (old / "signal/src/ramp.cpp").write_text("// unique legacy implementation\n", encoding="utf-8")
+        (old / "version.hpp").write_text("#pragma once\n", encoding="utf-8")
+        def scatter(down, vend, legacy):
+            shutil.rmtree(vend)
+            flat = down / "legacy"
+            flat.mkdir()
+            for src in library_files(old).values():
+                shutil.copy2(src, flat / src.name)
+        case("⑪ 旧上游文件名唯一的散拷贝 → 通过", scatter, 0, reference=old)
+        case("⑫ 旧散拷贝改一行 → 变红",
+             lambda d, v, l: (scatter(d, v, l), (d / "legacy/ramp.cpp").write_text(
+                 "// modified legacy implementation\n", encoding="utf-8")), 1, reference=old)
     print("自测通过 ✅" if fails == 0 else f"自测失败 ❌（{fails} 例）")
     return 0 if fails == 0 else 1
 

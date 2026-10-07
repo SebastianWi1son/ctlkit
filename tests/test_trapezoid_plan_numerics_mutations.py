@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "planning/models/trapezoid/solver/check"
 SOURCE = CHECK / "plan_numerics.cpp"
 MUTATIONS = (
-    ("target span finite", "!std::isfinite(span_target)", "false"),
+    ("target span finite", "!predicates::is_finite(span_target)", "false"),
     ("stationary path", "span_target == 0.0f && rate_initial == 0.0f", "false"),
     ("moving same target", "span_target == 0.0f && rate_initial == 0.0f", "span_target == 0.0f"),
     ("initial square", "rate_initial * rate_initial", "0.0f * rate_initial"),
@@ -21,7 +21,7 @@ MUTATIONS = (
     ("zero initial rate", "rate_initial != 0.0f && span_initial_brake == 0.0f", "span_initial_brake == 0.0f"),
     ("maximum brake underflow", "span_max_brake <= 0.0f", "span_max_brake < 0.0f"),
     ("accel span subtraction", "rate_max_square - rate_initial_square", "rate_max_square + rate_initial_square"),
-    ("full-rate sum finite", "!std::isfinite(span_full_rate)", "std::isnan(span_full_rate)"),
+    ("full-rate sum finite", "!predicates::is_finite(span_full_rate)", "std::isnan(span_full_rate)"),
     ("error category", "return SolverError::numerical_failure;", "return SolverError::invalid_target;"),
 )
 

@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "planning/models/trapezoid/solver/check"
 SOURCE = CHECK / "profile.cpp"
 MUTATIONS = (
-    ("target finite", "!std::isfinite(profile.target_)", "false"),
-    ("phase value finite", "!std::isfinite(start.value_)", "false"),
-    ("phase rate finite", "!std::isfinite(start.rate_)", "false"),
-    ("phase accel finite", "!std::isfinite(start.accel_)", "false"),
+    ("target finite", "!predicates::is_finite(profile.target_)", "false"),
+    ("phase value finite", "!predicates::is_finite(start.value_)", "false"),
+    ("phase rate finite", "!predicates::is_finite(start.rate_)", "false"),
+    ("phase accel finite", "!predicates::is_finite(start.accel_)", "false"),
     ("negative phase duration", "phase.duration_ < 0.0f", "false"),
     ("zero phase duration", "phase.duration_ < 0.0f", "phase.duration_ <= 0.0f"),
     ("zero total duration", "profile.duration_ < 0.0f", "profile.duration_ <= 0.0f"),

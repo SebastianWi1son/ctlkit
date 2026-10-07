@@ -1,3 +1,4 @@
+#include "planning/shared/numeric_predicates.hpp"
 #include "configuration.hpp"
 
 #include <cmath>
@@ -9,8 +10,8 @@
 namespace ctl::planning::trapezoid::check {
 
 SolverError validate_constraints(const RateTrapezoidConstrains &constraints) {
-    if (!std::isfinite(constraints.max_rate_)
-        || !std::isfinite(constraints.max_accel_)
+    if (!predicates::is_finite(constraints.max_rate_)
+        || !predicates::is_finite(constraints.max_accel_)
         || constraints.max_rate_ <= 0.0f
         || constraints.max_accel_ <= 0.0f) {
         return SolverError::invalid_constraints;

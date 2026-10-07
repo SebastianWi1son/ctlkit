@@ -72,13 +72,15 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 
 ```text
 ctlkit/
-├── pid/                     # inc/pid/ 与 src/
+├── shared/                  # 库级 bool 数值谓词与仅头 CMake 目标
+├── pid/                     # inc/pid/ 与 src/，本次暂不整理
 ├── signal/                  # 保留 inc/signal/ 与 src/ 分离，旧公开头兼容转发
-│   ├── inc/signal/shared/   # 家族共享错误类型
+│   ├── inc/signal/shared/   # 家族共享错误类型及库级谓词的引用
 │   ├── inc/signal/models/   # lpf/ramp/deadzone：core、solver/check
 │   ├── src/models/         # 与公开模型头同样按工具及职责组织
 │   └── src/compatibility/  # 旧标量检查入口实现
 ├── planning/                # 头文件与实现并排，旧公开头兼容转发
+│   ├── shared/              # 家族数值谓词引用，bool 与工具 check 分工
 │   └── models/
 │       ├── smooth_planner/  # core、solver/contracts、solver/check
 │       └── trapezoid/

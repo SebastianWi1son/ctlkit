@@ -8,6 +8,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 CONSUMERS = {
+    "shared": """
+#include <shared/numeric_predicates.hpp>
+int main() {
+    return ctl::shared::is_finite(0.0f) ? 0 : 1;
+}
+""",
     "all": """
 #include <pid/pid.hpp>
 #include <signal/deadzone.hpp>
@@ -148,7 +154,7 @@ def main():
         for module, source in CONSUMERS.items():
             workspace = Path(temporary) / module
             workspace.mkdir()
-            dependencies = ["signal"] if module not in ("signal", "all") else []
+            dependencies = ["signal"] if module not in ("signal", "all", "shared") else []
             modules = dependencies + [module]
             cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
             for name in modules:

@@ -1,5 +1,5 @@
 #include "signal/models/ramp/solver/check/numerics.hpp"
-#include "signal/solver/check/input.hpp"
+#include "signal/shared/numeric_predicates.hpp"
 
 #include <cmath>
 
@@ -13,13 +13,13 @@ namespace {
 
 SignalError validate_step_inputs(float value_config, float value_input,
     float value_state, float dt) {
-    const auto error_config = validate_configuration_finite(value_config);
+    const auto error_config = predicates::is_finite(value_config) ? SignalError::none : SignalError::invalid_configuration;
     if (error_config != SignalError::none) { return error_config; }
-    const auto error_input = validate_input(value_input);
+    const auto error_input = predicates::is_finite(value_input) ? SignalError::none : SignalError::invalid_input;
     if (error_input != SignalError::none) { return error_input; }
-    const auto error_state = validate_state(value_state);
+    const auto error_state = predicates::is_finite(value_state) ? SignalError::none : SignalError::invalid_state;
     if (error_state != SignalError::none) { return error_state; }
-    return validate_dt(dt);
+    return predicates::is_finite(dt) && dt > 0.0f ? SignalError::none : SignalError::invalid_dt;
 }
 
 } // namespace
@@ -29,11 +29,11 @@ SignalError validate_ramp_numerics(float rate_max, float value_command,
     const auto error = validate_step_inputs(rate_max, value_command, value_previous, dt);
     if (error != SignalError::none) { return error; }
     const float span_step = rate_max * dt;
-    if (!std::isfinite(span_step)) {
+    if (!predicates::is_finite(span_step)) {
         return SignalError::numerical_failure;
     }
     const float value_upper = value_previous + span_step;
-    if (!std::isfinite(value_upper)) {
+    if (!predicates::is_finite(value_upper)) {
         return SignalError::numerical_failure;
     }
     if (value_command > value_upper) {
@@ -41,7 +41,7 @@ SignalError validate_ramp_numerics(float rate_max, float value_command,
         return SignalError::none;
     }
     const float value_lower = value_previous - span_step;
-    if (!std::isfinite(value_lower)) {
+    if (!predicates::is_finite(value_lower)) {
         return SignalError::numerical_failure;
     }
     // Output is one of the finite command/upper/lower values.

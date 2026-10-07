@@ -40,4 +40,4 @@ add_library(ctl_planning STATIC
 add_library(ctlkit::planning ALIAS ctl_planning)
 target_include_directories(ctl_planning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_features(ctl_planning PUBLIC cxx_std_17)
-target_link_libraries(ctl_planning PUBLIC ctlkit::signal)
+target_link_libraries(ctl_planning PUBLIC ctlkit::signal ctlkit::shared)

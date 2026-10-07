@@ -1,3 +1,4 @@
+#include "planning/shared/numeric_predicates.hpp"
 #include "evaluate_numerics.hpp"
 #include "evaluate.hpp"
 
@@ -25,10 +26,10 @@ SolverError validate_phase_evaluation_numerics(const Phase &phase, float elapsed
     const float value_final = reference.value_ + span_total;
     const float rate_change = reference.accel_ * elapsed;
     const float rate_final = reference.rate_ + rate_change;
-    if (!std::isfinite(span_rate) || !std::isfinite(rate_half_change)
-        || !std::isfinite(span_accel) || !std::isfinite(span_total)
-        || !std::isfinite(value_final) || !std::isfinite(rate_change)
-        || !std::isfinite(rate_final)) {
+    if (!predicates::is_finite(span_rate) || !predicates::is_finite(rate_half_change)
+        || !predicates::is_finite(span_accel) || !predicates::is_finite(span_total)
+        || !predicates::is_finite(value_final) || !predicates::is_finite(rate_change)
+        || !predicates::is_finite(rate_final)) {
         return SolverError::numerical_failure;
     }
     return SolverError::none;

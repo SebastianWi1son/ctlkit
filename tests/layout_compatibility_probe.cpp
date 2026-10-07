@@ -61,3 +61,13 @@ static_assert(std::is_same_v<decltype(&ctl::signal::Deadzone::calc),
     float (ctl::signal::Deadzone::*)(float) const>);
 static_assert(std::is_same_v<decltype(&ctl::planning::SmoothPlanner::calc),
     float (ctl::planning::SmoothPlanner::*)(float, float)>);
+
+#include <shared/numeric_predicates.hpp>
+#include <signal/shared/numeric_predicates.hpp>
+#include <planning/shared/numeric_predicates.hpp>
+
+constexpr auto predicate_library = &ctl::shared::is_finite;
+constexpr auto predicate_signal = &ctl::signal::predicates::is_finite;
+constexpr auto predicate_planning = &ctl::planning::predicates::is_finite;
+static_assert(predicate_library == predicate_signal);
+static_assert(predicate_library == predicate_planning);

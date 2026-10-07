@@ -258,3 +258,8 @@ test_smooth_check_mutations 验证 14 个实际编译成功的缺陷，覆盖各
 
 模型目录收敛保留原测试输入、错误期望、容差及黄金向量；变异脚本跟随真实实现路径，Signal 单步脚本编译三个独立模型检查翻译单元。
 layout_compatibility_probe 与 namespace_test 同目标编译，同时包含旧/新头并静态核对五个既有工具的计算签名，防止搬运引入重复定义或接口漂移。
+
+共享有限性谓词的唯一实现与分工见 [对应契约](../docs/public/spec/README.md#共享数值谓词)。
+numeric_predicates_test 使用 13 个独立 IEEE-754 分类值，逐项核对精确 bool，零容差；test_numeric_predicate_mutations 编译五个单处缺陷，要求全部被检出，并验证不安全数学模式拒绝。
+family shared 入口的函数地址通过静态断言与库级实现相同；单独 shared 消费构建证明无需加载 signal/planning 即可使用谓词。
+现有检查用例的输入、错误期望及黄金向量保持，有限性变异锚点跟随公共谓词调用，不把目录重排当作新增算法行为。

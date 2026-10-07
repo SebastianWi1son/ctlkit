@@ -84,14 +84,16 @@ ctest --test-dir build --output-on-failure
 **整目录 vendor + 转发头**（旧版本已在两个下游演练；本轮上游迁移尚未同步，验收范围见 [开放问题](docs/shared/OPEN_GAPS.md) N9）：
 
 ```bash
-mkdir -p <下游>/third_party/ctlkit && cp -r pid signal planning version.hpp CMakeLists.txt <下游>/third_party/ctlkit/   # 1 逐字拷
+mkdir -p <下游>/third_party/ctlkit && cp -r pid signal planning shared version.hpp CMakeLists.txt <下游>/third_party/ctlkit/   # 1 逐字拷
 python3 scripts/downstream_diff.py <下游>                                        # 5 校验（含转发头合规）
 ```
 
 2. 在 vendor 目录写 `VERSION`：版本 + 上游 sha + 拷贝日期 + 校验命令（未发布就记分支 + sha，别写成版本号）。
 3. 下游旧位置的头文件改成**转发头**：带标记行 `// ctlkit-forwarder`，内容为包含新模块头 + `using` 别名（如 using ctl::pid::PID）。
    下游原有的类名与命名空间（含历史遗留的全局名）都保留 → **调用点零改动**。
-4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的 inc 路径及其 src 文件，依赖关系见契约索引。版本头另加入 ctlkit 根路径。
+4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的公开头路径及递归实现文件，位置和依赖关系见 [契约索引](docs/public/spec/README.md)。共享谓词和版本头需要 ctlkit 根包含路径。
+
+副本校验递归覆盖四个模块的头文件、实现与版本头；当前模型目录含同名文件，必须保留 vendor 相对路径。旧版上游文件名唯一时仍支持散拷贝校验。
 
 - 纪律：下游**只改调用点**，库文件一律从上游拷；升级上游 = 重拷 vendor 目录，diff 脚本守门。
 - 迁移必读的两条：① 配置字段由平铺变分组（`cfg.gains_.kp_` / `cfg.limits_.out_range_`），
