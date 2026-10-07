@@ -30,12 +30,30 @@ int main() {
 """,
     "signal": """
 #include <signal/lpf.hpp>
+#include <signal/solver/check/input.hpp>
+#include <signal/solver/check/numerics.hpp>
 #include <signal/ramp.hpp>
 #include <signal/deadzone.hpp>
 int main() {
     ctl::signal::LPF filter(0.125f);
     ctl::signal::Ramp ramp(1.0f);
     ctl::signal::Deadzone deadzone;
+    const auto config = ctl::signal::check::validate_configuration_finite(0.125f);
+    const auto input = ctl::signal::check::validate_input(0.5f);
+    const auto state = ctl::signal::check::validate_state(0.0f);
+    const auto dt = ctl::signal::check::validate_dt(0.125f);
+    const auto checked_output = ctl::signal::check::validate_output(0.5f);
+    (void)config;
+    (void)input;
+    (void)state;
+    (void)dt;
+    (void)checked_output;
+    const auto filter_check = ctl::signal::check::validate_lpf_numerics(0.125f, 0.5f, 0.0f, 0.125f);
+    const auto ramp_check = ctl::signal::check::validate_ramp_numerics(1.0f, 0.5f, 0.0f, 0.125f);
+    const auto deadzone_check = ctl::signal::check::validate_deadzone_request(-1.0f, 0.5f);
+    (void)filter_check;
+    (void)ramp_check;
+    (void)deadzone_check;
     filter.reset();
     ramp.reset();
     const float filtered = filter.calc(0.5f, 0.125f);
@@ -60,15 +78,53 @@ int main() {
 """,
     "planning": """
 #include <planning/smooth_planner/smooth_planner.hpp>
+#include <planning/smooth_planner/solver/check/checks.hpp>
 #include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/check/configuration.hpp>
+#include <planning/trapezoid/solver/check/input.hpp>
+#include <planning/trapezoid/solver/check/profile.hpp>
+#include <planning/trapezoid/solver/check/evaluate.hpp>
+#include <planning/trapezoid/solver/check/evaluate_numerics.hpp>
+#include <planning/trapezoid/solver/check/plan_numerics.hpp>
 int main() {
     ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
     const float output = planner.calc(1.0f, 0.125f);
+    const auto smooth_config = ctl::planning::smooth::check::validate_configuration_finite(1.0f, 0.125f);
+    const auto smooth_state = ctl::planning::smooth::check::validate_state({0.0f, 0.0f, 0.0f});
+    const auto smooth_candidate = ctl::planning::smooth::check::validate_candidate({0.0f, 0.0f, 0.0f});
+    const auto smooth_numerics = ctl::planning::smooth::check::validate_step_numerics(1.0f, 0.125f,
+        0.0f, 0.125f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
+    (void)smooth_config;
+    (void)smooth_state;
+    (void)smooth_candidate;
+    (void)smooth_numerics;
     namespace tp = ctl::planning::trapezoid;
     const auto decision = tp::decide_target(0.0f, 0.25f, {2.0f, 1.0f}, 1.0f, tp::BrakingPolicy::bypass);
+    const auto configuration = tp::check::validate_constraints({2.0f, 1.0f});
+    const auto initial = tp::check::validate_initial_state(0.0f, 1.0f, {2.0f, 1.0f});
+    const auto target = tp::check::validate_target(0.25f);
+    const auto dt = tp::check::validate_dt(0.125f);
+    const auto profile = tp::check::validate_profile_structure(tp::RateTrapezoidProfile{});
+    const auto elapsed = tp::check::validate_elapsed(0.0f);
+    const auto reference = tp::check::validate_reference({0.5f, -1.0f, 0.0f});
+    const auto numerics = tp::check::validate_plan_base_numerics(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f);
     (void)output;
     (void)decision;
+    (void)configuration;
+    (void)initial;
+    (void)target;
+    (void)dt;
+    (void)profile;
+    (void)elapsed;
+    (void)reference;
+    const auto timing = tp::check::validate_plan_timing_numerics(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f);
+    const auto evaluation = tp::check::validate_profile_evaluation_numerics(tp::RateTrapezoidProfile{}, 0.0f);
+    const auto phase_evaluation = tp::check::validate_phase_evaluation_numerics(tp::Phase{}, 0.0f);
+    (void)evaluation;
+    (void)phase_evaluation;
+    (void)timing;
+    (void)numerics;
     return 0;
 }
 """,

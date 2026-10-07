@@ -14,6 +14,22 @@ add_executable(trapezoid_state_test trapezoid_state_test.cpp trapezoid_header_pr
 target_link_libraries(trapezoid_state_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_state COMMAND trapezoid_state_test)
 
+add_executable(trapezoid_checks_test trapezoid_checks_test.cpp)
+target_link_libraries(trapezoid_checks_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_checks COMMAND trapezoid_checks_test)
+
+add_executable(trapezoid_profile_test trapezoid_profile_test.cpp)
+target_link_libraries(trapezoid_profile_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_profile COMMAND trapezoid_profile_test)
+
+add_executable(trapezoid_evaluate_test trapezoid_evaluate_test.cpp)
+target_link_libraries(trapezoid_evaluate_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_evaluate COMMAND trapezoid_evaluate_test)
+
+add_executable(trapezoid_plan_numerics_test trapezoid_plan_numerics_test.cpp)
+target_link_libraries(trapezoid_plan_numerics_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_plan_numerics COMMAND trapezoid_plan_numerics_test)
+
 # Namespace ownership and interface checks run in every compiler/standard job.
 add_executable(namespace_test namespace_test.cpp)
 target_link_libraries(namespace_test PRIVATE ctlkit::ctl)
@@ -24,3 +40,23 @@ file(GLOB CTLKIT_GOLDEN_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/golden
 add_executable(golden_test golden_test.cpp)
 target_link_libraries(golden_test PRIVATE ctlkit::ctl)
 add_test(NAME golden COMMAND golden_test ${CTLKIT_GOLDEN_CSV})
+
+add_executable(trapezoid_plan_timing_test trapezoid_plan_timing_test.cpp)
+target_link_libraries(trapezoid_plan_timing_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_plan_timing COMMAND trapezoid_plan_timing_test)
+
+add_executable(trapezoid_evaluate_numerics_test trapezoid_evaluate_numerics_test.cpp)
+target_link_libraries(trapezoid_evaluate_numerics_test PRIVATE ctlkit::planning)
+add_test(NAME trapezoid_evaluate_numerics COMMAND trapezoid_evaluate_numerics_test)
+
+add_executable(signal_checks_test signal_checks_test.cpp)
+target_link_libraries(signal_checks_test PRIVATE ctlkit::signal)
+add_test(NAME signal_checks COMMAND signal_checks_test)
+
+add_executable(signal_numerics_test signal_numerics_test.cpp)
+target_link_libraries(signal_numerics_test PRIVATE ctlkit::signal)
+add_test(NAME signal_numerics COMMAND signal_numerics_test)
+
+add_executable(smooth_checks_test smooth_checks_test.cpp)
+target_link_libraries(smooth_checks_test PRIVATE ctlkit::planning)
+add_test(NAME smooth_checks COMMAND smooth_checks_test)

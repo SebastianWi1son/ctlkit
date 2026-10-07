@@ -74,7 +74,7 @@ D 施工单 用完即弃                  → 验收后移出 docs/
 ## 4. 命名
 
 - 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间为 `ctl` 下对应模块作用域。
-- 函数/变量 `snake_case`；类成员尾下划线 `foo_`；文件名 `snake_case`。
+- 函数/变量 `snake_case`；新增算法变量按“角色 + 修饰词”组织，如 `span_initial_brake`；类成员尾下划线 `foo_`；文件名 `snake_case`；既有兼容字段保持原名。
 - PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史兼容约定；以 `docs/public/spec/pid.md` 为准）。
 
 ## 5. 目录边界

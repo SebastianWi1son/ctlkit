@@ -53,9 +53,45 @@ generated: false
 | `SmoothPlanner` | [smooth_planner.md](smooth_planner.md) | 同上（`set_state` 由 cyclotron 侧补齐） | 对齐/模式切换需要 bompless |
 | `Deadzone` | [deadzone.md](deadzone.md) | cyclotron/foc（源自 lunokhod） | 唯一无状态组件；软/硬两模式；`range<=0` 直通 |
 
+SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_planner.md#独立组合检查)。
+
+## Signal 独立检查
+
+SignalError 位于 `<signal/solver/contracts/error.hpp>`；纯函数位于 `ctl::signal::check`，公开头 `<signal/solver/check/input.hpp>`。
+实现按既有模块布局放在 signal/src/solver/check，signal 不依赖 planning 或 PID；原有组件头和类型身份保持。
+
+| 函数 | 检查条件 | 失败类别 |
+|---|---|---|
+| validate_configuration_finite(value_config) | 单个配置标量有限，仅检查表示性 | invalid_configuration |
+| validate_input(value_input) | 输入有限 | invalid_input |
+| validate_state(value_state) | 待注入/已知状态标量有限 | invalid_state |
+| validate_dt(dt) | 有限且严格为正 | invalid_dt |
+| validate_output(value_output) | 候选输出有限 | numerical_failure |
+
+通过返回 none，有限性函数均允许正负零、次正规数和有限负值；dt 不设额外大小门槛，正负零均拒绝。
+配置有限性通过不代表特定组件的配置语义有效；本批不定义负 Tf 或负 max_rate 的错误分类。
+零配置与 Deadzone 的负 range 行为保持各组件契约。检查不修改输入、不读取组件私有状态、不钳位或回退，拒绝 fast-math/finite-math-only。
+调用方可在构造、状态注入、计算或发布候选值前显式使用；LPF/Ramp/Deadzone/SmoothPlanner 的原有 calc、reset 和 set_state 尚未接入这些检查。
+因此新增入口不能代替调用方状态管理，也不能宣称既有原语已自动具备数值保护。
+
+### Signal 单步数值检查
+
+`<signal/solver/check/numerics.hpp>` 的三个纯函数返回 SignalError，不计算/发布组件状态；实现位于 signal/src/solver/check/numerics.cpp。
+validate_lpf_numerics(time_constant, value_raw, value_previous, dt) 和 validate_ramp_numerics(rate_max, value_command, value_previous, dt)
+自行按配置有限性 → 输入有限性 → 状态有限性 → dt 的顺序返回上述错误；配置符号为调用前提：time_constant 和 rate_max 非负。
+负 Tf/负 max_rate 不在本批检查契约的有效域内，不据这些函数的当前计算结果定义其错误分类。
+
+- LPF 检查 time_constant+dt 分母有限且严格为正，按原公式检查两个权重、加权项和最终输出有限；零 Tf 允许。
+- Ramp 检查 rate_max·dt 及 upper=previous+step 有限；仅当 command≤upper 才检查 lower=previous-step 有限，与 core 的短路次序一致；零 rate 允许。
+- 普通下溢/舍入为零的系数或步长允许；这些函数检查表示性，不承诺有效分辨率或误差上界。
+- validate_deadzone_request(range, value_error) 按配置 → 输入检查有限性，允许有限负 range；适用于软/硬模式。有限操作数在带内产生不大于 1 的比值及有限衰减，带外/非正 range 直通，因此不需要额外公式溢出保护。
+
+通过返回 none；任何被执行的公式中间量或候选输出不满足数值条件则返回 numerical_failure，不静默修正或回退。
+实现拒绝不安全数学模式；这些入口仍未接入原有 calc/set_state/reset，不保证调用方提供的 value_previous 与组件内部状态一致。
+
 ## 梯形轨迹（开发中）
 
-纯算法 Planner 已实现；Solver 当前只有制动条件判断与单次目标决策，完整运行编排和数值检查尚未实现。
+纯算法 Planner 已实现；Solver 已有独立输入、规划基础与阶段时长数值、轨迹结构、单次参考求值及中间量检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
 planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
@@ -65,7 +101,9 @@ planner 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入�
 | planner / `planning/trapezoid/planner/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
 | planner/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
-| solver/contracts | policy.hpp 保存 BrakingPolicy；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverError、SolverResult |
+| solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
+| solver/check | configuration.hpp/.cpp 保存 validate_constraints；input.hpp/.cpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp/.cpp 保存 validate_profile_structure；evaluate.hpp/.cpp 保存 validate_elapsed 与 validate_reference；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；独立函数尚未接入在线 Solver |
+| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.cpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.cpp`，声明与实现同目录。
@@ -75,6 +113,90 @@ RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚�
 planning 按职责放置头文件和实现，不再区分 inc/src。构建目标仍为 ctlkit::planning，
 包括 SmoothPlanner 和梯形 Planner/Solver 的现有实现；头文件只列入编辑器目标，不作为独立翻译单元编译。
 顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
+
+### 独立输入检查
+
+检查位于 `ctl::planning::trapezoid::check`，返回 SolverError，不修改输入、钳位或替换默认值。
+错误类型独立于轨迹结果契约；这些检查不存运行状态，也不调用 Planner。
+
+| 函数 | 接受条件 | 拒绝错误 |
+|---|---|---|
+| validate_constraints(constraints) | max_rate_、max_accel_ 均有限且严格为正 | invalid_constraints |
+| validate_initial_state(value, rate, constraints) | value、rate 有限，abs(rate) ≤ max_rate_ | invalid_initial_state |
+| validate_target(target) | target 有限；允许零、同值及反向目标 | invalid_target |
+| validate_dt(dt) | dt 有限且严格为正；不设置额外上下界 | invalid_dt |
+
+validate_initial_state 要求 constraints 已通过 validate_constraints；它不重复检查配置。
+rate 恰好等于正负上限合法；正负零 dt 均非法。正有限次正规数可通过输入检查，
+但通过仅表示基本输入条件成立，不保证后续运算可表示、轨迹有效或时间累加安全。
+两个检查实现均拒绝 fast-math 与 finite-math-only 编译模式，避免有限性判断被优化掉。
+decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚未自动调用这批检查。
+
+### 轨迹结构检查
+
+`check::validate_profile_structure(profile)` 返回 SolverError；以下条件全部成立时为 none，
+否则为 numerical_failure，不修改轨迹或静默修正字段：
+
+- target_、duration_ 及三个阶段的 phase_start_ 的 value_/rate_/accel_、阶段 duration_ 均有限。
+- 总时长和每个阶段时长均非负；允许零时长，包括正负零，任意有限负时长均拒绝。
+- 从零开始按 phase_ 的顺序进行 float 时长累加，每步结果有限，最后结果与 duration_ 精确相等。
+
+顺序累加与 construct_profile 当前的三段求和顺序一致；不使用误差容差，
+外部构造的轨迹若按另一种加法分组得到不同总时长也会被拒绝。
+该实现同样拒绝 fast-math 与 finite-math-only 编译模式。
+检查只证明存储字段和时长关系满足上述条件；不证明公式中间量安全、导数限幅、阶段连续、终点匹配或求值结果有限。
+已知自然停止点舍入导致的负阶段时长会被显式拒绝，原有 core 数值边界仍未修复。
+该函数尚未接入 decide_target、Planner 或在线 Solver。
+
+### 参考求值检查
+
+`check::validate_elapsed(elapsed)` 接受有限且非负的时间，允许正负零及超过轨迹总时长的有限值，
+不设置额外时间上限；非法时返回 numerical_failure，否则返回 none。
+elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid_dt 区分。
+`check::validate_reference(reference)` 接受 value_、rate_、accel_ 全部有限的参考，
+允许有限负值和零；任何字段非有限均返回 numerical_failure，否则返回 none。
+两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
+调用方应在 reference_at 前校验 elapsed，在发布候选状态前校验参考输出；这些函数尚未自动接入 Planner 或在线 Solver。
+输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
+
+### 参考求值中间量检查
+
+`check::validate_phase_evaluation_numerics(phase, elapsed)` 自行检查 phase_start_ 三字段有限及 elapsed 有限非负；
+elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数不验证或限制阶段时长。
+按 core 乘法次序检查 rate·elapsed、半 accel·elapsed、再乘 elapsed、两项跨度之和、最终 value、accel·elapsed 及最终 rate 全部有限。
+不先算 elapsed²，避免零 accel 路径因无用平方溢出被拒绝；普通舍入与下溢允许，不承诺精度或导数限幅。
+用于阶段构造时可检查前两阶段的终点；用于查询时检查本次实际阶段与局部时间。
+
+`check::validate_profile_evaluation_numerics(profile, elapsed)` 要求 profile 已通过结构检查，自行校验 elapsed，
+按 reference_at 同样的严格阶段边界及时间减法选段，再调用单段检查；到达/超过总时长只使用已通过结构检查的 target，不检查未求值阶段。
+两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和实现位于 solver/check/evaluate_numerics.hpp/.cpp。
+尚未接入 Planner、decide_target 或在线 Solver；单次查询通过不代表整条轨迹的连续性、限幅、终点或全时域精度已验收。
+
+### 规划基础数值检查
+
+`check::validate_plan_base_numerics(start, target, constraints, rate_initial)` 要求约束、初态和目标已通过独立输入检查，
+不重新分类非法输入；所有检查通过返回 none，否则返回 numerical_failure，不修改输入。
+首先要求 target-start 有限；跨度为零且初始 rate 为零时提前返回，保持 Planner 静止路径不计算后续公式的行为。
+其余输入使用 float 检查以下基础量：
+
+- 初始 rate 平方、max_rate_ 平方及两倍 max_accel_ 均有限，除法分母严格为正。
+- 初始与最大 rate 的制动跨度幅值均有限；非零初始 rate 的制动跨度不得完全下溢为零，最大 rate 的制动跨度严格为正。
+- 加速跨度及加速/最大制动跨度之和均有限；初始 rate 恰好达到正负上限时允许零加速跨度。
+
+这些量与基础公式的 rate 平方、除法分母和制动跨度相对应；实现不引入 double 或默认回退，
+拒绝 fast-math 与 finite-math-only 编译模式。
+通过仅覆盖上述基础量，不保证平方根分支、阶段时长或阶段求值的全部中间量安全，也不保证一般相消误差、连续性或零时刻严格保留初态。
+该检查尚未自动接入 decide_target、Planner 或在线 Solver，既有纯算法调用前提保持。
+
+### 规划时长数值检查
+
+`check::validate_plan_timing_numerics(start, target, constraints, rate_initial)` 要求输入与 validate_plan_base_numerics 已通过，返回 none 或 numerical_failure。
+静止路径提前通过；其余按 core 的停止点方向与三角形/巡航分支检查：
+三角形分支的峰值跨度和平方根被开方量有限且非负，非零峰值跨度不得完全下溢为零被开方量；
+三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
+允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
+实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，尚未接入 Planner、decide_target 或在线 Solver。
+通过不保证阶段构造/求值中间量安全或轨迹精度；N10 的负时长会被拒绝，core 问题仍未修复。
 
 ### 算法与基础公式
 

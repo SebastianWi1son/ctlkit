@@ -73,10 +73,12 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ```text
 ctlkit/
 ├── pid/                     # inc/pid/ 与 src/
-├── signal/                  # inc/signal/ 与 src/
+├── signal/                  # 既有 inc/signal/ 公开头与 src/ 原语实现
+│   ├── inc/signal/solver/    # contracts/error.hpp 与 check/input、numerics 公开独立检查
+│   └── src/solver/check/    # 独立检查实现，不依赖 planning/PID
 ├── planning/                # 按职责组织，头文件与实现并排
 │   ├── smooth_planner.hpp   # 既有公开 include 的兼容入口
-│   ├── smooth_planner/      # SmoothPlanner 头文件与实现
+│   ├── smooth_planner/      # 既有 core；solver/contracts 三层外部值，solver/check 组合检查
 │   └── trapezoid/
 │       ├── planner/
 │       │   ├── planner.hpp · .cpp # 唯一调用入口：plan_trajectory / reference_at
@@ -85,8 +87,8 @@ ctlkit/
 │       │   ├── evaluate/    # 单段参考求值
 │       │   └── math/        # 基础公式
 │       └── solver/
-│           ├── contracts/  # 策略与结果
-│           ├── check/      # 制动条件判断
+│           ├── contracts/  # 策略、独立错误类型与结果
+│           ├── check/      # configuration/input 输入、plan_numerics/plan_timing 规划数值、profile 结构、evaluate/evaluate_numerics 求值及制动检查
 │           ├── solve/      # 单次目标选择编排
 │           └── solver.hpp  # 唯一调用入口；完整运行编排仍为预留
 ├── version.hpp              # 版本唯一来源

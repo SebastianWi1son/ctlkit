@@ -54,6 +54,24 @@ jobs:
         run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形核心与目标策略变异
         run: python3 tests/test_trapezoid_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形输入检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_check_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形轨迹结构检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_profile_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形参考求值检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_evaluate_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形规划基础数值检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_plan_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形规划时长检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_plan_timing_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形求值中间量检查变异与编译模式反例
+        run: python3 tests/test_trapezoid_evaluate_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: Signal 输入检查变异与编译模式反例
+        run: python3 tests/test_signal_check_mutations.py --cxx ${{ matrix.cxx }}
+      - name: Signal 数值检查变异与编译模式反例
+        run: python3 tests/test_signal_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: SmoothPlanner 组合检查变异
+        run: python3 tests/test_smooth_check_mutations.py --cxx ${{ matrix.cxx }}
       - name: 黄金读取器损坏输入反例
         run: python3 tests/test_golden_cli.py build/tests/golden_test
       - name: 单模块消费构建
