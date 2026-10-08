@@ -50,6 +50,8 @@ jobs:
         run: cmake --build build --parallel
       - name: 测试
         run: ctest --test-dir build --output-on-failure
+      - name: 精确冒烟锚点变异与编译模式反例
+        run: python3 tests/test_smoke_mutations.py --cxx ${{ matrix.cxx }}
       - name: 数值保护变异与编译模式反例
         run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形核心与目标策略变异
