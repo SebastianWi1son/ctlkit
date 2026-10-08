@@ -9,27 +9,12 @@ add_library(ctl_trapezoid STATIC
     solver/check/evaluate_numerics.cpp
     solver/check/plan_timing.cpp
     solver/check/plan_numerics.cpp
-    core/contracts/reference_state.hpp
-    core/contracts/constraints.hpp
-    core/contracts/profile.hpp
-    core/math/math.hpp
-    core/planner.hpp
-    core/plan/profile_construction.hpp
-    core/evaluate/phase_reference.hpp
-    solver/contracts/policy.hpp
-    solver/contracts/error.hpp
-    solver/contracts/result.hpp
-    solver/check/braking_span.hpp
-    solver/check/configuration.hpp
-    solver/check/input.hpp
-    solver/check/profile.hpp
-    solver/check/evaluate_numerics.hpp
-    solver/check/evaluate.hpp
-    solver/check/plan_numerics.hpp
-    solver/solve/target_decision.hpp
-    solver/solver.hpp
 )
 add_library(ctlkit::trapezoid ALIAS ctl_trapezoid)
+# Register headers with the IDE project model, including new draft headers.
+file(GLOB_RECURSE ctl_trapezoid_headers CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp")
+target_sources(ctl_trapezoid PRIVATE ${ctl_trapezoid_headers})
 target_include_directories(ctl_trapezoid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 target_compile_features(ctl_trapezoid PUBLIC cxx_std_17)
 target_link_libraries(ctl_trapezoid PUBLIC ctlkit::common)

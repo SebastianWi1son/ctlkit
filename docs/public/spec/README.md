@@ -100,6 +100,7 @@ PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅
 | ctlkit::ctl | pid、signal、planning；INTERFACE 聚合 | 仓库根 |
 
 各入口自动导入尚未存在的依赖，公开传递仓库根 include 路径与 C++17 要求。通常只需 add_subdirectory 仓库根并链接所需目标；只构建该消费目标时，不编译其他已声明但无依赖关系的组件。
+各组件递归收集本目录的 hpp 并用 target_sources 登记：仅头目标通过 INTERFACE 传递，静态目标按 PRIVATE 保存，使尚未被 include 的头也出现在 IDE 的目标模型中。CONFIGURE_DEPENDS 在构建时检测头文件增删并触发 CMake 重生成；CLion 的模型刷新仍须重新加载 CMake，不能保证创建文件后立即自动刷新。新增 cpp 仍显式加入构建列表。
 裸 cmake --build 默认构建全部非排除目标；需要裁剪时构建指定消费目标，或只 add_subdirectory 上表的独立路径。
 仅 PID 与梯形生成静态归档，纯头组件及 signal/planning 聚合目标均不生成静态归档；使用 CMake 的既有模块目标无需改链接名，手工链接归档的调用方须更新列表。
 单组件目标包含该组件的 core 与独立检查，此轮不进一步拆分这两层的构建目标。构建了对象不等于最终固件链接了对象，链接体积仍取决于链接器策略。
