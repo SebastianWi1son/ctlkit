@@ -26,7 +26,7 @@ generated: false
 
 | 组件 | 头文件 | 说明 | 行为契约 |
 |---|---|---|---|
-| `PID` | `<pid/pid.hpp>`（类型：`<pid/pid_types.hpp>`） | 微分先行 + 梯形积分 + 积分分离 + D 项 LPF + 输出斜坡 + dt 守卫；观测出口 + 每拍端口 + 数值异常保护 | [docs/public/spec/pid.md](docs/public/spec/pid.md) |
+| `PID` | `<pid/solver/pid_solver.hpp>`（配置：`<pid/core/contracts/configuration.hpp>`） | 微分先行 + 梯形积分 + 积分分离 + D 项 LPF + 输出斜坡 + dt 守卫；观测出口 + 每拍端口 + 数值异常保护 | [docs/public/spec/pid.md](docs/public/spec/pid.md) |
 | `LPF` | `<signal/lpf/core/lpf.hpp>` | 一阶低通 `α = dt/(Tf+dt)`；Tf=0 直通 | [docs/public/spec/lpf.md](docs/public/spec/lpf.md) |
 | `Ramp` | `<signal/ramp/core/ramp.hpp>` | 斜率限幅（每帧 clamp 到 `prev ± max_rate·dt`） | [docs/public/spec/ramp.md](docs/public/spec/ramp.md) |
 | `SmoothPlanner` | `<planning/smooth_planner/core/smooth_planner.hpp>` | 二阶轨迹规划 = Ramp + 两级 LPF | [docs/public/spec/smooth_planner.md](docs/public/spec/smooth_planner.md) |

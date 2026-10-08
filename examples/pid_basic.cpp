@@ -2,7 +2,7 @@
 //
 // 运行：cmake -S . -B build && cmake --build build && ./build/examples/pid_basic
 
-#include <pid/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
 
 #include <cstdio>
 

@@ -6,10 +6,8 @@ foreach(component lpf ramp)
 endforeach()
 
 add_library(ctl_pid STATIC
-    core/terms.cpp
-    core/math.cpp
-    solver/pid.cpp
-    solver/check/configuration.cpp
+    core/pid.cpp
+    solver/pid_solver.cpp
 )
 add_library(ctlkit::pid ALIAS ctl_pid)
 # Register headers with the IDE project model, including new draft headers.

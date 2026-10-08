@@ -207,7 +207,7 @@ PIDFlags flags() const;   // 或逐字段 const getter
   `PIDFlags` 默认初始化必须给（`= false`），否则首次 `flags()` 读到垃圾值。
 
 - **落地位置（⚠ 上游库定案后已变更）**：`reference/` 下两份是 **本地保留的只读归档快照**（不随仓库分发），不落地。
-  落地目标是 **上游库 ctlkit**（`pid/pid.hpp` + `pid/pid.cpp`）；下游消费副本为
+  落地目标是 **上游库 ctlkit**（`pid/solver/pid_solver.hpp` + `pid/solver/pid_solver.cpp`）；下游消费副本为
   `cyclotron/foc/inc/foc/algo/pid.hpp` 与 `lunokhod/actuator/wheel/inc/pid.hpp`，由库统一演化后同步
   （策略见库 `docs/shared/roadmap.md` §6 D-6）。落地时同步本库 `docs/public/spec/pid.md`，并核对维护者开放问题。
 

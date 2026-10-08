@@ -10,7 +10,7 @@
 
 #include <signal/deadzone/core/deadzone.hpp>
 #include <signal/lpf/core/lpf.hpp>
-#include <pid/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
 #include <signal/ramp/core/ramp.hpp>
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/trapezoid/core/math/math.hpp>

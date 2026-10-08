@@ -31,7 +31,7 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 | 编号 / 性质 | 源码证据与使用影响 | 收敛条件 |
 |---|---|---|
 | N12 / 梯形运行编排未实现 | RateTrapezoidSolver 构造、initialize、clac 仅声明；decide_target 只作目标策略判断与静态规划，尚未串联独立检查或维护在线状态；直接实例化该类会链接失败 | 实现并验收初始化、目标变化、时钟推进、终点与故障处理；开发声明中的 clac、RateTrapezoidConstrains 及参数 position/velocity 与契约 value/rate 命名应在定稿时一并审阅 |
-| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；SignalError 与梯形 SolverError、PID bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
+| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；SignalError 与梯形 SolverError、PID Error/Result 和既有 bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
 
 N11/N13 在本轮 LPF、Ramp、SmoothPlanner、Deadzone 范围内已完成：四个组件均有自动受检 Solver 和完整组件配置检查，契约与验证分别见 [契约索引](../public/spec/README.md) 与 [oracle 说明](../../oracle/README.md)。共享有限性检查和 SmoothPlanner 原有 StageValues 检查按原接口保留，其有限性语义与调用前提不扩展为新的受检调用保证。
 

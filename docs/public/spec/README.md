@@ -30,7 +30,7 @@ generated: false
 
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
-| pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
+| pid / ctl::pid | PID、Core、History、StepInput、Candidate、StepStatus、CoreError、Result、Error；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/solver/pid_solver.hpp>`；`<pid/core/pid.hpp>`；配置 `<pid/core/contracts/configuration.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
 | signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
 | signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
 | signal/deadzone / ctl::signal::deadzone | Deadzone；受检入口 Solver、Result | `<signal/deadzone/core/deadzone.hpp>`；`<signal/deadzone/solver/deadzone_solver.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
@@ -71,15 +71,16 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 
 ## 组织与声明约定
 
-PID 的公开类和支撑类型仍真实定义于 pid/pid.hpp、pid/pid_types.hpp，不增加纯转发头。
-实现按职责分布：pid/core/terms.cpp 保存三项候选计算及其数值校验，pid/core/math.cpp 保存基础数学；
-pid/solver/pid.cpp 保存入口编排、候选提交、拒绝拍与状态操作，pid/solver/check/configuration.cpp 保存配置有效性检查。
-这些文件仍定义同一个 PID 类的既有成员，没有新增可独立调用的 PID Core 或 Solver 类型；仅移动函数体，不改变运算次序和状态布局。
+PID 的两个真实入口为 pid/core/pid.hpp 与 pid/solver/pid_solver.hpp；旧 pid/pid.hpp 与 pid/pid_types.hpp 已按用户要求移除，调用方直接包含实际入口或所属契约头。
+Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留主流程及匿名 namespace 的 calc_output，不增加公开契约或额外计算流程。
+PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提交完整候选、保持拒绝拍状态并管理生命周期；既有 calc 与新增 solve 的交付区别见 [PID 契约](pid.md)。
+契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 只报告单拍成功或数值失败，由 PID 映射为受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
+本次保留既有调用签名、配置/端口/观测字段和控制序列；内部运行历史改由 History 集中持有，不承诺旧私有对象布局或 ABI。
 
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
 契约类型、模板、小型数学和检查优先头文件；LPF/Ramp/Deadzone 与短组合 SmoothPlanner 的原语和独立检查均为头文件实现，类内定义隐式 inline，自由函数显式 inline。
 PID 编排与候选计算、梯形构造及求值数值编排保留 cpp；梯形的小型配置、输入、结构与参考检查、制动判断及单次目标决策定义在各自头文件。
-完整受检入口见 [LPF 契约](lpf.md#受检调用入口)、[Ramp 契约](ramp.md#受检调用入口) 与 [SmoothPlanner 契约](smooth_planner.md#受检调用入口)；Deadzone 尚无完整 Solver。
+完整受检入口见 [LPF 契约](lpf.md#受检调用入口)、[Ramp 契约](ramp.md#受检调用入口)、[SmoothPlanner 契约](smooth_planner.md#受检调用入口) 与 [Deadzone 契约](deadzone.md#受检入口)。
 PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
 
 ## 按需构建

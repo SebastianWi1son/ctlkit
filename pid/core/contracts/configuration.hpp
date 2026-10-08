@@ -1,16 +1,9 @@
 #pragma once
 
-// ctlkit —— 嵌入式实时控制原语（上游库）
-// PID 支撑类型（配置 / 每拍端口 / 观测记录）：与类定义分离，下游读类型不必翻类实现
-// 行为契约：docs/public/spec/pid.md
-//
-// 命名与冻结：对外数据记录（配置 / 端口 / 观测）字段沿用尾下划线；
-// 自 v0.1.0 起字段名与语义**冻结** —— 只增不改，破坏进 major（见 README「兼容政策」）。
-
+// Algorithm configuration. Only gains may be changed through PID::set_gains.
+// Public fields and builder semantics follow docs/public/spec/pid.md.
 namespace ctl::pid {
 
-
-// --- 配置（构造期一次注入；构造后只有 gains_ 可在线上改（PID::set_gains），其余字段不可变）---
 struct Gains {
     float kp_ = 0.0f;
     float ki_ = 0.0f;
@@ -88,42 +81,4 @@ struct Config {
     Config &conditional_integration(bool v) { tunings_.conditional_integration_ = v; return *this; }
 };
 
-// --- 每拍端口（模块 5 起；calc 签名冻结，新特性只往这里加字段）---
-// All ports are optional: no external derivative or limit feedback by default.
-struct Ports {
-    const float *meas_dot_ = nullptr;   // external derivative source injection（外部微分：观测器提供，量纲/符号 = d(measure)/dt）
-    bool limit_pos_ = false;           // Increasing output is limited downstream.
-    bool limit_neg_ = false;           // Decreasing output is limited downstream.
-
-    float feedforward_ = 0.0f;
-};
-
-// --- 观测记录：数值快照 ---
-struct State {
-    float error_ = 0.0f;
-    float p_term_ = 0.0f;
-    float d_term_ = 0.0f;
-    float integral_ = 0.0f;
-    float output_ = 0.0f;
-    float ff_term_ = 0.0f;
-};
-
-// 本拍瞬态布尔量（A 方案）：粘滞的 input_fault 不在此，见 PID::input_fault()
-struct Status {
-    bool out_saturated_ = false;            // is_out_limited
-    bool i_saturated_ = false;              // 被采纳的积分值真被限幅器削过（分离冻结不算 —— TODO T3）
-    bool i_frozen_ = false;                 // 本拍因积分分离而冻结（|error| > thresh_i_sep_）：候选值被丢弃、积分未更新
-    bool dt_rejected_ = false;              // 本拍 dt 非法（< 1e-9 或 > 0.5，含 <= 0）已被替换为 1ms（TODO T2）
-    bool i_blocked_ = false;                // This tick's increment was rejected by conditional integration.
-};
-
-struct InitialState {
-    float error_prev_ = 0.0f;
-    float measure_prev_ = 0.0f;
-    float integral_ = 0.0f;
-    float d_filter_output_ = 0.0f;
-    float output_ = 0.0f;
-};
-
-
-}  // namespace ctl::pid
+}

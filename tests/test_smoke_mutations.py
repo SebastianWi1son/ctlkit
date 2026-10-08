@@ -1,18 +1,20 @@
 """Exact smoke anchors must detect arithmetic, history and lifecycle defects."""
 from check_mutation_support import verify_suite
 
-PID = 'pid/solver/pid.cpp'
-TERMS = 'pid/core/terms.cpp'
+PID = 'pid/solver/pid_solver.cpp'
+CORE = 'pid/core/pid.cpp'
+DERIVATIVE = 'pid/core/terms/derivative.hpp'
+INTEGRAL = 'pid/core/terms/integral.hpp'
 LPF = 'signal/lpf/core/lpf.hpp'
 RAMP = 'signal/ramp/core/ramp.hpp'
 DEADZONE = 'signal/deadzone/core/deadzone.hpp'
 SMOOTH = 'planning/smooth_planner/core/smooth_planner.hpp'
 MUTATIONS = [
-    ('Tustin coefficient', TERMS, 'cfg_.gains_.ki_ * dt * 0.5f * error_sum', 'cfg_.gains_.ki_ * dt * 0.25f * error_sum'),
-    ('derivative sign', TERMS, 'const float factor = -cfg_.gains_.kd_', 'const float factor = cfg_.gains_.kd_'),
-    ('integral clamp', TERMS, 'const float limited = constrainf(candidate, cfg_.limits_.i_range_);', 'const float limited = candidate;'),
-    ('dt substitution', PID, 'if (next_status.dt_rejected_) { dt = 0.001f; }', 'if (next_status.dt_rejected_) { dt = 0.002f; }'),
-    ('measurement history', PID, 'measure_prev_ = measure;', 'measure_prev_ = 0.0f;'),
+    ('Tustin coefficient', INTEGRAL, 'gains.ki_ * input.dt_ * 0.5f * error_sum', 'gains.ki_ * input.dt_ * 0.25f * error_sum'),
+    ('derivative sign', DERIVATIVE, 'const float factor = -gains.kd_', 'const float factor = gains.kd_'),
+    ('integral clamp', INTEGRAL, 'const float integral_limited = detail::clamp_value(integral_requested, limits.i_range_);', 'const float integral_limited = integral_requested;'),
+    ('dt substitution', PID, 'if (dt_rejected) { input.dt_ = 0.001f; }', 'if (dt_rejected) { input.dt_ = 0.002f; }'),
+    ('measurement history', CORE, 'candidate.history_ = {integral.value_, error, input.measure_, term_derivative, output};', 'candidate.history_ = {integral.value_, error, 0.0f, term_derivative, output};'),
     ('LPF coefficient', LPF, 'dt / (Tf_ + dt)', 'dt / (Tf_ + 2.0f * dt)'),
     ('Ramp upper', RAMP, 'out = prev_ + step;', 'out = prev_ - step;'),
     ('soft deadzone gain', DEADZONE, 'abs_error / range_', 'abs_error / (2.0f * range_)'),
@@ -21,8 +23,7 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('smoke', [PID, TERMS, 'pid/core/math.cpp',
-                 'pid/solver/check/configuration.cpp', LPF, RAMP, DEADZONE, SMOOTH],
-                 ['tests/smoke_test.cpp'], [LPF, RAMP, DEADZONE, SMOOTH, 'pid/pid.hpp'],
-                 MUTATIONS, [PID, TERMS],
-                 'PID numerical guards require finite-math assumptions to be disabled')
+    verify_suite('smoke', [PID, CORE, DERIVATIVE, INTEGRAL, LPF, RAMP, DEADZONE, SMOOTH],
+                 ['tests/smoke_test.cpp'], [LPF, RAMP, DEADZONE, SMOOTH, 'pid/solver/pid_solver.hpp'],
+                 MUTATIONS, [PID, CORE],
+                 'ctlkit predicates require finite-value checks')
