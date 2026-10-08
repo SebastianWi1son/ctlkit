@@ -4,7 +4,7 @@ generated: false
 ---
 # SmoothPlanner — 行为契约
 
-> 源码：`planning/smooth_planner/core/smooth_planner.hpp` + `planning/smooth_planner/core/smooth_planner.cpp`
+> 源码：`planning/smooth_planner/core/smooth_planner.hpp`（纯头文件）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.3（已退役；与 legacy `dsp_traj` 完全同构）；精确定义**以本文为准**
 
 ## 接口
@@ -47,7 +47,7 @@ return f2_.calc(f1_.calc(ramped, dt), dt)   # 两级一阶 LPF（同一 Tf）→
 
 ## 独立组合检查
 
-公开头 `<planning/smooth_planner/solver/check/checks.hpp>`，纯函数作用域 `ctl::planning::smooth::check`；
+公开头 `<planning/smooth_planner/solver/check/checks.hpp>`，纯函数作用域 `ctl::planning::smooth_planner::check`；
 错误类型复用 [SignalError](README.md#signal-独立检查)，没有新增 signal→planning 依赖。
 contracts/stage_values.hpp 中 StageValues 的 ramp_、filter_first_、filter_second_ 是调用方提供的三个标量；
 这不是读取 SmoothPlanner 私有状态的接口，也不承诺精确运行快照或自动更新。

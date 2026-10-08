@@ -5,12 +5,8 @@ foreach(component lpf ramp)
     endif()
 endforeach()
 
-add_library(ctl_smooth_planner STATIC
-    core/smooth_planner.cpp
-    solver/check/checks.cpp
-    solver/contracts/stage_values.hpp
-)
+add_library(ctl_smooth_planner INTERFACE)
 add_library(ctlkit::smooth_planner ALIAS ctl_smooth_planner)
-target_include_directories(ctl_smooth_planner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../..)
-target_compile_features(ctl_smooth_planner PUBLIC cxx_std_17)
-target_link_libraries(ctl_smooth_planner PUBLIC ctlkit::lpf ctlkit::ramp ctlkit::common)
+target_include_directories(ctl_smooth_planner INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+target_compile_features(ctl_smooth_planner INTERFACE cxx_std_17)
+target_link_libraries(ctl_smooth_planner INTERFACE ctlkit::lpf ctlkit::ramp ctlkit::common)

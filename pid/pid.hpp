@@ -39,8 +39,8 @@ private:
     bool calc_integral_candidate(float error, float dt, float non_integral,
                                  const Ports *ports, IntegralResult &result) const;
     bool calc_derivative(float measure, float dt, const float *meas_dot,
-                         signal::LPF &filter, float &term) const;
-    bool calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
+                         signal::lpf::LPF &filter, float &term) const;
+    bool calc_output_candidate(float requested, float dt, signal::ramp::Ramp &ramp,
                                float &output, bool &saturated) const;
     float reject_tick();
     bool config_valid() const;
@@ -62,8 +62,8 @@ private:
     Status status_;
     bool input_fault_ = false;
     // Stateful signal processing.
-    signal::LPF d_filter_;
-    signal::Ramp ramp_out_;
+    signal::lpf::LPF d_filter_;
+    signal::ramp::Ramp ramp_out_;
 };
 
 

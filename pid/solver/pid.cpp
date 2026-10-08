@@ -33,8 +33,8 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     if (next_status.dt_rejected_) { dt = 0.001f; }
 
     // Advance local candidates; a rejected tick leaves all history untouched.
-    signal::LPF next_filter = d_filter_;
-    signal::Ramp next_ramp = ramp_out_;
+    signal::lpf::LPF next_filter = d_filter_;
+    signal::ramp::Ramp next_ramp = ramp_out_;
     // --- p_term & d_term ---
     const float error = cmd - measure;
     const float p_term = cfg_.gains_.kp_ * error;

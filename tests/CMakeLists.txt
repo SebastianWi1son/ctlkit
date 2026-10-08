@@ -68,3 +68,9 @@ add_test(NAME smooth_checks COMMAND smooth_checks_test)
 add_executable(numeric_predicates_test numeric_predicates_test.cpp)
 target_link_libraries(numeric_predicates_test PRIVATE ctlkit::shared)
 add_test(NAME numeric_predicates COMMAND numeric_predicates_test)
+
+add_executable(lpf_solver_test lpf_solver_test.cpp)
+target_link_libraries(lpf_solver_test PRIVATE ctlkit::lpf)
+add_test(NAME lpf_solver COMMAND lpf_solver_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/lpf_step.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/lpf_passthrough.csv)

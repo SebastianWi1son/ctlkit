@@ -47,7 +47,7 @@ bool PID::calc_integral_candidate(float error, float dt, float non_integral,
     return true;
 }
 
-bool PID::calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
+bool PID::calc_output_candidate(float requested, float dt, signal::ramp::Ramp &ramp,
                                float &output, bool &saturated) const {
     // Validate before clamping: saturation must not hide arithmetic overflow.
     if (!is_finite(requested)) { return false; }
@@ -70,7 +70,7 @@ bool PID::calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
 }
 
 bool PID::calc_derivative(float measure, float dt, const float *meas_dot,
-                          signal::LPF &filter, float &term) const {
+                          signal::lpf::LPF &filter, float &term) const {
     float raw;
     if (meas_dot != nullptr) {
         raw = -cfg_.gains_.kd_ * (*meas_dot);

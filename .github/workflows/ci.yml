@@ -70,6 +70,8 @@ jobs:
         run: python3 tests/test_signal_check_mutations.py --cxx ${{ matrix.cxx }}
       - name: Signal 数值检查变异与编译模式反例
         run: python3 tests/test_signal_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: LPF 受检入口变异与编译模式反例
+        run: python3 tests/test_lpf_solver_mutations.py --cxx ${{ matrix.cxx }}
       - name: SmoothPlanner 组合检查变异
         run: python3 tests/test_smooth_check_mutations.py --cxx ${{ matrix.cxx }}
       - name: 共享有限性谓词变异与编译模式反例

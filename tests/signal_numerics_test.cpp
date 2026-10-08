@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <limits>
 
-namespace sc = ctl::signal::check;
 using Error = ctl::signal::SignalError;
 using Float = std::numeric_limits<float>;
 
@@ -67,11 +66,11 @@ int main() {
         }
     };
     for (const auto &entry : lpf) {
-        expect(entry.name, sc::validate_lpf_numerics(entry.config, entry.input,
+        expect(entry.name, ctl::signal::lpf::check::validate_numerics(entry.config, entry.input,
             entry.previous, entry.dt), entry.expected);
     }
     for (const auto &entry : ramp) {
-        expect(entry.name, sc::validate_ramp_numerics(entry.config, entry.input,
+        expect(entry.name, ctl::signal::ramp::check::validate_numerics(entry.config, entry.input,
             entry.previous, entry.dt), entry.expected);
     }
     // Independent domain classification for Deadzone, including negative range.
@@ -81,7 +80,7 @@ int main() {
         {maximum, true}, {-maximum, true}, {infinity, false}, {-infinity, false}, {nan, false}};
     for (const auto &range : values) {
         for (const auto &error : values) {
-            expect("deadzone finite domain", sc::validate_deadzone_request(range.value, error.value),
+            expect("deadzone finite domain", ctl::signal::deadzone::check::validate_request(range.value, error.value),
                 !range.finite ? Error::invalid_configuration : !error.finite ? Error::invalid_input : Error::none);
         }
     }

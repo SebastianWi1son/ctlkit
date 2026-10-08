@@ -6,15 +6,9 @@ add_library(ctl_trapezoid STATIC
     core/planner.cpp
     core/plan/profile_construction.cpp
     core/evaluate/phase_reference.cpp
-    solver/check/braking_span.cpp
-    solver/check/configuration.cpp
-    solver/check/input.cpp
-    solver/check/profile.cpp
     solver/check/evaluate_numerics.cpp
-    solver/check/evaluate.cpp
     solver/check/plan_timing.cpp
     solver/check/plan_numerics.cpp
-    solver/solve/target_decision.cpp
     core/contracts/reference_state.hpp
     core/contracts/constraints.hpp
     core/contracts/profile.hpp

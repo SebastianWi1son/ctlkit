@@ -4,7 +4,7 @@ generated: false
 ---
 # LPF — 行为契约
 
-> 源码：`signal/lpf/core/lpf.hpp` + `signal/lpf/core/lpf.cpp` ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.1（已退役）；精确定义**以本文为准**
+> 源码：`signal/lpf/core/lpf.hpp`（纯头文件） ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.1（已退役）；精确定义**以本文为准**
 
 ## 接口
 
@@ -15,6 +15,8 @@ public:
     float calc(float raw, float dt);
     void reset();                // prev_ = 0
     void set_state(float x);     // prev_ = x（bumpless transfer）
+    float get_time_constant() const; // 只读配置
+    float get_state() const;         // 只读精确运行状态
 private:
     float Tf_, prev_;
 };
@@ -45,7 +47,33 @@ return prev_
 
 ## 可选独立检查
 
-调用入口与前提见 [Signal 单步数值检查](README.md#signal-单步数值检查)；原有 calc 尚未自动接入。
+调用入口与前提见 [Signal 单步数值检查](README.md#signal-单步数值检查)；原有 LPF::calc 尚未自动接入。
+
+## 受检调用入口
+
+`<signal/lpf/solver/lpf.hpp>` 定义 `ctl::signal::lpf::Solver`；原语 LPF 的作用域与构建身份见 [契约索引](README.md#命名空间与模块布局)。
+Solver 内持有一个 LPF，拥有唯一持续运行状态；独立检查、结果契约与编排均为头文件实现。
+
+```cpp
+class Solver {
+public:
+    explicit Solver(float time_constant);
+    Result calc(float raw, float dt);
+    SignalError set_state(float value);
+    void reset();
+    float get_state() const;
+    SignalError configuration_error() const;
+};
+```
+
+- 构造时缓存 `check::validate_configuration(time_constant)`：配置必须有限且非负，允许正负零与正次正规数。非法配置返回 invalid_configuration，不替换配置；reset 不清除该错误。
+- calc 按配置错误 → 输入 → 既有状态 → dt → 运算中间量的顺序检查；dt 必须有限且严格为正。零 Tf 保持原语直通含义。
+- 检查通过后推进 LPF 副本，再检查输出有限；全部成功才提交副本。任何失败返回对应 SignalError，value_ 为 NaN，既有状态保持。
+- set_state 先检查配置，再要求注入值有限；失败返回 invalid_configuration 或 invalid_state，并保持状态；成功返回 none。
+- reset 清零运行状态，get_state 读取实际 LPF 状态；配置不可变。
+- `solver/contracts/result.hpp` 的 Result 包含 value_ 和 error_；默认值为 NaN 和 numerical_failure。只有 error_ 为 none 的 value_ 才可作为有效输出。
+
+黄金轨迹复用已提交的 LPF CSV 及其容差；拒绝拍、恢复、注入与复位性质见 `tests/lpf_solver_test.cpp`，单处缺陷验证见 `tests/test_lpf_solver_mutations.py`。
 
 ## 变更历史
 

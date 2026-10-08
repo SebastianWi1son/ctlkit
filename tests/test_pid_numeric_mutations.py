@@ -154,7 +154,6 @@ def main():
         base = [args.cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-I" + str(temp / "inc"), "-I" + str(ROOT)]
         command = base + [str(ROOT / "tests/pid_numeric_test.cpp"), str(unit),
-                          str(ROOT / "signal/lpf/core/lpf.cpp"), str(ROOT / "signal/ramp/core/ramp.cpp"),
                           "-o", str(binary)]
 
         def compile_and_run(text):
@@ -183,8 +182,6 @@ def main():
 
         golden = temp / "golden"
         golden_command = base + [str(ROOT / "tests/golden_test.cpp"), str(unit),
-            str(ROOT / "signal/lpf/core/lpf.cpp"), str(ROOT / "signal/ramp/core/ramp.cpp"),
-            str(ROOT / "signal/deadzone/core/deadzone.cpp"), str(ROOT / "planning/smooth_planner/core/smooth_planner.cpp"),
             str(ROOT / "planning/trapezoid/core/planner.cpp"),
             str(ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"),
             str(ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"),

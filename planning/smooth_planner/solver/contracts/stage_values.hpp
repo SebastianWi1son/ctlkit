@@ -1,6 +1,6 @@
 #pragma once
 
-namespace ctl::planning::smooth {
+namespace ctl::planning::smooth_planner {
 
 // Caller-supplied values; not a snapshot interface for SmoothPlanner.
 struct StageValues {
@@ -9,4 +9,4 @@ struct StageValues {
     float filter_second_;
 };
 
-} // namespace ctl::planning::smooth
+} // namespace ctl::planning::smooth_planner

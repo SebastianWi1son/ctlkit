@@ -8,15 +8,19 @@
 // 抛物线软死区：|e| < range 时按 e·(|e|/range) 衰减（0 处增益 0，|e|=range 处连续）；
 // 区外原样；range <= 0 时软分支恒不成立 → 天然直通，无除零。
 
-namespace ctl::signal {
+namespace ctl::signal::deadzone {
 
 class Deadzone {
 public:
-    Deadzone(float range = 0.0f, bool soft = true);
-    float calc(float error) const;
+    Deadzone(float range = 0.0f, bool soft = true) : range_(range), soft_(soft) {}
+    float calc(float error) const {
+        float abs_error = std::fabs(error);
+        if (abs_error < range_) return soft_ ? (error * (abs_error / range_)) : 0.0f;
+        return error;
+    }
 private:
     float range_;
     bool soft_;
 };
 
-}  // namespace ctl::signal
+}  // namespace ctl::signal::deadzone

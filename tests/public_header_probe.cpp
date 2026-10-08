@@ -27,14 +27,14 @@
 #include <pid/pid.hpp>
 #include <type_traits>
 
-static_assert(std::is_same_v<decltype(&ctl::signal::LPF::calc),
-    float (ctl::signal::LPF::*)(float, float)>);
-static_assert(std::is_same_v<decltype(&ctl::signal::Ramp::calc),
-    float (ctl::signal::Ramp::*)(float, float)>);
-static_assert(std::is_same_v<decltype(&ctl::signal::Deadzone::calc),
-    float (ctl::signal::Deadzone::*)(float) const>);
-static_assert(std::is_same_v<decltype(&ctl::planning::SmoothPlanner::calc),
-    float (ctl::planning::SmoothPlanner::*)(float, float)>);
+static_assert(std::is_same_v<decltype(&ctl::signal::lpf::LPF::calc),
+    float (ctl::signal::lpf::LPF::*)(float, float)>);
+static_assert(std::is_same_v<decltype(&ctl::signal::ramp::Ramp::calc),
+    float (ctl::signal::ramp::Ramp::*)(float, float)>);
+static_assert(std::is_same_v<decltype(&ctl::signal::deadzone::Deadzone::calc),
+    float (ctl::signal::deadzone::Deadzone::*)(float) const>);
+static_assert(std::is_same_v<decltype(&ctl::planning::smooth_planner::SmoothPlanner::calc),
+    float (ctl::planning::smooth_planner::SmoothPlanner::*)(float, float)>);
 
 #include <common/numeric_predicates.hpp>
 #include <signal/shared/numeric_predicates.hpp>

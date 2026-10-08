@@ -1,13 +1,13 @@
 """Finite-domain errors and component-specific arithmetic/branch defects."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'signal/lpf/solver/check/numerics.cpp'
-RAMP = 'signal/ramp/solver/check/numerics.cpp'
-DEADZONE = 'signal/deadzone/solver/check/input.cpp'
+SOURCE = 'signal/lpf/solver/check/numerics.hpp'
+RAMP = 'signal/ramp/solver/check/numerics.hpp'
+DEADZONE = 'signal/deadzone/solver/check/input.hpp'
 MUTATIONS = [
-    ('configuration rejection', SOURCE, 'error_config != SignalError::none) { return error_config; }\n    const auto error_input', 'error_config == SignalError::none) { return error_config; }\n    const auto error_input'),
-    ('input rejection', SOURCE, 'error_input != SignalError::none', 'error_input == SignalError::none'),
-    ('state rejection', SOURCE, 'error_state != SignalError::none', 'error_state == SignalError::none'),
+    ('configuration rejection', SOURCE, '!predicates::is_finite(value_config)', 'predicates::is_finite(value_config)'),
+    ('input rejection', SOURCE, '!predicates::is_finite(value_input)', 'predicates::is_finite(value_input)'),
+    ('state rejection', SOURCE, '!predicates::is_finite(value_state)', 'predicates::is_finite(value_state)'),
     ('lpf denominator finite', SOURCE, '!predicates::is_finite(time_denominator)', 'std::isnan(time_denominator)'),
     ('lpf denominator addition', SOURCE, 'time_constant + dt', 'time_constant - dt'),
     ('lpf state weight', SOURCE, '1.0f - weight_input', '1.0f + weight_input'),
@@ -23,7 +23,7 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('signal_numerics', ['signal/shared/input_checks.cpp', SOURCE, RAMP, DEADZONE],
+    verify_suite('signal_numerics', ['signal/shared/input_checks.hpp', SOURCE, RAMP, DEADZONE],
                  ['tests/signal_numerics_test.cpp'], ['signal/lpf/solver/check/numerics.hpp',
                   'signal/ramp/solver/check/numerics.hpp', 'signal/deadzone/solver/check/input.hpp'],
                  MUTATIONS, [SOURCE, RAMP, DEADZONE], 'Signal checks require finite-value checks')

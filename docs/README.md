@@ -77,13 +77,13 @@ ctlkit/
 │   ├── core/                # terms.cpp 候选计算、math.cpp 基础数学
 │   └── solver/              # pid.cpp 编排与提交；check/configuration.cpp 配置检查
 ├── signal/                  # 按工具组件组织；保留模块构建
-│   ├── shared/              # 错误类型、基础输入检查与库级谓词引用
-│   ├── lpf/                 # core 与 solver/check
-│   ├── ramp/                # core 与 solver/check
-│   └── deadzone/            # core 与 solver/check
+│   ├── shared/              # 错误类型、基础输入检查与库级谓词引用（仅头）
+│   ├── lpf/                 # core/lpf.hpp；solver/lpf.hpp 与 check/contracts（仅头）
+│   ├── ramp/                # core 与 solver/check（仅头）
+│   └── deadzone/            # core 与 solver/check（仅头）
 ├── planning/
 │   ├── shared/              # 库级谓词的模块作用域引用
-│   ├── smooth_planner/      # core 与 solver/contracts、solver/check
+│   ├── smooth_planner/      # core 与 solver/contracts、solver/check（仅头）
 │   └── trapezoid/
 │       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
 │       └── solver/          # contracts、check、solve，在线 solver.hpp 仍预留
@@ -110,7 +110,8 @@ ctlkit/
 
 公开头保留真实定义，不设置 inc/src、models 中间层或纯转发组件入口；PID 的既有公开头留在模块根，实现按职责进入 core/solver。
 core 保存算法及必要状态，solver 保存检查、策略和求解编排；PID 保留同一类，候选计算与编排仅在实现文件上分开。
-Signal 与 SmoothPlanner 当前只有独立检查，没有新增完整 Solver；目录整理不代表新增执行能力。
+LPF 新增受检 Solver，实际职责与失败行为见 LPF 契约；Ramp/Deadzone/SmoothPlanner 仍只有独立检查。
+短原语、契约及小型检查定义于头文件；PID 与复杂梯形计算保留实现文件。构建目标与命名空间统一以契约索引为准。
 common 保存全库基础设施，模块 shared 保存同领域共用设施；模块谓词头保留命名空间别名声明，不复制库级实现。
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。

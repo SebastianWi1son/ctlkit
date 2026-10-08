@@ -28,8 +28,7 @@ target_link_libraries(ctl INTERFACE ctlkit::pid ctlkit::signal ctlkit::planning)
 target_include_directories(ctl INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(module_target ctl_lpf ctl_ramp ctl_deadzone ctl_signal_shared
-                          ctl_pid ctl_smooth_planner ctl_trapezoid)
+    foreach(module_target ctl_pid ctl_trapezoid)
         target_compile_options(${module_target} PRIVATE -Wall -Wextra)
     endforeach()
 endif()

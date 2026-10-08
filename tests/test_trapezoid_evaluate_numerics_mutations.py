@@ -17,8 +17,8 @@ MUTATIONS = [
 ]
 
 if __name__ == '__main__':
-    verify_suite('evaluate_numerics', ['planning/trapezoid/solver/check/evaluate.cpp',
-                 'planning/trapezoid/solver/check/profile.cpp', SOURCE],
+    verify_suite('evaluate_numerics', ['planning/trapezoid/solver/check/evaluate.hpp',
+                 'planning/trapezoid/solver/check/profile.hpp', SOURCE],
                  ['tests/trapezoid_evaluate_numerics_test.cpp'],
                  ['planning/trapezoid/solver/check/evaluate_numerics.hpp'], MUTATIONS, [SOURCE],
                  'Trapezoid checks require finite-value checks')

@@ -24,8 +24,8 @@ int main() {
 #include <version.hpp>
 int main() {
     ctl::pid::PID controller(ctl::pid::Config{});
-    ctl::signal::Deadzone deadzone;
-    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    ctl::signal::deadzone::Deadzone deadzone;
+    ctl::planning::smooth_planner::SmoothPlanner planner(1.0f, 0.125f);
     const float shaped = deadzone.calc(0.5f);
     const float planned = planner.calc(0.5f, 0.125f);
     const float output = controller.calc(0.5f, 0.0f, 0.125f);
@@ -39,6 +39,7 @@ int main() {
 """,
     "signal": """
 #include <signal/lpf/core/lpf.hpp>
+#include <signal/lpf/solver/lpf.hpp>
 #include <signal/shared/input_checks.hpp>
 #include <signal/lpf/solver/check/numerics.hpp>
 #include <signal/ramp/solver/check/numerics.hpp>
@@ -46,9 +47,9 @@ int main() {
 #include <signal/ramp/core/ramp.hpp>
 #include <signal/deadzone/core/deadzone.hpp>
 int main() {
-    ctl::signal::LPF filter(0.125f);
-    ctl::signal::Ramp ramp(1.0f);
-    ctl::signal::Deadzone deadzone;
+    ctl::signal::lpf::LPF filter(0.125f);
+    ctl::signal::ramp::Ramp ramp(1.0f);
+    ctl::signal::deadzone::Deadzone deadzone;
     const auto config = ctl::signal::check::validate_configuration_finite(0.125f);
     const auto input = ctl::signal::check::validate_input(0.5f);
     const auto state = ctl::signal::check::validate_state(0.0f);
@@ -59,9 +60,9 @@ int main() {
     (void)state;
     (void)dt;
     (void)checked_output;
-    const auto filter_check = ctl::signal::check::validate_lpf_numerics(0.125f, 0.5f, 0.0f, 0.125f);
-    const auto ramp_check = ctl::signal::check::validate_ramp_numerics(1.0f, 0.5f, 0.0f, 0.125f);
-    const auto deadzone_check = ctl::signal::check::validate_deadzone_request(-1.0f, 0.5f);
+    const auto filter_check = ctl::signal::lpf::check::validate_numerics(0.125f, 0.5f, 0.0f, 0.125f);
+    const auto ramp_check = ctl::signal::ramp::check::validate_numerics(1.0f, 0.5f, 0.0f, 0.125f);
+    const auto deadzone_check = ctl::signal::deadzone::check::validate_request(-1.0f, 0.5f);
     (void)filter_check;
     (void)ramp_check;
     (void)deadzone_check;
@@ -98,13 +99,13 @@ int main() {
 #include <planning/trapezoid/solver/check/evaluate_numerics.hpp>
 #include <planning/trapezoid/solver/check/plan_numerics.hpp>
 int main() {
-    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    ctl::planning::smooth_planner::SmoothPlanner planner(1.0f, 0.125f);
     planner.set_state(0.5f);
     const float output = planner.calc(1.0f, 0.125f);
-    const auto smooth_config = ctl::planning::smooth::check::validate_configuration_finite(1.0f, 0.125f);
-    const auto smooth_state = ctl::planning::smooth::check::validate_state({0.0f, 0.0f, 0.0f});
-    const auto smooth_candidate = ctl::planning::smooth::check::validate_candidate({0.0f, 0.0f, 0.0f});
-    const auto smooth_numerics = ctl::planning::smooth::check::validate_step_numerics(1.0f, 0.125f,
+    const auto smooth_config = ctl::planning::smooth_planner::check::validate_configuration_finite(1.0f, 0.125f);
+    const auto smooth_state = ctl::planning::smooth_planner::check::validate_state({0.0f, 0.0f, 0.0f});
+    const auto smooth_candidate = ctl::planning::smooth_planner::check::validate_candidate({0.0f, 0.0f, 0.0f});
+    const auto smooth_numerics = ctl::planning::smooth_planner::check::validate_step_numerics(1.0f, 0.125f,
         0.0f, 0.125f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
     (void)smooth_config;
     (void)smooth_state;
@@ -150,28 +151,28 @@ def run(command):
 
 # Dependency expectations come from the documented target graph, not CMake output.
 COMPONENT_SOURCES = {
-    "common": set(), "shared": set(),
-    "lpf": {"signal/lpf/core/lpf.cpp", "signal/lpf/solver/check/numerics.cpp"},
-    "ramp": {"signal/ramp/core/ramp.cpp", "signal/ramp/solver/check/numerics.cpp"},
-    "deadzone": {"signal/deadzone/core/deadzone.cpp", "signal/deadzone/solver/check/input.cpp"},
-    "signal_shared": {"signal/shared/input_checks.cpp"},
+    "common": set(), "shared": set(), "lpf": set(), "ramp": set(),
+    "deadzone": set(), "signal_shared": set(), "smooth_planner": set(),
     "pid": {"pid/core/terms.cpp", "pid/core/math.cpp", "pid/solver/pid.cpp",
             "pid/solver/check/configuration.cpp"},
-    "smooth_planner": {"planning/smooth_planner/core/smooth_planner.cpp",
-                       "planning/smooth_planner/solver/check/checks.cpp"},
     "trapezoid": {"planning/trapezoid/core/planner.cpp",
         "planning/trapezoid/core/plan/profile_construction.cpp",
         "planning/trapezoid/core/evaluate/phase_reference.cpp",
-        "planning/trapezoid/solver/check/braking_span.cpp",
-        "planning/trapezoid/solver/check/configuration.cpp",
-        "planning/trapezoid/solver/check/input.cpp",
-        "planning/trapezoid/solver/check/profile.cpp",
         "planning/trapezoid/solver/check/evaluate_numerics.cpp",
-        "planning/trapezoid/solver/check/evaluate.cpp",
         "planning/trapezoid/solver/check/plan_timing.cpp",
-        "planning/trapezoid/solver/check/plan_numerics.cpp",
-        "planning/trapezoid/solver/solve/target_decision.cpp"},
+        "planning/trapezoid/solver/check/plan_numerics.cpp"},
 }
+# Header-only dependencies also matter even when they produce no object files.
+DIRECT_DEPENDENCIES = {
+    "common": set(), "shared": set(),
+    "lpf": {"common"}, "ramp": {"common"}, "deadzone": {"common"},
+    "signal_shared": {"common"}, "smooth_planner": {"lpf", "ramp", "common"},
+    "pid": {"lpf", "ramp", "common"}, "trapezoid": {"common"},
+    "signal": {"lpf", "ramp", "deadzone", "signal_shared"},
+    "planning": {"smooth_planner", "trapezoid"},
+    "all": {"pid", "signal", "planning"},
+}
+
 DEPENDENCIES = {
     "pid": {"lpf", "ramp"}, "smooth_planner": {"lpf", "ramp"},
     "signal": {"lpf", "ramp", "deadzone", "signal_shared"},
@@ -193,28 +194,29 @@ int main() {
 }
 """
 for name, class_name, config, calc, check_header, check_call in (
-    ("lpf", "LPF", "0.125f", "0.5f, 0.125f", "numerics", "validate_lpf_numerics(0.125f, 0.5f, 0.0f, 0.125f)"),
-    ("ramp", "Ramp", "1.0f", "0.5f, 0.125f", "numerics", "validate_ramp_numerics(1.0f, 0.5f, 0.0f, 0.125f)"),
-    ("deadzone", "Deadzone", "", "0.5f", "input", "validate_deadzone_request(0.0f, 0.5f)"),
+    ("lpf", "LPF", "0.125f", "0.5f, 0.125f", "numerics", "validate_numerics(0.125f, 0.5f, 0.0f, 0.125f)"),
+    ("ramp", "Ramp", "1.0f", "0.5f, 0.125f", "numerics", "validate_numerics(1.0f, 0.5f, 0.0f, 0.125f)"),
+    ("deadzone", "Deadzone", "", "0.5f", "input", "validate_request(0.0f, 0.5f)"),
 ):
     CONSUMERS[name] = f"""
 #include <signal/{name}/core/{name}.hpp>
 #include <signal/{name}/solver/check/{check_header}.hpp>
 int main() {{
-    ctl::signal::{class_name} component{{{config}}};
+    ctl::signal::{name}::{class_name} component{{{config}}};
     const float output = component.calc({calc});
     (void)output;
-    return ctl::signal::check::{check_call} == ctl::signal::SignalError::none ? 0 : 1;
+    return ctl::signal::{name}::check::{check_call} == ctl::signal::SignalError::none ? 0 : 1;
 }}
 """
+CONSUMERS["lpf"] = CONSUMERS["lpf"].replace("#include <signal/lpf/core/lpf.hpp>", "#include <signal/lpf/core/lpf.hpp>\n#include <signal/lpf/solver/lpf.hpp>")
 CONSUMERS["smooth_planner"] = """
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>
 int main() {
-    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    ctl::planning::smooth_planner::SmoothPlanner planner(1.0f, 0.125f);
     const float output = planner.calc(0.5f, 0.125f);
     (void)output;
-    return ctl::planning::smooth::check::validate_configuration_finite(1.0f, 0.125f)
+    return ctl::planning::smooth_planner::check::validate_configuration_finite(1.0f, 0.125f)
         == ctl::signal::SignalError::none ? 0 : 1;
 }
 """
@@ -238,11 +240,15 @@ def verify_consumer(root, workspace, module, args, via_root=False, preloaded=Fal
         cmake += f'add_subdirectory("{root / "signal/lpf"}" "preloaded_lpf")\n'
     directory = root if via_root else root / DIRECTORIES[module]
     cmake += f'add_subdirectory("{directory}" "ctlkit")\n'
-    cmake += "add_executable(consumer consumer.cpp)\n"
+    cmake += "add_executable(consumer consumer.cpp header_probe.cpp)\n"
     target = "ctl" if module == "all" else module
     cmake += f"target_link_libraries(consumer PRIVATE ctlkit::{target})\n"
+    cmake += f'file(GENERATE OUTPUT "${{CMAKE_BINARY_DIR}}/dependencies.txt" CONTENT "$<TARGET_PROPERTY:ctlkit::{target},INTERFACE_LINK_LIBRARIES>")\n'
     (workspace / "CMakeLists.txt").write_text(cmake)
     (workspace / "consumer.cpp").write_text(CONSUMERS[module])
+    includes = "\n".join(line for line in CONSUMERS[module].splitlines() if line.startswith("#include"))
+    # Include each consumed header in two units. Missing inline definitions must fail linking.
+    (workspace / "header_probe.cpp").write_text(includes + "\nvoid header_probe() {}\n")
     build = workspace / "build"
     run(["cmake", "-S", str(workspace), "-B", str(build),
          "-DCMAKE_CXX_COMPILER=" + args.cxx, "-DCMAKE_CXX_STANDARD=" + args.std,
@@ -250,6 +256,10 @@ def verify_consumer(root, workspace, module, args, via_root=False, preloaded=Fal
          "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Werror"])
     run(["cmake", "--build", str(build), "--target", "consumer", "--parallel", "2"])
     run([str(build / "consumer")])
+    actual_dependencies = {name.removeprefix("ctlkit::") for name in
+        (build / "dependencies.txt").read_text().split(";") if name}
+    if actual_dependencies != DIRECT_DEPENDENCIES[module]:
+        raise RuntimeError(f"{module}: dependency mismatch: {sorted(actual_dependencies)}")
     built = set()
     for entry in json.loads((build / "compile_commands.json").read_text()):
         file = Path(entry["file"]).resolve()
@@ -271,7 +281,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--std", choices=("17",), default="17")
-    parser.add_argument("--selftest", action="store_true", help="Inject an unrelated dependency; the object-set check must reject it")
+    parser.add_argument("--selftest", action="store_true", help="Inject an unrelated dependency; the dependency check must reject it")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ctlkit_module_consumers_") as temporary:
         temporary = Path(temporary)
@@ -298,7 +308,7 @@ def main():
             try:
                 verify_consumer(changed, temporary / "defect", "pid", args)
             except RuntimeError as error:
-                if "object-set mismatch: extra=" not in str(error) or "deadzone" not in str(error):
+                if "dependency mismatch:" not in str(error) or "signal" not in str(error):
                     raise
                 print("PID broad dependency mutation: detected", flush=True)
             else:
