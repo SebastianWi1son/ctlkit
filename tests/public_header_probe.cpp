@@ -40,8 +40,10 @@ static_assert(std::is_same_v<decltype(&ctl::planning::smooth_planner::SmoothPlan
 #include <signal/shared/numeric_predicates.hpp>
 #include <planning/shared/numeric_predicates.hpp>
 
-constexpr auto predicate_library = &ctl::shared::is_finite;
-constexpr auto predicate_signal = &ctl::signal::predicates::is_finite;
-constexpr auto predicate_planning = &ctl::planning::predicates::is_finite;
-static_assert(predicate_library == predicate_signal);
-static_assert(predicate_library == predicate_planning);
+static_assert(std::is_same_v<decltype(std::isfinite(0.0f)), bool>);
+#include <signal/lpf/solver/lpf_solver.hpp>
+#include <signal/ramp/solver/ramp_solver.hpp>
+static_assert(std::is_same_v<decltype(&ctl::signal::lpf::Solver::solve),
+    ctl::signal::lpf::Result (ctl::signal::lpf::Solver::*)(float, float)>);
+static_assert(std::is_same_v<decltype(&ctl::signal::ramp::Solver::solve),
+    ctl::signal::ramp::Result (ctl::signal::ramp::Solver::*)(float, float)>);

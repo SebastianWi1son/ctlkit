@@ -4,10 +4,10 @@ from check_mutation_support import verify_suite
 
 SOURCE = 'planning/trapezoid/solver/check/profile.hpp'
 MUTATIONS = (
-    ("target finite", "!predicates::is_finite(profile.target_)", "false"),
-    ("phase value finite", "!predicates::is_finite(start.value_)", "false"),
-    ("phase rate finite", "!predicates::is_finite(start.rate_)", "false"),
-    ("phase accel finite", "!predicates::is_finite(start.accel_)", "false"),
+    ("target finite", "!std::isfinite(profile.target_)", "false"),
+    ("phase value finite", "!std::isfinite(start.value_)", "false"),
+    ("phase rate finite", "!std::isfinite(start.rate_)", "false"),
+    ("phase accel finite", "!std::isfinite(start.accel_)", "false"),
     ("negative phase duration", "phase.duration_ < 0.0f", "false"),
     ("zero phase duration", "phase.duration_ < 0.0f", "phase.duration_ <= 0.0f"),
     ("zero total duration", "profile.duration_ < 0.0f", "profile.duration_ <= 0.0f"),
@@ -16,7 +16,7 @@ MUTATIONS = (
      "duration_sum = (profile.phase_[1].duration_ + profile.phase_[2].duration_) + profile.phase_[0].duration_;"),
     ("duration mismatch", "duration_sum != profile.duration_", "duration_sum == profile.duration_"),
     ("phase selection", "const auto &start = phase.phase_start_;", "const auto &start = profile.phase_[0].phase_start_;"),
-    ("first error", "return SolverError::numerical_failure;\n    }\n\n    float duration_sum", "return SolverError::invalid_target;\n    }\n\n    float duration_sum"),
+    ("first error", "return SolverError::numerical_failure; }\n\n    float duration_sum", "return SolverError::invalid_target; }\n\n    float duration_sum"),
 )
 
 

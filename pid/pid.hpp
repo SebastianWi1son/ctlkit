@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include "pid/pid_types.hpp"
 #include "signal/lpf/core/lpf.hpp"
 #include "signal/ramp/core/ramp.hpp"
@@ -50,7 +52,6 @@ private:
     static float fabs(float val);
     static float constrainf(float val, const LimitRange &range);
     static bool range_valid(const LimitRange &range);
-    static bool is_finite(float x);
     // Configuration and control history.
     Config cfg_;
     float integral_;

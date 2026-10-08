@@ -12,6 +12,7 @@ namespace ctl::signal::ramp {
 class Ramp {
 public:
     Ramp(float max_rate) : max_rate_(max_rate), prev_(0.0f) {}
+
     float calc(float cmd, float dt) {
         float step = max_rate_ * dt;
         float out = cmd;
@@ -20,9 +21,14 @@ public:
         prev_ = out;    // Every accepted calculation advances the history.
         return out;
     }
+
     void reset() { prev_ = 0.0f; }
+
     // 状态注入（bumpless transfer）：prev_ = x，后续 calc 从 x 连续起步
     void set_state(float x) { prev_ = x; }
+
+    [[nodiscard]] float get_max_rate() const { return max_rate_; }
+    [[nodiscard]] float get_state() const { return prev_; }
 private:
     float max_rate_;
     float prev_;

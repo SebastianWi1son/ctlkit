@@ -1,5 +1,5 @@
-#include <signal/lpf/solver/check/numerics.hpp>
-#include <signal/ramp/solver/check/numerics.hpp>
+#include <signal/lpf/solver/check/step.hpp>
+#include <signal/ramp/solver/check/step.hpp>
 #include <signal/deadzone/solver/check/input.hpp>
 #include <cstdio>
 #include <limits>
@@ -25,6 +25,8 @@ int main() {
         // Tiny alpha may round to zero; this check makes no precision promise.
         {"rounded coefficient zero", maximum, 1, 1, Float::denorm_min(), Error::none},
         {"subnormal denominator", Float::denorm_min(), 1, 1, Float::denorm_min(), Error::none},
+        {"config negative", -1, 0, 0, 2, Error::invalid_configuration},
+        {"negative config priority", -1, nan, nan, nan, Error::invalid_configuration},
         {"config infinity", infinity, 1, 1, 1, Error::invalid_configuration},
         {"input nan", 1, nan, 1, 1, Error::invalid_input},
         {"previous infinity", 1, 1, infinity, 1, Error::invalid_state},
@@ -51,6 +53,8 @@ int main() {
         {"negative limit", 1, -maximum, 0, 1, Error::none},
         {"subnormal step", Float::denorm_min(), 1, 0, 1, Error::none},
         {"step rounds to zero", Float::denorm_min(), 1, 0, 0.5f, Error::none},
+        {"config negative", -1, 0, 0, 1, Error::invalid_configuration},
+        {"negative config priority", -1, nan, nan, nan, Error::invalid_configuration},
         {"config nan", nan, 1, 1, 1, Error::invalid_configuration},
         {"input infinity", 1, infinity, 1, 1, Error::invalid_input},
         {"previous nan", 1, 1, nan, 1, Error::invalid_state},
@@ -66,11 +70,11 @@ int main() {
         }
     };
     for (const auto &entry : lpf) {
-        expect(entry.name, ctl::signal::lpf::check::validate_numerics(entry.config, entry.input,
+        expect(entry.name, ctl::signal::lpf::check::validate_step(entry.config, entry.input,
             entry.previous, entry.dt), entry.expected);
     }
     for (const auto &entry : ramp) {
-        expect(entry.name, ctl::signal::ramp::check::validate_numerics(entry.config, entry.input,
+        expect(entry.name, ctl::signal::ramp::check::validate_step(entry.config, entry.input,
             entry.previous, entry.dt), entry.expected);
     }
     // Independent domain classification for Deadzone, including negative range.

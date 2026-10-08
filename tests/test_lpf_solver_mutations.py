@@ -1,12 +1,12 @@
 """LPF guarded calls: independent goldens, lifecycle properties and compiled defects."""
 from check_mutation_support import ROOT, verify_suite
 
-SOLVER = 'signal/lpf/solver/lpf.hpp'
+SOLVER = 'signal/lpf/solver/lpf_solver.hpp'
 CONFIGURATION = 'signal/lpf/solver/check/configuration.hpp'
 RESULT = 'signal/lpf/solver/contracts/result.hpp'
 MUTATIONS = [
     ('configuration sign', CONFIGURATION, 'time_constant >= 0.0f', 'time_constant > -2.0f'),
-    ('injection finite', SOLVER, '!common::is_finite(value)) { return SignalError::invalid_state; }',
+    ('injection finite', SOLVER, '!std::isfinite(value)) { return SignalError::invalid_state; }',
      'std::isnan(value)) { return SignalError::invalid_state; }'),
     ('state commit', SOLVER, 'filter_ = candidate;', '(void)candidate;'),
     ('failure visibility', SOLVER, 'return {std::numeric_limits<float>::quiet_NaN(), error};',

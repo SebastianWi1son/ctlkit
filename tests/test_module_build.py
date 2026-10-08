@@ -14,7 +14,7 @@ CONSUMERS = {
     "shared": """
 #include <common/numeric_predicates.hpp>
 int main() {
-    return ctl::shared::is_finite(0.0f) ? 0 : 1;
+    return std::isfinite(0.0f) ? 0 : 1;
 }
 """,
     "all": """
@@ -39,10 +39,10 @@ int main() {
 """,
     "signal": """
 #include <signal/lpf/core/lpf.hpp>
-#include <signal/lpf/solver/lpf.hpp>
+#include <signal/lpf/solver/lpf_solver.hpp>
 #include <signal/shared/input_checks.hpp>
-#include <signal/lpf/solver/check/numerics.hpp>
-#include <signal/ramp/solver/check/numerics.hpp>
+#include <signal/lpf/solver/check/step.hpp>
+#include <signal/ramp/solver/check/step.hpp>
 #include <signal/deadzone/solver/check/input.hpp>
 #include <signal/ramp/core/ramp.hpp>
 #include <signal/deadzone/core/deadzone.hpp>
@@ -60,8 +60,8 @@ int main() {
     (void)state;
     (void)dt;
     (void)checked_output;
-    const auto filter_check = ctl::signal::lpf::check::validate_numerics(0.125f, 0.5f, 0.0f, 0.125f);
-    const auto ramp_check = ctl::signal::ramp::check::validate_numerics(1.0f, 0.5f, 0.0f, 0.125f);
+    const auto filter_check = ctl::signal::lpf::check::validate_step(0.125f, 0.5f, 0.0f, 0.125f);
+    const auto ramp_check = ctl::signal::ramp::check::validate_step(1.0f, 0.5f, 0.0f, 0.125f);
     const auto deadzone_check = ctl::signal::deadzone::check::validate_request(-1.0f, 0.5f);
     (void)filter_check;
     (void)ramp_check;
@@ -194,8 +194,8 @@ int main() {
 }
 """
 for name, class_name, config, calc, check_header, check_call in (
-    ("lpf", "LPF", "0.125f", "0.5f, 0.125f", "numerics", "validate_numerics(0.125f, 0.5f, 0.0f, 0.125f)"),
-    ("ramp", "Ramp", "1.0f", "0.5f, 0.125f", "numerics", "validate_numerics(1.0f, 0.5f, 0.0f, 0.125f)"),
+    ("lpf", "LPF", "0.125f", "0.5f, 0.125f", "step", "validate_step(0.125f, 0.5f, 0.0f, 0.125f)"),
+    ("ramp", "Ramp", "1.0f", "0.5f, 0.125f", "step", "validate_step(1.0f, 0.5f, 0.0f, 0.125f)"),
     ("deadzone", "Deadzone", "", "0.5f", "input", "validate_request(0.0f, 0.5f)"),
 ):
     CONSUMERS[name] = f"""
@@ -208,7 +208,14 @@ int main() {{
     return ctl::signal::{name}::check::{check_call} == ctl::signal::SignalError::none ? 0 : 1;
 }}
 """
-CONSUMERS["lpf"] = CONSUMERS["lpf"].replace("#include <signal/lpf/core/lpf.hpp>", "#include <signal/lpf/core/lpf.hpp>\n#include <signal/lpf/solver/lpf.hpp>")
+for name, config in (("lpf", "0.125f"), ("ramp", "1.0f")):
+    CONSUMERS[name] = CONSUMERS[name].replace(
+        f"#include <signal/{name}/core/{name}.hpp>",
+        f"#include <signal/{name}/core/{name}.hpp>\n#include <signal/{name}/solver/{name}_solver.hpp>")
+    CONSUMERS[name] = CONSUMERS[name].replace(
+        "    (void)output;",
+        f"    (void)output;\n    ctl::signal::{name}::Solver solver({config});\n"
+        "    if (solver.solve(0.5f, 0.125f).error_ != ctl::signal::SignalError::none) { return 1; }")
 CONSUMERS["smooth_planner"] = """
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>

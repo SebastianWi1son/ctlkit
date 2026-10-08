@@ -1,9 +1,11 @@
 #pragma once
 
+#include <cmath>
+
 #include "common/numeric_predicates.hpp"
 #include "signal/lpf/core/lpf.hpp"
 #include "signal/lpf/solver/check/configuration.hpp"
-#include "signal/lpf/solver/check/numerics.hpp"
+#include "signal/lpf/solver/check/step.hpp"
 #include "signal/lpf/solver/contracts/result.hpp"
 
 #include <limits>
@@ -16,16 +18,16 @@ public:
         : filter_(time_constant),
           error_configuration_(check::validate_configuration(time_constant)) {}
 
-    [[nodiscard]] Result calc(float raw, float dt) {
+    [[nodiscard]] Result solve(float raw, float dt) {
         if (error_configuration_ != SignalError::none) { return failure(error_configuration_); }
 
-        const auto error = check::validate_numerics(filter_.get_time_constant(), raw,
+        const auto error = check::validate_step(filter_.get_time_constant(), raw,
                                                     filter_.get_state(), dt);
         if (error != SignalError::none) { return failure(error); }
 
         auto candidate = filter_;
         const float value = candidate.calc(raw, dt);
-        if (!common::is_finite(value)) { return failure(SignalError::numerical_failure); }
+        if (!std::isfinite(value)) { return failure(SignalError::numerical_failure); }
 
         filter_ = candidate;
         return {value, SignalError::none};
@@ -33,7 +35,7 @@ public:
 
     [[nodiscard]] SignalError set_state(float value) {
         if (error_configuration_ != SignalError::none) { return error_configuration_; }
-        if (!common::is_finite(value)) { return SignalError::invalid_state; }
+        if (!std::isfinite(value)) { return SignalError::invalid_state; }
 
         filter_.set_state(value);
         return SignalError::none;

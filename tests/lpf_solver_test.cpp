@@ -1,4 +1,4 @@
-#include <signal/lpf/solver/lpf.hpp>
+#include <signal/lpf/solver/lpf_solver.hpp>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -35,7 +35,7 @@ void golden(const char *path) {
         double expected;
         values >> raw >> dt >> expected;
         expect(!values.fail(), "golden row");
-        const auto result = filter.calc(raw, dt);
+        const auto result = filter.solve(raw, dt);
         expect(result.error_ == SignalError::none, "golden success");
         // Expected values and tolerances come exclusively from committed CSVs.
         expect(std::fabs(static_cast<double>(result.value_) - expected) <= tolerance, "golden value");
@@ -57,11 +57,11 @@ void properties() {
     expect(filter.set_state(1.0f) == SignalError::none, "finite injection");
     // Injection is an exact identity, not an approximate numerical oracle.
     expect(filter.get_state() == 1.0f, "injection stored exactly");
-    const auto initial = filter.calc(2.0f, 1.0f);
+    const auto initial = filter.solve(2.0f, 1.0f);
     expect(initial.error_ == SignalError::none, "valid initial tick");
     const float saved = filter.get_state();
     auto rejected = [&](float raw, float dt, SignalError error) {
-        const auto result = filter.calc(raw, dt);
+        const auto result = filter.solve(raw, dt);
         expect(result.error_ == error, "rejection error category");
         expect(std::isnan(result.value_), "rejected result is NaN");
         expect(filter.get_state() == saved, "rejected tick preserves state");
@@ -77,14 +77,14 @@ void properties() {
 
     LPFSolver baseline = filter;
     rejected(nan, 1, SignalError::invalid_input);
-    const auto recovered = filter.calc(3, 1);
-    const auto control = baseline.calc(3, 1);
+    const auto recovered = filter.solve(3, 1);
+    const auto control = baseline.solve(3, 1);
     // Equal histories and equal independent inputs must produce equal state.
     expect(recovered.error_ == SignalError::none && recovered.value_ == control.value_, "recovery equals skipped-fault history");
 
     LPFSolver large(maximum);
     expect(large.set_state(1) == SignalError::none, "large configuration seed");
-    const auto failed = large.calc(1, maximum);
+    const auto failed = large.solve(1, maximum);
     // maximum + maximum necessarily exceeds the binary32 finite range.
     expect(failed.error_ == SignalError::numerical_failure && std::isnan(failed.value_), "denominator overflow reported");
     expect(large.get_state() == 1, "numerical failure preserves state");
@@ -92,7 +92,7 @@ void properties() {
     for (float config : {-1.0f, nan, infinity, -infinity}) {
         LPFSolver invalid(config);
         expect(invalid.configuration_error() == SignalError::invalid_configuration, "configuration error observable");
-        const auto result = invalid.calc(nan, 0);
+        const auto result = invalid.solve(nan, 0);
         expect(result.error_ == SignalError::invalid_configuration && std::isnan(result.value_), "configuration has priority");
         expect(invalid.set_state(1) == SignalError::invalid_configuration, "invalid configuration refuses injection");
         invalid.reset();

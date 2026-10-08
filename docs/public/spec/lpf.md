@@ -51,14 +51,14 @@ return prev_
 
 ## 受检调用入口
 
-`<signal/lpf/solver/lpf.hpp>` 定义 `ctl::signal::lpf::Solver`；原语 LPF 的作用域与构建身份见 [契约索引](README.md#命名空间与模块布局)。
+`<signal/lpf/solver/lpf_solver.hpp>` 定义 `ctl::signal::lpf::Solver`；原语 LPF 的作用域与构建身份见 [契约索引](README.md#命名空间与模块布局)。
 Solver 内持有一个 LPF，拥有唯一持续运行状态；独立检查、结果契约与编排均为头文件实现。
 
 ```cpp
 class Solver {
 public:
     explicit Solver(float time_constant);
-    Result calc(float raw, float dt);
+    Result solve(float raw, float dt);
     SignalError set_state(float value);
     void reset();
     float get_state() const;
@@ -66,8 +66,8 @@ public:
 };
 ```
 
-- 构造时缓存 `check::validate_configuration(time_constant)`：配置必须有限且非负，允许正负零与正次正规数。非法配置返回 invalid_configuration，不替换配置；reset 不清除该错误。
-- calc 按配置错误 → 输入 → 既有状态 → dt → 运算中间量的顺序检查；dt 必须有限且严格为正。零 Tf 保持原语直通含义。
+- 构造时缓存 `check::validate_configuration(time_constant)`：配置有效域见 [Signal 单步检查](README.md#signal-单步数值检查)。非法配置返回 invalid_configuration，不替换配置；reset 不清除该错误。
+- solve 先拒绝缓存的配置错误，再调用 check::validate_step；其完整检查顺序与 dt 有效域见 Signal 单步检查。零 Tf 保持原语直通含义。
 - 检查通过后推进 LPF 副本，再检查输出有限；全部成功才提交副本。任何失败返回对应 SignalError，value_ 为 NaN，既有状态保持。
 - set_state 先检查配置，再要求注入值有限；失败返回 invalid_configuration 或 invalid_state，并保持状态；成功返回 none。
 - reset 清零运行状态，get_state 读取实际 LPF 状态；配置不可变。

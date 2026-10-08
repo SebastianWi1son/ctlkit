@@ -47,9 +47,7 @@ bool add_residual_term(float (&terms)[residual_capacity], unsigned int &count,
         const float sum_virtual = sum_hi - term_virtual;
         const float sum_lo = (sum - sum_virtual) + (terms[i] - term_virtual);
         if (!std::isfinite(sum_hi) || !std::isfinite(term_virtual)
-            || !std::isfinite(sum_virtual) || !std::isfinite(sum_lo)) {
-            return false;
-        }
+            || !std::isfinite(sum_virtual) || !std::isfinite(sum_lo)) { return false; }
         if (sum_lo != 0.0f) {
             if (next_count == residual_capacity) { return false; }
             next[next_count++] = sum_lo;
@@ -70,9 +68,7 @@ bool add_residual_product(float (&terms)[residual_capacity], unsigned int &count
     if (first == 0.0f || second == 0.0f) { return true; }
     // Every exact product bit must fit binary32's minimum quantum, 2^-149.
     // Otherwise FMA's product tail can itself underflow and lose the sign.
-    if (least_bit_exponent(first) + least_bit_exponent(second) < -149) {
-        return false;
-    }
+    if (least_bit_exponent(first) + least_bit_exponent(second) < -149) { return false; }
     const float product_hi = first * second;
     const float product_lo = std::fma(first, second, -product_hi);
     if (!std::isfinite(product_hi) || !std::isfinite(product_lo)) { return false; }
@@ -102,9 +98,7 @@ float calculate_stop_residual(float value_start, float value_target,
     const float target_virtual = span_hi + start_virtual;
     const float span_lo = (value_target - target_virtual) + (start_virtual - value_start);
     if (!std::isfinite(span_hi) || !std::isfinite(start_virtual)
-        || !std::isfinite(target_virtual) || !std::isfinite(span_lo)) {
-        return numerical_nan();
-    }
+        || !std::isfinite(target_virtual) || !std::isfinite(span_lo)) { return numerical_nan(); }
 
     const float half_rate = 0.5f * rate_initial;
     if (rate_initial != 0.0f && half_rate == 0.0f) { return numerical_nan(); }
@@ -112,28 +106,20 @@ float calculate_stop_residual(float value_start, float value_target,
     unsigned int count = 0;
     if (!add_residual_product(terms, count, accel_max, span_hi)
         || !add_residual_product(terms, count, accel_max, span_lo)
-        || !add_residual_product(terms, count, -half_rate, std::fabs(rate_initial))) {
-        return numerical_nan();
-    }
+        || !add_residual_product(terms, count, -half_rate, std::fabs(rate_initial))) { return numerical_nan(); }
     float residual_stop = 0.0f;
     for (unsigned int i = 0; i < count; ++i) { residual_stop += terms[i]; }
-    if (!std::isfinite(residual_stop) || (count != 0 && residual_stop == 0.0f)) {
-        return numerical_nan();
-    }
+    if (!std::isfinite(residual_stop) || (count != 0 && residual_stop == 0.0f)) { return numerical_nan(); }
     return residual_stop;
 }
 
 PlanSolution calculate_plan(float value_start, float value_target,
                             float rate_initial, const RateTrapezoidConstrains &constraints) {
-    if (value_start == value_target && rate_initial == 0.0f) {
-        return {1.0f, {0.0f, 0.0f, 0.0f}, true};
-    }
+    if (value_start == value_target && rate_initial == 0.0f) { return {1.0f, {0.0f, 0.0f, 0.0f}, true}; }
     const float accel_max = constraints.max_accel_;
     const float rate_max = constraints.max_rate_;
     if (!std::isfinite(rate_max) || rate_max <= 0.0f
-        || !std::isfinite(rate_initial) || std::fabs(rate_initial) > rate_max) {
-        return invalid_plan();
-    }
+        || !std::isfinite(rate_initial) || std::fabs(rate_initial) > rate_max) { return invalid_plan(); }
     const float residual_stop = calculate_stop_residual(value_start, value_target,
         rate_initial, accel_max);
     if (!std::isfinite(residual_stop)) { return invalid_plan(); }
@@ -145,9 +131,7 @@ PlanSolution calculate_plan(float value_start, float value_target,
     const float rate_max_square = rate_max * rate_max;
     if (!std::isfinite(rate_peak_square) || rate_peak_square < 0.0f
         || (residual_abs != 0.0f && rate_peak_square == 0.0f)
-        || !std::isfinite(rate_max_square) || rate_max_square <= 0.0f) {
-        return invalid_plan();
-    }
+        || !std::isfinite(rate_max_square) || rate_max_square <= 0.0f) { return invalid_plan(); }
 
     float duration_accel = 0.0f;
     float duration_cruise = 0.0f;
@@ -174,9 +158,7 @@ PlanSolution calculate_plan(float value_start, float value_target,
         || !std::isfinite(duration_cruise) || duration_cruise < 0.0f
         || !std::isfinite(duration_brake) || duration_brake < 0.0f
         || (rate_peak != 0.0f && duration_brake == 0.0f)
-        || !std::isfinite(duration_total) || duration_total <= 0.0f) {
-        return invalid_plan();
-    }
+        || !std::isfinite(duration_total) || duration_total <= 0.0f) { return invalid_plan(); }
     return {direction, {duration_accel, duration_cruise, duration_brake}, true};
 }
 

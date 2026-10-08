@@ -1,3 +1,4 @@
+#include <cmath>
 #include "pid/pid.hpp"
 #include "common/numeric_predicates.hpp"
 
@@ -18,8 +19,5 @@ float PID::constrainf(float val, const LimitRange &range) {
     return val;
 }
 
-bool PID::is_finite(float x) {
-    return common::is_finite(x);
-}
 
 }  // namespace ctl::pid

@@ -4,18 +4,18 @@ from check_mutation_support import verify_suite
 
 SOURCE = 'planning/trapezoid/solver/check/evaluate.hpp'
 MUTATIONS = (
-    ("elapsed finite", "!predicates::is_finite(elapsed)", "false"),
+    ("elapsed finite", "!std::isfinite(elapsed)", "false"),
     ("negative elapsed", "elapsed < 0.0f", "false"),
     ("zero elapsed", "elapsed < 0.0f", "elapsed <= 0.0f"),
     ("elapsed error",
-     "if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {\n        return SolverError::numerical_failure;",
-     "if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {\n        return SolverError::invalid_dt;"),
-    ("reference value finite", "!predicates::is_finite(reference.value_)", "false"),
-    ("reference rate finite", "!predicates::is_finite(reference.rate_)", "false"),
-    ("reference accel finite", "!predicates::is_finite(reference.accel_)", "false"),
+     "if (!std::isfinite(elapsed) || elapsed < 0.0f) { return SolverError::numerical_failure;",
+     "if (!std::isfinite(elapsed) || elapsed < 0.0f) { return SolverError::invalid_dt;"),
+    ("reference value finite", "!std::isfinite(reference.value_)", "false"),
+    ("reference rate finite", "!std::isfinite(reference.rate_)", "false"),
+    ("reference accel finite", "!std::isfinite(reference.accel_)", "false"),
     ("reference error",
-     "|| !predicates::is_finite(reference.accel_)) {\n        return SolverError::numerical_failure;",
-     "|| !predicates::is_finite(reference.accel_)) {\n        return SolverError::invalid_initial_state;"),
+     "|| !std::isfinite(reference.accel_)) { return SolverError::numerical_failure;",
+     "|| !std::isfinite(reference.accel_)) { return SolverError::invalid_initial_state;"),
 )
 
 

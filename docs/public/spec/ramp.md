@@ -15,6 +15,8 @@ public:
     float calc(float cmd, float dt);
     void reset();                    // prev_ = 0
     void set_state(float x);         // prev_ = x（bumpless transfer）
+    float get_max_rate() const;      // 只读配置
+    float get_state() const;         // 只读精确运行状态
 private:
     float max_rate_, prev_;
 };
@@ -50,6 +52,31 @@ return out
 ## 可选独立检查
 
 调用入口与前提见 [Signal 单步数值检查](README.md#signal-单步数值检查)；原有 calc 尚未自动接入。
+
+## 受检调用入口
+
+`<signal/ramp/solver/ramp_solver.hpp>` 定义 `ctl::signal::ramp::Solver`，内部持有一个 Ramp，拥有唯一持续运行状态；检查、结果契约与编排均为头文件实现。
+
+```cpp
+class Solver {
+public:
+    explicit Solver(float rate_max);
+    Result solve(float cmd, float dt);
+    SignalError set_state(float value);
+    void reset();
+    float get_state() const;
+    SignalError configuration_error() const;
+};
+```
+
+- 构造时缓存 check::validate_configuration(rate_max)，configuration_error 读取该错误；配置有效域见 [Signal 单步检查](README.md#signal-单步数值检查)。配置不可变，不替换非法配置。
+- solve 先拒绝缓存的配置错误，再调用 check::validate_step；完整检查顺序与 dt 有效域见 Signal 单步检查。零 rate 保持原语冻结含义。
+- 检查通过后推进 Ramp 副本，再检查实际输出有限；全部成功才提交副本。任何失败返回对应 SignalError，value_ 为 NaN，既有状态保持。
+- set_state 先检查配置，再要求注入值有限；失败返回 invalid_configuration 或 invalid_state，并保持状态；成功返回 none。
+- reset 清零运行状态，不清除配置错误；get_state 读取实际 Ramp 状态。
+- solver/contracts/result.hpp 的 Result 包含 value_ 和 error_；默认值为 NaN 和 numerical_failure。只有 error_ 为 none 的 value_ 才可作为有效输出。
+
+黄金轨迹复用已提交的 Ramp CSV 及其容差；拒绝拍、恢复、注入、复位和溢出短路性质见 tests/ramp_solver_test.cpp，单处缺陷验证见 tests/test_ramp_solver_mutations.py。
 
 ## 变更历史
 

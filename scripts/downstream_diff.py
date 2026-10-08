@@ -210,7 +210,7 @@ def selftest() -> int:
     case("⑥ 组件实现缺失 → 变红",
          lambda d, v, l: (v / "planning/smooth_planner/core/smooth_planner.hpp").unlink(), 1)
     case("⑦ 组件检查被改 → 变红",
-         lambda d, v, l: (v / "signal/lpf/solver/check/numerics.hpp").write_text(
+         lambda d, v, l: (v / "signal/lpf/solver/check/step.hpp").write_text(
              "// modified check\n", encoding="utf-8"), 1)
     case("⑧ 库级谓词缺失 → 变红",
          lambda d, v, l: (v / "common/numeric_predicates.hpp").unlink(), 1)

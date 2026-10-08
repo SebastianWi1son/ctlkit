@@ -1,3 +1,4 @@
+#include <cmath>
 #include "pid/pid.hpp"
 
 #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
@@ -16,16 +17,14 @@ PID::PID(const Config &cfg)
 
 float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     // Reject invalid configuration and inputs before touching control history.
-    if (!config_valid() || !is_finite(cmd) || !is_finite(measure) || !is_finite(dt)) {
-        return reject_tick();
-    }
+    if (!config_valid() || !std::isfinite(cmd) || !std::isfinite(measure) || !std::isfinite(dt)) { return reject_tick(); }
 
     // External ports injection
     const float *meas_dot = (ports != nullptr) ? ports->meas_dot_ : nullptr;
-    if (meas_dot != nullptr && !is_finite(*meas_dot)) { return reject_tick(); }
+    if (meas_dot != nullptr && !std::isfinite(*meas_dot)) { return reject_tick(); }
 
     const float ff_term = (ports != nullptr) ? ports->feedforward_ : 0.0f;
-    if (!is_finite(ff_term)) { return reject_tick(); }
+    if (!std::isfinite(ff_term)) { return reject_tick(); }
 
     // dt gating
     Status next_status;
@@ -39,20 +38,18 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     const float error = cmd - measure;
     const float p_term = cfg_.gains_.kp_ * error;
     float d_term;
-    if (!is_finite(error) || !is_finite(p_term)
-        || !calc_derivative(measure, dt, meas_dot, next_filter, d_term)) {
-        return reject_tick();
-    }
+    if (!std::isfinite(error) || !std::isfinite(p_term)
+        || !calc_derivative(measure, dt, meas_dot, next_filter, d_term)) { return reject_tick(); }
     // --- pd term ---
     const float pd_term = p_term + d_term;
-    if (!is_finite(pd_term)) { return reject_tick(); }
+    if (!std::isfinite(pd_term)) { return reject_tick(); }
     // Preserve the original arithmetic when feedforward is zero.
 
     // --- non_integral (ff_term included) ---
     float non_integral = pd_term;
     if (ff_term != 0.0f) {
         non_integral += ff_term;
-        if (!is_finite(non_integral)) { return reject_tick(); }
+        if (!std::isfinite(non_integral)) { return reject_tick(); }
     }
 
     IntegralResult i{};
@@ -60,9 +57,7 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
 
     float output;
     if (!calc_output_candidate(non_integral + i.value_, dt, next_ramp,
-                               output, next_status.out_saturated_)) {
-        return reject_tick();
-    }
+                               output, next_status.out_saturated_)) { return reject_tick(); }
 
     next_status.i_frozen_ = i.is_frozen_;
     next_status.i_saturated_ = i.is_saturated_;
@@ -105,7 +100,7 @@ void PID::reset() {
 }
 
 void PID::set_integral(float x) {
-    if (!config_valid() || !is_finite(x)) {
+    if (!config_valid() || !std::isfinite(x)) {
         input_fault_ = true;
         return;
     }
@@ -124,12 +119,12 @@ void PID::set_gains(const Gains &g) {
 bool PID::initialize(const InitialState &initial) {
     // Validate before changing any control state.
     const float p_term = cfg_.gains_.kp_ * initial.error_prev_;
-    const bool finite = is_finite(initial.error_prev_)
-        && is_finite(initial.measure_prev_)
-        && is_finite(initial.integral_)
-        && is_finite(initial.d_filter_output_)
-        && is_finite(initial.output_)
-        && is_finite(p_term);
+    const bool finite = std::isfinite(initial.error_prev_)
+        && std::isfinite(initial.measure_prev_)
+        && std::isfinite(initial.integral_)
+        && std::isfinite(initial.d_filter_output_)
+        && std::isfinite(initial.output_)
+        && std::isfinite(p_term);
 
     // Reject out-of-range seeds instead of silently clamping them.
     if (!config_valid() || !finite

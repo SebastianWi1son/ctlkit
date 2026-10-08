@@ -25,25 +25,25 @@ def main():
     source = "\n".join(path.read_text() for path in SOURCES)
     mutants = {
         "constructor fault": ("input_fault_ = !config_valid();", "input_fault_ = false;", 1),
-        "calc configuration": ("!config_valid() || !is_finite(cmd)", "!is_finite(cmd)", 1),
+        "calc configuration": ("!config_valid() || !std::isfinite(cmd)", "!std::isfinite(cmd)", 1),
         "reset configuration fault": ("// Reset cannot repair immutable invalid configuration.\n    input_fault_ = !config_valid();", "// Reset cannot repair immutable invalid configuration.\n    input_fault_ = false;", 1),
         "negative Tf": (" && t.d_filter_Tf_ >= 0.0f", "", 1),
-        "integral injection": ("!config_valid() || !is_finite(x)", "false", 1),
+        "integral injection": ("!config_valid() || !std::isfinite(x)", "false", 1),
         "gain group injection": ("if (!gains_valid(g))", "if (false)", 1),
         "initialization configuration": ("!config_valid() || !finite", "!finite", 1),
         "P clamp masks overflow": ("cfg_.gains_.kp_ * error;", "constrainf(cfg_.gains_.kp_ * error, cfg_.limits_.out_range_);", 1),
         "D difference clamp": ("measure - measure_prev_;", "constrainf(measure - measure_prev_, LimitRange{true, -3.402823466e+38f, 3.402823466e+38f});", 1),
         "D factor clamp": ("-cfg_.gains_.kd_ * (1.0f / dt);", "constrainf(-cfg_.gains_.kd_ * (1.0f / dt), LimitRange{true, -3.402823466e+38f, 3.402823466e+38f});", 1),
-        "D raw clamp": ("if (!is_finite(raw))", "raw = constrainf(raw, cfg_.limits_.out_range_); if (!is_finite(raw))", 1),
-        "integral candidates": ("!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)", "false", 1),
-        "conditional baseline": ("if (!is_finite(base_output))", "if (false)", 1),
+        "D raw clamp": ("if (!std::isfinite(raw))", "raw = constrainf(raw, cfg_.limits_.out_range_); if (!std::isfinite(raw))", 1),
+        "integral candidates": ("!std::isfinite(error_sum) || !std::isfinite(delta_i) || !std::isfinite(candidate)", "false", 1),
+        "conditional baseline": ("if (!std::isfinite(base_output))", "if (false)", 1),
         "P/D clamp masks overflow": ("p_term + d_term;", "constrainf(p_term + d_term, cfg_.limits_.out_range_);", 1),
-        "output request before clamp": ("if (!is_finite(requested))", "if (false)", 1),
-        "ramp boundaries": ("!is_finite(step) || !is_finite(last_output_ + step)\n            || !is_finite(last_output_ - step)", "step < 0.0f", 1),
+        "output request before clamp": ("if (!std::isfinite(requested))", "if (false)", 1),
+        "ramp boundaries": ("!std::isfinite(step) || !std::isfinite(last_output_ + step)\n            || !std::isfinite(last_output_ - step)", "step < 0.0f", 1),
         "filter partial write": ("next_filter, d_term)", "d_filter_, d_term)", 1),
         "integral fault accepted": (
-            "if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {\n        return false;",
-            "if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {\n        return true;", 1),
+            "if (!std::isfinite(error_sum) || !std::isfinite(delta_i) || !std::isfinite(candidate)) { return false;",
+            "if (!std::isfinite(error_sum) || !std::isfinite(delta_i) || !std::isfinite(candidate)) { return true;", 1),
         "reject error history reset": (
             "float PID::reject_tick() {\n    input_fault_ = true;",
             "float PID::reject_tick() {\n    input_fault_ = true; error_prev_ = 0.0f;", 1),
@@ -65,14 +65,14 @@ def main():
     # Each configuration component has its own rejection witness.
     for term in ("g.kp_", "g.ki_", "g.kd_",
                  "t.thresh_i_sep_", "t.max_rate_out_", "t.d_filter_Tf_"):
-        mutants["configuration " + term] = (f"is_finite({term})", "true", 1)
+        mutants["configuration " + term] = (f"std::isfinite({term})", "true", 1)
 
     mutants.update({
         "disabled range clamps": ("if (!range.enabled_) { return val; }", "/* always clamp */", 1),
         "output interval validation": ("range_valid(l.out_range_)", "true", 1),
         "integral interval validation": ("range_valid(l.i_range_)", "true", 1),
-        "lower endpoint finite": ("!is_finite(range.lower_)", "false", 1),
-        "upper endpoint finite": ("!is_finite(range.upper_)", "false", 1),
+        "lower endpoint finite": ("!std::isfinite(range.lower_)", "false", 1),
+        "upper endpoint finite": ("!std::isfinite(range.upper_)", "false", 1),
         "zero below range": ("range.lower_ <= 0.0f", "true", 1),
         "zero above range": ("range.upper_ >= 0.0f", "true", 1),
         "integral injection interval": ("integral_ = constrainf(x, cfg_.limits_.i_range_);", "integral_ = x;", 1),
@@ -88,13 +88,13 @@ def main():
     mutants.update({
         "FF silently sanitized": (
             "ports->feedforward_ : 0.0f;",
-            "(is_finite(ports->feedforward_) ? ports->feedforward_ : 0.0f) : 0.0f;", 1),
+            "(std::isfinite(ports->feedforward_) ? ports->feedforward_ : 0.0f) : 0.0f;", 1),
         "FF sum overflow hidden": (
             "non_integral += ff_term;",
             "non_integral = constrainf(non_integral + ff_term, cfg_.limits_.out_range_);", 1),
         "FF cache committed early": (
-            "if (!is_finite(ff_term))",
-            "state_.ff_term_ = ff_term; if (!is_finite(ff_term))", 1),
+            "if (!std::isfinite(ff_term))",
+            "state_.ff_term_ = ff_term; if (!std::isfinite(ff_term))", 1),
         "FF observation omitted": ("state_.ff_term_ = ff_term;", "state_.ff_term_ = 0.0f;", 1),
         "FF initialize cache omitted": ("state_.ff_term_ = 0.0f;", "/* FF cache not cleared */", 1),
     })

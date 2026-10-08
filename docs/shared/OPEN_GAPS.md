@@ -31,10 +31,10 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 
 | 编号 / 性质 | 源码证据与使用影响 | 收敛条件 |
 |---|---|---|
-| N11 / 受检调用链缺口 | LPF 已有受检 Solver 与拒绝拍/恢复回归；Ramp/Deadzone/SmoothPlanner 的 core 与独立 check 仍没有统一调用入口；SmoothPlanner::calc 直接依次更新 Ramp 与两个 LPF，StageValues 由调用方提供，检查不证明它们对应真实内部状态；不能承诺故障拍不部分更新 | 若需要带保护调用，设计可选 Solver 的校验、候选计算与统一提交；保留 core 调用前提，独立验证异常拍和恢复路径 |
+| N11 / 受检调用链缺口 | LPF/Ramp 已有受检 Solver 与拒绝拍/恢复回归；Deadzone/SmoothPlanner 的 core 与独立 check 仍没有统一调用入口；SmoothPlanner::calc 直接依次更新 Ramp 与两个 LPF，StageValues 由调用方提供，检查不证明它们对应真实内部状态；不能承诺故障拍不部分更新 | 若需要带保护调用，设计可选 Solver 的校验、候选计算与统一提交；保留 core 调用前提，独立验证异常拍和恢复路径 |
 | N12 / 梯形运行编排未实现 | RateTrapezoidSolver 构造、initialize、clac 仅声明；decide_target 只作目标策略判断与静态规划，尚未串联独立检查或维护在线状态；直接实例化该类会链接失败 | 实现并验收初始化、目标变化、时钟推进、终点与故障处理；开发声明中的 clac、RateTrapezoidConstrains 及参数 position/velocity 与契约 value/rate 命名应在定稿时一并审阅 |
-| N13 / 配置有效域未齐全 | LPF Solver 的专属配置检查已拒绝负 time_constant；Signal 共享检查与 SmoothPlanner 的配置有限性检查仍不拒绝负 time_constant/rate_max；数值检查把非负符号当作调用前提。梯形约束则有 validate_constraints，PID 有内部 config_valid；有限性通过不等于配置合法 | 为受检入口明确组件配置检查及错误优先级；Deadzone 有限负 range 的直通语义继续保持，不机械统一为拒绝所有负数 |
-| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF 已有实际状态 getter 与受检注入；Ramp/SmoothPlanner 仍仅 reset/set_state，不能读取精确运行状态；SignalError 与梯形 SolverError、PID bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
+| N13 / 配置有效域未齐全 | LPF/Ramp 的配置及完整单步检查已拒绝负 time_constant/rate_max；Signal 共享标量检查与 SmoothPlanner 的配置有限性检查仍只检查有限性，SmoothPlanner 组合入口保留非负符号前提。梯形约束则有 validate_constraints，PID 有内部 config_valid；有限性通过不等于配置合法 | 为受检入口明确组件配置检查及错误优先级；Deadzone 有限负 range 的直通语义继续保持，不机械统一为拒绝所有负数 |
+| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp 已有实际状态 getter 与受检注入；SmoothPlanner 仍仅 reset/set_state，不能读取精确运行状态；SignalError 与梯形 SolverError、PID bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
 
 N15/N16 已于 2026-10-07 完成组织与声明约定收敛、组件构建拆分及消费裁剪验证；范围与兼容边界见 [组织与声明约定](../public/spec/README.md#组织与声明约定) 和 [按需构建](../public/spec/README.md#按需构建)。
 

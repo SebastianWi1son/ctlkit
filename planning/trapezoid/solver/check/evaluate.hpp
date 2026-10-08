@@ -14,19 +14,15 @@
 namespace ctl::planning::trapezoid::check {
 
 [[nodiscard]] inline SolverError validate_elapsed(float elapsed) {
-    if (!predicates::is_finite(elapsed) || elapsed < 0.0f) {
-        return SolverError::numerical_failure;
-    }
+    if (!std::isfinite(elapsed) || elapsed < 0.0f) { return SolverError::numerical_failure; }
 
     return SolverError::none;
 }
 
 [[nodiscard]] inline SolverError validate_reference(const ReferenceState &reference) {
-    if (!predicates::is_finite(reference.value_)
-        || !predicates::is_finite(reference.rate_)
-        || !predicates::is_finite(reference.accel_)) {
-        return SolverError::numerical_failure;
-    }
+    if (!std::isfinite(reference.value_)
+        || !std::isfinite(reference.rate_)
+        || !std::isfinite(reference.accel_)) { return SolverError::numerical_failure; }
 
     return SolverError::none;
 }

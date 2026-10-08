@@ -15,23 +15,23 @@ namespace ctl::signal::check {
 // Checks finite representation only; component-specific sign policy is separate.
 
 [[nodiscard]] inline SignalError validate_configuration_finite(float value_config) {
-    return predicates::is_finite(value_config) ? SignalError::none : SignalError::invalid_configuration;
+    return std::isfinite(value_config) ? SignalError::none : SignalError::invalid_configuration;
 }
 
 [[nodiscard]] inline SignalError validate_input(float value_input) {
-    return predicates::is_finite(value_input) ? SignalError::none : SignalError::invalid_input;
+    return std::isfinite(value_input) ? SignalError::none : SignalError::invalid_input;
 }
 
 [[nodiscard]] inline SignalError validate_state(float value_state) {
-    return predicates::is_finite(value_state) ? SignalError::none : SignalError::invalid_state;
+    return std::isfinite(value_state) ? SignalError::none : SignalError::invalid_state;
 }
 
 [[nodiscard]] inline SignalError validate_dt(float dt) {
-    return predicates::is_finite(dt) && dt > 0.0f ? SignalError::none : SignalError::invalid_dt;
+    return std::isfinite(dt) && dt > 0.0f ? SignalError::none : SignalError::invalid_dt;
 }
 
 [[nodiscard]] inline SignalError validate_output(float value_output) {
-    return predicates::is_finite(value_output) ? SignalError::none : SignalError::numerical_failure;
+    return std::isfinite(value_output) ? SignalError::none : SignalError::numerical_failure;
 }
 
 } // namespace ctl::signal::check

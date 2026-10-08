@@ -248,7 +248,7 @@ Signal 单步数值检查见 [对应契约](../docs/public/spec/README.md#signal
 signal_numerics_test 以零配置恒等式、binary32 指数范围和独立有限性分类验证 LPF/Ramp 的正常、异常和错误优先级；
 Deadzone 用 11×11 个固定标量组合验证有限域（含负 range）。无 DUT 生成输入、近似数值期望或容差；普通舍入为零的系数/步长明确接受。
 Ramp 的 upper 相等、lower 溢出且未使用等输入由 ±最大有限值的加减解析构造，用于判别检查的短路边界。
-test_signal_numerics_mutations 验证 15 个实际编译成功的缺陷均被检出，覆盖错误拒绝、分母/权重、步长/边界符号、短路等号及 Deadzone 域分类；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
+test_signal_numerics_mutations 验证 19 个实际编译成功的缺陷均被检出，覆盖配置符号与组合调用、错误拒绝、分母/权重、步长/边界符号、短路等号及 Deadzone 域分类；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
 
 SmoothPlanner 独立组合检查见 [组件契约](../docs/public/spec/smooth_planner.md#独立组合检查)。
 smooth_checks_test 使用 11×11 配置组合与 11³ 三层值组合核对精确错误分类和字节不变性；
@@ -280,7 +280,11 @@ accel 为精确常量，零时刻 value/rate 另强制零容差；预算仅用�
 组件目录整理保留原测试输入、错误期望、容差及黄金向量；变异脚本跟随真实实现路径，Signal 单步脚本编译三个独立组件检查翻译单元。
 public_header_probe 与 namespace_test 同目标编译，直接包含组件定义头并静态核对既有工具的计算签名，防止搬运引入重复定义或接口漂移。
 
-共享有限性谓词的唯一实现与分工见 [对应契约](../docs/public/spec/README.md#共享数值谓词)。
-numeric_predicates_test 使用 13 个独立 IEEE-754 分类值，逐项核对精确 bool，零容差；test_numeric_predicate_mutations 编译五个单处缺陷，要求全部被检出，并验证不安全数学模式拒绝。
-模块 shared 入口的函数地址通过静态断言与库级实现相同；单独 shared 消费构建证明无需加载 signal/planning 即可使用谓词。
-现有检查用例的输入、错误期望及黄金向量保持，有限性变异锚点跟随公共谓词调用，不把目录重排当作新增算法行为。
+标准有限性判断与编译模式约束见 [对应契约](../docs/public/spec/README.md#共享数值谓词)。
+numeric_predicates_test 使用 13 个独立 IEEE-754 分类值，逐项核对 Signal 共享配置有限性检查的错误类别，零容差；test_numeric_predicate_mutations 编译五个单处分类缺陷，要求全部被检出，并验证不安全数学模式拒绝。
+单独 common/shared 消费构建证明无需加载 signal/planning 即可取得标准数学设施与编译模式约束；不再测试自定义函数地址身份。
+
+LPF/Ramp 的受检入口使用已提交的 lpf_step/lpf_passthrough 与 ramp_rate_limit/ramp_frozen CSV 及原容差，逐拍核对 solve 输出。
+生命周期回归以注入恒等式、复位零状态、故障拍状态不变和等历史等输入的恢复性质为依据；期望数值不由 core 推导。
+Ramp 零速率冻结与溢出短路边界按 binary32 最大有限值的精确加减构造。
+test_lpf_solver_mutations 验证六个单处缺陷，test_ramp_solver_mutations 验证八个单处缺陷；均验证入口独立包含和不安全数学模式拒绝。

@@ -31,11 +31,11 @@ generated: false
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
 | pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
-| signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
-| signal/ramp / ctl::signal::ramp | Ramp | `<signal/ramp/core/ramp.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
+| signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
+| signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
 | signal/deadzone / ctl::signal::deadzone | Deadzone | `<signal/deadzone/core/deadzone.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
 | planning/smooth_planner / ctl::planning::smooth_planner | SmoothPlanner | `<planning/smooth_planner/core/smooth_planner.hpp>` | ctlkit::smooth_planner，依赖 lpf、ramp、common，纯头文件 |
-| common / ctl::common（既有 ctl::shared 保留） | 数值谓词 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
+| common / 标准数学设施 | 浮点编译模式约束 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
 
 include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
 外层 ctl 表示库，pid 为单成员模块作用域；signal/planning 下使用与组件目录同名的作用域。源码使用 C++17 嵌套 namespace 写法，梯形保持 ctl::planning::trapezoid。
@@ -63,24 +63,23 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 
 ## 共享数值谓词
 
-`common/numeric_predicates.hpp` 定义 `ctl::shared::is_finite(float value)`，只返回 bool：所有有限 float（含负值、正负零与次正规数）为 true，NaN/正负 Inf 为 false。
-它不决定配置范围、dt 有效域、状态/输出错误分类，不执行修正或状态更新；拒绝 fast-math/finite-math-only。
-`<signal/shared/numeric_predicates.hpp>`与 `<planning/shared/numeric_predicates.hpp>` 将同一函数分别引入 `ctl::signal::predicates` 和 `ctl::planning::predicates`，不重复实现。
-组件的 solver/check 组合这些谓词并返回自己的错误类别；各组件数值检查不依赖 Signal 共享标量检查入口。
-新增 `ctl::common::is_finite` 通过 using 引用既有函数；保留 `ctl::shared::is_finite` 的函数身份与行为。PID 的私有 is_finite 也调用该共享实现，原有有限/非有限值分类保持。
-目录调整保留既有错误枚举、检查顺序、符号前提、数值公式与 float 运算次序。
+有限性判断统一直接使用 `<cmath>` 的 `std::isfinite`：所有有限 float（含负值、正负零与次正规数）为 true，NaN/正负 Inf 为 false。
+不再定义库级、模块级或 PID 私有的 is_finite 包装函数；错误分类与符号政策仍由使用它的检查函数决定。
+`<common/numeric_predicates.hpp>` 仅包含标准数学设施并集中拒绝 fast-math/finite-math-only；
+`<signal/shared/numeric_predicates.hpp>` 与 `<planning/shared/numeric_predicates.hpp>` 保留包含路径、转发编译模式约束，不定义谓词命名空间或别名。
+这次替换不改变有限值分类、既有 PID/梯形公式或 float 运算次序。
 
 ## 组织与声明约定
 
 PID 的公开类和支撑类型仍真实定义于 pid/pid.hpp、pid/pid_types.hpp，不增加纯转发头。
-实现按职责分布：pid/core/terms.cpp 保存三项候选计算及其数值校验，pid/core/math.cpp 保存基础数学与共享谓词调用；
+实现按职责分布：pid/core/terms.cpp 保存三项候选计算及其数值校验，pid/core/math.cpp 保存基础数学；
 pid/solver/pid.cpp 保存入口编排、候选提交、拒绝拍与状态操作，pid/solver/check/configuration.cpp 保存配置有效性检查。
 这些文件仍定义同一个 PID 类的既有成员，没有新增可独立调用的 PID Core 或 Solver 类型；仅移动函数体，不改变运算次序和状态布局。
 
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
 契约类型、模板、小型数学和检查优先头文件；LPF/Ramp/Deadzone 与短组合 SmoothPlanner 的原语和独立检查均为头文件实现，类内定义隐式 inline，自由函数显式 inline。
 PID 编排与候选计算、梯形构造及求值数值编排保留 cpp；梯形的小型配置、输入、结构与参考检查、制动判断及单次目标决策定义在各自头文件。
-LPF 的完整受检入口见 [LPF 契约](lpf.md#受检调用入口)；本轮不新增 Ramp/Deadzone/SmoothPlanner 的完整 Solver。
+LPF/Ramp 的完整受检入口分别见 [LPF 契约](lpf.md#受检调用入口) 与 [Ramp 契约](ramp.md#受检调用入口)；Deadzone/SmoothPlanner 仍没有完整 Solver。
 PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
 
 ## 按需构建
@@ -128,12 +127,13 @@ SignalError 位于 `<signal/shared/error.hpp>`；纯函数位于 `ctl::signal::c
 
 ### Signal 单步数值检查
 
-独立公开头为 `<signal/lpf/solver/check/numerics.hpp>`、`<signal/ramp/solver/check/numerics.hpp>`、`<signal/deadzone/solver/check/input.hpp>`；不再提供根层聚合头。
+独立公开头为 `<signal/lpf/solver/check/step.hpp>`、`<signal/ramp/solver/check/step.hpp>`、`<signal/deadzone/solver/check/input.hpp>`；不再提供根层聚合头。
 
-上述独立头内的 inline 纯函数返回 SignalError，不计算/发布组件状态。
-ctl::signal::lpf::check::validate_numerics(time_constant, value_raw, value_previous, dt) 和 ctl::signal::ramp::check::validate_numerics(rate_max, value_command, value_previous, dt)
-自行按配置有限性 → 输入有限性 → 状态有限性 → dt 的顺序返回上述错误；配置符号为调用前提：time_constant 和 rate_max 非负。
-负 Tf/负 max_rate 不在本批检查契约的有效域内，不据这些函数的当前计算结果定义其错误分类。
+上述独立头内的 inline 纯函数返回 SignalError，不发布或修改组件状态。
+LPF/Ramp 各自的 configuration.hpp 定义 validate_configuration：时间常数/速率必须有限且非负，允许正负零和正次正规数；失败为 invalid_configuration。
+ctl::signal::lpf::check::validate_step(time_constant, value_raw, value_previous, dt) 和 ctl::signal::ramp::check::validate_step(rate_max, value_command, value_previous, dt)
+先组合调用所属 validate_configuration，再按输入有限性 → 状态有限性 → dt 有限且严格为正 → 运算安全的顺序检查。
+调用方无需预先验证配置；负配置直接返回 invalid_configuration，且优先于其他错误。
 
 - LPF 检查 time_constant+dt 分母有限且严格为正，按原公式检查两个权重、加权项和最终输出有限；零 Tf 允许。
 - Ramp 检查 rate_max·dt 及 upper=previous+step 有限；仅当 command≤upper 才检查 lower=previous-step 有限，与 core 的短路次序一致；零 rate 允许。
@@ -141,7 +141,7 @@ ctl::signal::lpf::check::validate_numerics(time_constant, value_raw, value_previ
 - ctl::signal::deadzone::check::validate_request(range, value_error) 按配置 → 输入检查有限性，允许有限负 range；适用于软/硬模式。有限操作数在带内产生不大于 1 的比值及有限衰减，带外/非正 range 直通，因此不需要额外公式溢出保护。
 
 通过返回 none；任何被执行的公式中间量或候选输出不满足数值条件则返回 numerical_failure，不静默修正或回退。
-实现拒绝不安全数学模式；原语 calc/set_state/reset 仍未自动受检。LPF Solver 使用自身真实状态接入专属检查；独立检查仍不保证调用方提供的 value_previous 与组件内部状态一致。
+实现拒绝不安全数学模式；原语 calc/set_state/reset 仍未自动受检。LPF/Ramp Solver 的 solve 使用自身真实状态接入专属检查；独立检查仍不保证调用方提供的 value_previous 与组件内部状态一致。
 
 ## 梯形轨迹（开发中）
 
