@@ -88,3 +88,12 @@ target_sources(smooth_solver_test PRIVATE smooth_solver_fault_test.cpp)
 target_link_libraries(smooth_solver_test PRIVATE ctlkit::smooth_planner)
 add_test(NAME smooth_solver COMMAND smooth_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/planner_step.csv)
+
+add_executable(deadzone_solver_test deadzone_solver_test.cpp)
+set_source_files_properties(deadzone_solver_fault_test.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(deadzone_solver_test PRIVATE deadzone_solver_fault_test.cpp)
+target_link_libraries(deadzone_solver_test PRIVATE ctlkit::deadzone)
+add_test(NAME deadzone_solver COMMAND deadzone_solver_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_soft.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_hard.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_disabled.csv)

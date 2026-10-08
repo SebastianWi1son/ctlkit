@@ -51,3 +51,7 @@ static_assert(std::is_same_v<decltype(&ctl::signal::ramp::Solver::solve),
 #include <planning/smooth_planner/solver/smooth_planner_solver.hpp>
 static_assert(std::is_same_v<decltype(&ctl::planning::smooth_planner::Solver::solve),
     ctl::planning::smooth_planner::Result (ctl::planning::smooth_planner::Solver::*)(float, float)>);
+
+#include <signal/deadzone/solver/deadzone_solver.hpp>
+static_assert(std::is_same_v<decltype(&ctl::signal::deadzone::Solver::solve),
+    ctl::signal::deadzone::Result (ctl::signal::deadzone::Solver::*)(float) const>);

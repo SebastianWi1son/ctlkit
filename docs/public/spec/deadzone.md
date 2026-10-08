@@ -8,13 +8,16 @@ generated: false
 > 血缘：cyclotron `foc::algo::Deadzone` → ctlkit `ctl::Deadzone`（行为未变）
 > 血缘：与 cyclotron 侧 `soft_deadzone` 一致（`FOC_MATH_SPEC.md` §7，已退役）；精确定义**以本文为准**
 
-## 接口
+## Core 接口
+
+类型位于 `ctl::signal::deadzone`，原始入口为 `<signal/deadzone/core/deadzone.hpp>`。
 
 ```cpp
 class Deadzone {
 public:
     Deadzone(float range = 0.0f, bool soft = true);   // 构造后不可变
     float calc(float error) const;                    // 无状态纯函数
+    float get_range() const;                          // 读取固定配置
 private:
     float range_;
     bool soft_;
@@ -22,6 +25,31 @@ private:
 ```
 
 - 库内**唯一无状态**组件：没有 `reset()` / `set_state()`（没有状态需要注入）。
+
+## 受检入口
+
+包含 `<signal/deadzone/solver/deadzone_solver.hpp>`，使用同一命名空间的 `Solver` 与 `Result`：
+
+```cpp
+class Solver {
+public:
+    explicit Solver(float range = 0.0f, bool soft = true);
+    Result solve(float value_error) const;
+    SignalError configuration_error() const;
+};
+struct Result {
+    float value_;        // 默认 NaN
+    SignalError error_;  // 默认 numerical_failure
+};
+```
+
+Solver 持有固定配置的 Deadzone，构造时缓存配置错误；无运行历史，`solve` 可经 const 对象调用。
+每次调用按配置 → 输入检查，再调用 core，最后确认实际结果有限。
+成功返回 `{value, none}`；失败返回 `{NaN, error}`，不钳位或替换输入。
+配置错误为 invalid_configuration，输入错误为 invalid_input，实际输出非有限为 numerical_failure；配置错误优先。
+任何有限 range（包括负值和正负零）均合法；NaN/Inf 配置不可使用。
+不增加 dt、reset、set_state 或运行状态快照；拒绝一次输入不影响后续调用。
+不安全数学编译模式被拒绝，原因见 [共享数值谓词](README.md#共享数值谓词)。
 
 ## 计算
 
@@ -47,9 +75,10 @@ return error                                   # 区外原样
 - `range <= 0` → 恒等映射
 - 软模式单调：`|e|` 增大 → `|out|` 不减
 
-## 已知缺口
+## 调用前提与行为边界
 
 - 原有 `Deadzone::calc` 无 NaN/Inf 防护：`error = NaN` → 比较为假 → 原样返回 NaN
+- 需要受检调用时使用 Solver；直接调用 core 时，由调用方保证配置和输入有限。
 - 软衰减在带内**有意**保留稳态误差（抑制超调/抖动的代价，属设计取舍）
 
 ## 用法约定
@@ -60,7 +89,11 @@ return error                                   # 区外原样
 
 ## 可选独立检查
 
-调用入口与前提见 [Signal 单步数值检查](README.md#signal-单步数值检查)；原有 calc 尚未自动接入。
+`solver/check/configuration.hpp` 的 validate_configuration(range) 只判断固定阈值是否有限。
+`solver/check/step.hpp` 的 validate_step(range, value_error) 组合配置检查，再检查本次输入是否有限。
+有限操作数在带内满足 range>0、|error|/range≤1，因此软衰减不会溢出；带外/非正阈值不求比值，硬模式直接归零。
+原有 `solver/check/input.hpp` 的 validate_request(range, value_error) 转调 validate_step，签名和错误顺序保持兼容。
+独立检查不调用 core；受检 Solver 自动使用完整单步检查。
 
 ## 变更历史
 

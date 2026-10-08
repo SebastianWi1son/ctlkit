@@ -294,3 +294,8 @@ SmoothPlanner 新增受检入口复用 planner_step.csv 的独立输出与容差
 test_smooth_solver_mutations 验证 16 个实际编译成功的单处缺陷，包括配置组合、三层状态分类、错误优先级、提前推进、统一提交及快照注入；另验证独立包含和编译模式拒绝。
 另在临时目录中预设 core 返回 NaN 或候选第一滤波状态为 NaN，要求 Solver 拒绝并保留三层状态，再分别编译两个最终守卫缺陷并要求测试变红。
 故障夹具 smooth_solver_fault_test.cpp 仅由变异脚本针对这些预设故障编译，CMake 将它按 HEADER_FILE_ONLY 登记到测试目标以提供 IDE 上下文，不作为正常回归执行。
+
+Deadzone 受检入口复用 deadzone_soft/deadzone_hard/deadzone_disabled CSV 的独立输出与原容差；额外回归验证非放大、不过零、重复调用、错误后无历史影响与边界/非正阈值的精确恒等式。
+输入含 binary32 最大有限值、最小正规值、次正规值和正负零；配置与输入错误优先级按契约核对，不手写软衰减数值期望或从实现反推容差。
+test_deadzone_solver_mutations 验证 11 个实际编译成功的单处缺陷及独立头包含、数学编译模式拒绝；另在临时目录预设 core 返回 NaN，要求正确 Solver 拒绝，并在删除最终输出守卫后变红。
+故障夹具 deadzone_solver_fault_test.cpp 仅由变异脚本针对该预设故障编译，CMake 按 HEADER_FILE_ONLY 登记以提供 IDE 上下文。

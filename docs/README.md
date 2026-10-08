@@ -80,7 +80,7 @@ ctlkit/
 │   ├── shared/              # 错误类型、基础输入检查与数学编译约束（仅头）
 │   ├── lpf/                 # core/lpf.hpp；solver/lpf_solver.hpp 与 check/contracts（仅头）
 │   ├── ramp/                # core/ramp.hpp；solver/ramp_solver.hpp 与 check/contracts（仅头）
-│   └── deadzone/            # core 与 solver/check（仅头）
+│   └── deadzone/            # core/deadzone.hpp；solver/deadzone_solver.hpp 与 check/contracts（仅头）
 ├── planning/
 │   ├── shared/              # 数学编译约束的包含入口
 │   ├── smooth_planner/      # core/smooth_planner.hpp 与状态契约；solver/smooth_planner_solver.hpp（仅头）

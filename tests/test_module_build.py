@@ -216,6 +216,13 @@ for name, config in (("lpf", "0.125f"), ("ramp", "1.0f")):
         "    (void)output;",
         f"    (void)output;\n    ctl::signal::{name}::Solver solver({config});\n"
         "    if (solver.solve(0.5f, 0.125f).error_ != ctl::signal::SignalError::none) { return 1; }")
+CONSUMERS["deadzone"] = CONSUMERS["deadzone"].replace(
+    "#include <signal/deadzone/core/deadzone.hpp>",
+    "#include <signal/deadzone/core/deadzone.hpp>\n#include <signal/deadzone/solver/deadzone_solver.hpp>")
+CONSUMERS["deadzone"] = CONSUMERS["deadzone"].replace(
+    "    (void)output;",
+    "    (void)output;\n    const ctl::signal::deadzone::Solver solver(0.5f, false);\n"
+    "    if (solver.solve(0.25f).error_ != ctl::signal::SignalError::none) { return 1; }")
 CONSUMERS["smooth_planner"] = """
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>
