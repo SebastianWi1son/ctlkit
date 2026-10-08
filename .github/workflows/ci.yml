@@ -70,14 +70,18 @@ jobs:
         run: python3 tests/test_signal_check_mutations.py --cxx ${{ matrix.cxx }}
       - name: Signal 数值检查变异与编译模式反例
         run: python3 tests/test_signal_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: LPF 受检入口变异与编译模式反例
+        run: python3 tests/test_lpf_solver_mutations.py --cxx ${{ matrix.cxx }}
+      - name: Ramp 受检入口变异与编译模式反例
+        run: python3 tests/test_ramp_solver_mutations.py --cxx ${{ matrix.cxx }}
       - name: SmoothPlanner 组合检查变异
         run: python3 tests/test_smooth_check_mutations.py --cxx ${{ matrix.cxx }}
-      - name: 共享有限性谓词变异与编译模式反例
+      - name: 标准有限性检查变异与编译模式反例
         run: python3 tests/test_numeric_predicate_mutations.py --cxx ${{ matrix.cxx }}
       - name: 黄金读取器损坏输入反例
         run: python3 tests/test_golden_cli.py build/tests/golden_test
-      - name: 单模块消费构建
-        run: python3 tests/test_module_build.py --cxx ${{ matrix.cxx }} --std ${{ matrix.std }}
+      - name: 单模块与单组件消费构建及依赖反例
+        run: python3 tests/test_module_build.py --cxx ${{ matrix.cxx }} --std ${{ matrix.std }} --selftest
 
   # ── 黄金向量 ↔ oracle 一致性 ────────────────────────────────
   # 改了 oracle（refctl.py）忘了重生成黄金向量 → 这里会红。

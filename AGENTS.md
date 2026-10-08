@@ -71,11 +71,13 @@ D 施工单 用完即弃                  → 验收后移出 docs/
 - **文档里禁止行号**（一重构就错位），只写符号名 + 函数名。
 - 改完文档跑 `scripts/check_docs.py`。
 
-## 4. 命名
+## 4. 命名与格式
 
 - 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间为 `ctl` 下对应模块作用域。
 - 函数/变量 `snake_case`；新增算法变量按“角色 + 修饰词”组织，如 `span_initial_brake`；类成员尾下划线 `foo_`；文件名 `snake_case`；既有兼容字段保持原名。
 - PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史兼容约定；以 `docs/public/spec/pid.md` 为准）。
+- C++ 新增、修改及会话代码草稿遵循用户格式：函数声明、定义和调用的 `(` 后不能立即换行；有参数时首行至少放一个完整参数，无参数时写 `()`。
+- `if` 分支只有一条短 `return` 时，写成 `if (condition) { return value; }`；长条件可换行，但 `{ return value; }` 与条件的闭合 `)` 同行。
 
 ## 5. 目录边界
 

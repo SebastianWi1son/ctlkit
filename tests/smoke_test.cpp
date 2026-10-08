@@ -76,19 +76,19 @@ static void test_pid_dt_guard() {
 }
 
 static void test_lpf() {
-    ctl::signal::LPF lpf(0.1f);
+    ctl::signal::lpf::LPF lpf(0.1f);
     // alpha = dt/(Tf+dt) = 0.1/(0.1+0.1) = 0.5
     CHECK(near(lpf.calc(1.0f, 0.1f), 0.5f));
 
     lpf.set_state(3.0f);                          // 状态注入后从注入值连续起步
     CHECK(near(lpf.calc(3.0f, 0.1f), 3.0f));
 
-    ctl::signal::LPF passthrough(0.0f);                   // Tf=0 → 直通
+    ctl::signal::lpf::LPF passthrough(0.0f);                   // Tf=0 → 直通
     CHECK(near(passthrough.calc(1.234f, 1e-3f), 1.234f));
 }
 
 static void test_ramp() {
-    ctl::signal::Ramp ramp(10.0f);
+    ctl::signal::ramp::Ramp ramp(10.0f);
     // step = max_rate·dt = 1
     CHECK(near(ramp.calc(100.0f, 0.1f), 1.0f));
     CHECK(near(ramp.calc(100.0f, 0.1f), 2.0f));
@@ -98,12 +98,12 @@ static void test_ramp() {
 
     // ⚠ 现状语义：max_rate=0 → 输出冻结在 prev_（不是直通）。
     // 0 语义定案见 docs/shared/roadmap.md §6 D-1；定案后本断言会变。
-    ctl::signal::Ramp frozen(0.0f);
+    ctl::signal::ramp::Ramp frozen(0.0f);
     CHECK(near(frozen.calc(5.0f, 0.1f), 0.0f));
 }
 
 static void test_smooth_planner() {
-    ctl::planning::SmoothPlanner planner(100.0f, 0.01f);
+    ctl::planning::smooth_planner::SmoothPlanner planner(100.0f, 0.01f);
     planner.set_state(1.0f);
     // 状态注入的连续性：目标=当前状态时不产生跳变
     CHECK(near(planner.calc(1.0f, 1e-3f), 1.0f, 1e-4f));
@@ -113,17 +113,17 @@ static void test_smooth_planner() {
 }
 
 static void test_deadzone() {
-    ctl::signal::Deadzone soft(0.5f, true);
+    ctl::signal::deadzone::Deadzone soft(0.5f, true);
     CHECK(near(soft.calc(0.3f), 0.18f, 1e-6f));    // e·(|e|/range) = 0.3·0.6
     CHECK(near(soft.calc(-0.3f), -0.18f, 1e-6f));  // 同号衰减
     CHECK(near(soft.calc(0.5f), 0.5f));            // 边界 |e|=range 连续
     CHECK(near(soft.calc(1.2f), 1.2f));            // 区外原样
 
-    ctl::signal::Deadzone hard(0.5f, false);
+    ctl::signal::deadzone::Deadzone hard(0.5f, false);
     CHECK(near(hard.calc(0.3f), 0.0f));            // 硬死区带内归零
     CHECK(near(hard.calc(-1.2f), -1.2f));
 
-    ctl::signal::Deadzone off(0.0f, true);                 // range=0 → 直通（无除零）
+    ctl::signal::deadzone::Deadzone off(0.0f, true);                 // range=0 → 直通（无除零）
     CHECK(near(off.calc(0.7f), 0.7f));
 }
 
@@ -422,16 +422,16 @@ static void test_config_chain_setters() {
 
 static void test_uncovered_paths() {
     // T8：把"调用方保证 dt>0"以外的边界现状钉住（文档口径见各 spec）
-    ctl::signal::LPF lpf0(0.01f);
+    ctl::signal::lpf::LPF lpf0(0.01f);
     CHECK(near(lpf0.calc(1.0f, 0.0f), 0.0f));                        // dt=0 → α=0 → 冻结在 prev_
-    ctl::signal::LPF lpf_nan(0.01f);
+    ctl::signal::lpf::LPF lpf_nan(0.01f);
     const float ln = lpf_nan.calc(std::nanf(""), 1e-3f);
     CHECK(ln != ln);                                                 // NaN 透传（LPF 无守卫）
-    ctl::signal::Ramp ramp_nan(10.0f);
+    ctl::signal::ramp::Ramp ramp_nan(10.0f);
     CHECK(near(ramp_nan.calc(5.0f, std::nanf("")), 5.0f));           // NaN dt → 比较全假 → 原样透传
-    ctl::signal::Ramp ramp0(10.0f);
+    ctl::signal::ramp::Ramp ramp0(10.0f);
     CHECK(near(ramp0.calc(5.0f, 0.0f), 0.0f));                       // dt=0 → step=0 → 冻结
-    ctl::signal::Deadzone dz(0.5f, true);
+    ctl::signal::deadzone::Deadzone dz(0.5f, true);
     const float dn = dz.calc(std::nanf(""));
     CHECK(dn != dn);                                                 // NaN 透传（Deadzone 无守卫）
 }

@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "planning/trapezoid/core/planner.cpp"
 HELPERS = ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"
 PHASE = ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"
-CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.cpp"
-PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.cpp"
+CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.hpp"
+PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.hpp"
 MUTATIONS = (
     ("braking uses rate limit", HELPERS, "duration_brake = rate_peak / accel_max;",
      "duration_brake = rate_peak / rate_max;", "golden"),
@@ -77,8 +77,9 @@ def main():
         directory = Path(temporary)
 
         def verify(name, units, suite, broken):
+            units = [unit for unit in units if unit.suffix == ".cpp"]
             executable = directory / "probe"
-            command = flags + units
+            command = flags[:1] + ["-I", directory] + flags[1:] + units
             if suite == "state":
                 command += [ROOT / "tests/trapezoid_state_test.cpp", ROOT / "tests/trapezoid_header_probe.cpp"]
                 inputs = []
@@ -86,8 +87,8 @@ def main():
                 command += [ROOT / "tests/trapezoid_stop_residual_test.cpp"]
                 inputs = []
             else:
-                command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/core/smooth_planner.cpp",
-                            args.build_dir / "pid/libctl_pid.a", args.build_dir / "signal/libctl_signal.a"]
+                command += [ROOT / "tests/golden_test.cpp",
+                            args.build_dir / "pid/libctl_pid.a"]
                 inputs = fixtures
             compiled = run(command + ["-o", executable])
             if compiled.returncode:
@@ -101,9 +102,11 @@ def main():
         for suite in ("state", "golden", "residual"):
             verify("baseline " + suite, list(sources), suite, False)
         for name, path, before, after, suite in MUTATIONS:
-            changed = directory / "mutated.cpp"
+            changed = directory / path.relative_to(ROOT) if path.suffix == ".hpp" else directory / "mutated.cpp"
+            changed.parent.mkdir(parents=True, exist_ok=True)
             changed.write_text(sources[path].replace(before, after))
             verify(name, [changed if unit == path else unit for unit in sources], suite, True)
+            changed.unlink()
         for mode in ("-ffast-math", "-ffinite-math-only"):
             result = run(flags + [mode, "-c", HELPERS, "-o", directory / "mode.o"])
             if result.returncode == 0 or "Trapezoid residual requires strict floating-point arithmetic" not in result.stderr:

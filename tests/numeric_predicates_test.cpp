@@ -1,4 +1,5 @@
-#include <common/numeric_predicates.hpp>
+#include <cmath>
+#include <signal/shared/input_checks.hpp>
 #include <cstdio>
 #include <limits>
 
@@ -13,8 +14,10 @@ int main() {
         {Float::max(), true}, {-Float::max(), true},
         {Float::infinity(), false}, {-Float::infinity(), false}, {Float::quiet_NaN(), false}};
     int failures = 0;
+    // Check the library guard at its public interface, using IEEE value classes.
     for (const auto &entry : cases) {
-        if (ctl::shared::is_finite(entry.value) != entry.finite) {
+        if ((ctl::signal::check::validate_configuration_finite(entry.value)
+            == ctl::signal::SignalError::none) != entry.finite) {
             std::puts("FAIL independent finite classification");
             ++failures;
         }

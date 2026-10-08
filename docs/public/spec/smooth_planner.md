@@ -4,7 +4,7 @@ generated: false
 ---
 # SmoothPlanner — 行为契约
 
-> 源码：`planning/smooth_planner/core/smooth_planner.hpp` + `planning/smooth_planner/core/smooth_planner.cpp`
+> 源码：`planning/smooth_planner/core/smooth_planner.hpp`（纯头文件）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.3（已退役；与 legacy `dsp_traj` 完全同构）；精确定义**以本文为准**
 
 ## 接口
@@ -47,7 +47,7 @@ return f2_.calc(f1_.calc(ramped, dt), dt)   # 两级一阶 LPF（同一 Tf）→
 
 ## 独立组合检查
 
-公开头 `<planning/smooth_planner/solver/check/checks.hpp>`，纯函数作用域 `ctl::planning::smooth::check`；
+公开头 `<planning/smooth_planner/solver/check/checks.hpp>`，纯函数作用域 `ctl::planning::smooth_planner::check`；
 错误类型复用 [SignalError](README.md#signal-独立检查)，没有新增 signal→planning 依赖。
 contracts/stage_values.hpp 中 StageValues 的 ramp_、filter_first_、filter_second_ 是调用方提供的三个标量；
 这不是读取 SmoothPlanner 私有状态的接口，也不承诺精确运行快照或自动更新。
@@ -57,9 +57,9 @@ contracts/stage_values.hpp 中 StageValues 的 ramp_、filter_first_、filter_se
 | validate_configuration_finite(rate_max, time_constant) | 两配置均有限，否则 invalid_configuration；仅检查有限性 |
 | validate_state(state) | 三层状态均有限，否则 invalid_state |
 | validate_candidate(candidate) | 三层候选均有限，否则 numerical_failure |
-| validate_step_numerics(rate_max, time_constant, value_command, dt, state_previous, state_candidate) | 依次校验配置、输入、全部初始状态、dt、全部候选，再复用 Ramp 与两级 LPF 的数值检查 |
+| validate_step_numerics(rate_max, time_constant, value_command, dt, state_previous, state_candidate) | 依次校验配置、输入、全部初始状态、dt、全部候选，再复用 Ramp 与两级 LPF 的 validate_step |
 
-通过返回 none；单步检查的配置符号前提与 [Signal 单步检查](README.md#signal-单步数值检查) 相同，负配置语义仍未定案。
+通过返回 none；组合检查仍以非负 rate_max/time_constant 为调用前提；底层 [Signal 单步检查](README.md#signal-单步数值检查) 已自行完整验证配置，但本组合入口前置的 validate_configuration_finite 仍只检查有限性，不据负配置定义整个组合入口的错误优先级。
 第一 LPF 使用 candidate.ramp_ 和 previous.filter_first_，第二 LPF 使用 candidate.filter_first_ 和 previous.filter_second_。
 所有值由调用方计算或维护；函数只检查这些已提供数值的表示性，不验证候选确实源自所述计算，或初始状态确实等于组件内部状态。
 不能单靠这些函数保证真实 calc 故障拍不部分写入或状态回滚；原有 calc、reset、set_state 尚未接入，零配置语义保持。

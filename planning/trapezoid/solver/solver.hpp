@@ -1,6 +1,6 @@
 #pragma once
 
-#include "solve/target_decision.hpp"
+#include "planning/trapezoid/solver/solve/target_decision.hpp"
 
 namespace ctl::planning::trapezoid {
 

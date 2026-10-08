@@ -16,3 +16,113 @@ non_integral = pd_term + ff_term_;
 ```
 
 - 前馈不仅注入进pid的计算，还参与了条件积分的控制
+
+
+
+## 3. [[nodiscard]]
+
+- 不要丢弃返回值，避免漏掉初始化
+
+```cpp
+planner.initialize(position);  // 返回的错误码被忽略
+planner.calc(target, dt);       // 返回的结果被忽略
+```
+
+```cpp
+const auto error = planner.initialize(position);
+const auto result = planner.calc(target, dt);
+```
+
+明确要丢弃
+
+```cpp
+(void)planner.calc(target, dt);
+```
+
+
+
+## 4. Trapezoid Planner
+
+```
+加速 acceleration → 匀速 cruise → 减速 deceleration
+```
+
+
+
+## 5. planner
+
+- 所有planner都是输入一个request_target返回一个target_planned
+
+- planner生成request和当前真实值的"palnned参考值"
+
+  ```
+  输入目标：target_position
+  
+  运动约束：max_velocity、max_acceleration
+  
+  本拍输出：position_planned、velocity_planned、acceleration_planned
+  ```
+
+
+
+## 6. 职责确定
+
+- plan每次新request规划一条静态轨迹
+- evaluate读取轨迹上的参考值
+
+画一张图，再沿着时间轴放一边
+
+
+
+## 3. [[nodiscard]]
+
+- 不要丢弃返回值，避免漏掉初始化
+
+```cpp
+planner.initialize(position);  // 返回的错误码被忽略
+planner.calc(target, dt);       // 返回的结果被忽略
+```
+
+```cpp
+const auto error = planner.initialize(position);
+const auto result = planner.calc(target, dt);
+```
+
+明确要丢弃
+
+```cpp
+(void)planner.calc(target, dt);
+```
+
+
+
+## 4. Trapezoid Planner
+
+```
+加速 acceleration → 匀速 cruise → 减速 deceleration
+```
+
+
+
+## 5. planner
+
+- 所有planner都是输入一个request_target返回一个target_planned
+
+- planner生成request和当前真实值的"palnned参考值"
+
+  ```
+  输入目标：target_position
+  
+  运动约束：max_velocity、max_acceleration
+  
+  本拍输出：position_planned、velocity_planned、acceleration_planned
+  ```
+
+
+
+## 6. 职责确定
+
+- plan每次新request规划一条静态轨迹
+- evaluate读取轨迹上的参考值
+
+画一张图，再沿着时间轴放一边

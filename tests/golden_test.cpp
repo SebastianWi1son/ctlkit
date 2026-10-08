@@ -366,19 +366,19 @@ bool run_case(const Case &c, Outcome &o) {
             if (inst.input_fault()) return false;
         }
     } else if (c.component == "lpf") {
-        ctl::signal::LPF inst(param(c, "Tf"));
+        ctl::signal::lpf::LPF inst(param(c, "Tf"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
         }
     } else if (c.component == "ramp") {
-        ctl::signal::Ramp inst(param(c, "max_rate"));
+        ctl::signal::ramp::Ramp inst(param(c, "max_rate"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
         }
     } else if (c.component == "smooth_planner") {
-        ctl::planning::SmoothPlanner inst(param(c, "max_rate"), param(c, "Tf"));
+        ctl::planning::smooth_planner::SmoothPlanner inst(param(c, "max_rate"), param(c, "Tf"));
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 3) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1]), c.rows[i][2], c.tol, o);
@@ -437,7 +437,7 @@ bool run_case(const Case &c, Outcome &o) {
             check_row(got, r[4], c.tol, o);
         }
     } else if (c.component == "deadzone") {
-        ctl::signal::Deadzone inst(param(c, "range"), param(c, "soft", 1.0f) != 0.0f);
+        ctl::signal::deadzone::Deadzone inst(param(c, "range"), param(c, "soft", 1.0f) != 0.0f);
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 2) return false;
             check_row(inst.calc(c.rows[i][0]), c.rows[i][1], c.tol, o);

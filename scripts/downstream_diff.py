@@ -197,10 +197,10 @@ def selftest() -> int:
     print("downstream_diff.py 自测：")
     case("① 干净的 vendor + 转发头 → 通过", lambda d, v, l: None, 0)
     case("② vendor 里改一行 → 变红",
-         lambda d, v, l: (v / "pid" / "pid.cpp").write_text(
-             (v / "pid" / "pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
+         lambda d, v, l: (v / "pid/solver/pid.cpp").write_text(
+             (v / "pid/solver/pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
     case("③ vendor 缺一个文件 → 变红",
-         lambda d, v, l: (v / "signal" / "ramp" / "core" / "ramp.cpp").unlink(), 1)
+         lambda d, v, l: (v / "signal" / "ramp" / "core" / "ramp.hpp").unlink(), 1)
     case("④ 转发头去掉标记（旧副本嫌疑）→ 变红",
          lambda d, v, l: (l / "pid.hpp").write_text(
              '#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8"), 1)
@@ -208,9 +208,9 @@ def selftest() -> int:
          lambda d, v, l: (l / "pid.hpp").write_text(
              '// ctlkit-forwarder\n#pragma once\n', encoding="utf-8"), 1)
     case("⑥ 组件实现缺失 → 变红",
-         lambda d, v, l: (v / "planning/smooth_planner/core/smooth_planner.cpp").unlink(), 1)
+         lambda d, v, l: (v / "planning/smooth_planner/core/smooth_planner.hpp").unlink(), 1)
     case("⑦ 组件检查被改 → 变红",
-         lambda d, v, l: (v / "signal/lpf/solver/check/numerics.cpp").write_text(
+         lambda d, v, l: (v / "signal/lpf/solver/check/step.hpp").write_text(
              "// modified check\n", encoding="utf-8"), 1)
     case("⑧ 库级谓词缺失 → 变红",
          lambda d, v, l: (v / "common/numeric_predicates.hpp").unlink(), 1)

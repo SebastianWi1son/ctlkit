@@ -24,11 +24,11 @@ add_subdirectory(planning)
 
 add_library(ctl INTERFACE)
 add_library(ctlkit::ctl ALIAS ctl)
-target_link_libraries(ctl INTERFACE ctlkit::pid ctlkit::planning)
+target_link_libraries(ctl INTERFACE ctlkit::pid ctlkit::signal ctlkit::planning)
 target_include_directories(ctl INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    foreach(module_target ctl_signal ctl_pid ctl_planning)
+    foreach(module_target ctl_pid ctl_trapezoid)
         target_compile_options(${module_target} PRIVATE -Wall -Wextra)
     endforeach()
 endif()

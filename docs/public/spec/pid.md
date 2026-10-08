@@ -4,7 +4,7 @@ generated: false
 ---
 # PID — 行为契约
 
-> 源码：`pid/pid.hpp`（类）+ `pid/pid_types.hpp`（配置/端口/观测类型）+ `pid/pid.cpp`
+> 源码：`pid/pid.hpp`（类）+ `pid/pid_types.hpp`（配置/端口/观测类型）+ 实现按职责分布于 core/solver，见 [组织与声明约定](README.md#组织与声明约定)
 > 血缘：lunokhod `control/wheel` → cyclotron `foc::algo::PID` → ctlkit `ctl::pid::PID`（库化时行为未变，M0 起按本文件演进）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.4（该文档已随本库独立而退役）；精确定义**以本文为准**
 
@@ -66,7 +66,7 @@ calc、Ports、State、Status、InitialState 接口及原运算顺序保持；�
 
 ```
 ⓪ 配置/输入守卫：配置非法或 cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
-                 直接返回上一拍输出（`last_output_`；代码里写成自实现的 `is_finite`，不引 <cmath>）
+                 直接返回上一拍输出（`last_output_`；有限性判断统一使用 `std::isfinite`）
      ⚠ 这一拍 `state()` / `status()` 也**保持上一拍内容不变**（含 `dt_rejected_`）——早退发生在写状态之前
 ① dt 守卫：dt < 1e-9 或 dt > 0.5（含 dt <= 0）→ dt := 0.001，并置 status().dt_rejected_
      （下界防 1/dt 溢出污染 D 状态；上界防垃圾 dt）

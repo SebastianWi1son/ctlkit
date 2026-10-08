@@ -3,7 +3,7 @@
 #include <cstring>
 #include <limits>
 
-namespace sm = ctl::planning::smooth;
+namespace sm = ctl::planning::smooth_planner;
 namespace sc = sm::check;
 using Error = ctl::signal::SignalError;
 using Float = std::numeric_limits<float>;
