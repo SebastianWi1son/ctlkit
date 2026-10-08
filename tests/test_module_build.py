@@ -1,6 +1,9 @@
 """Build real consumers with only the selected module and its dependencies."""
 
 import argparse
+import json
+import shlex
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -145,33 +148,161 @@ def run(command):
         raise RuntimeError(" ".join(command) + "\n" + result.stdout + result.stderr)
 
 
+# Dependency expectations come from the documented target graph, not CMake output.
+COMPONENT_SOURCES = {
+    "common": set(), "shared": set(),
+    "lpf": {"signal/lpf/core/lpf.cpp", "signal/lpf/solver/check/numerics.cpp"},
+    "ramp": {"signal/ramp/core/ramp.cpp", "signal/ramp/solver/check/numerics.cpp"},
+    "deadzone": {"signal/deadzone/core/deadzone.cpp", "signal/deadzone/solver/check/input.cpp"},
+    "signal_shared": {"signal/shared/input_checks.cpp"},
+    "pid": {"pid/core/terms.cpp", "pid/core/math.cpp", "pid/solver/pid.cpp",
+            "pid/solver/check/configuration.cpp"},
+    "smooth_planner": {"planning/smooth_planner/core/smooth_planner.cpp",
+                       "planning/smooth_planner/solver/check/checks.cpp"},
+    "trapezoid": {"planning/trapezoid/core/planner.cpp",
+        "planning/trapezoid/core/plan/profile_construction.cpp",
+        "planning/trapezoid/core/evaluate/phase_reference.cpp",
+        "planning/trapezoid/solver/check/braking_span.cpp",
+        "planning/trapezoid/solver/check/configuration.cpp",
+        "planning/trapezoid/solver/check/input.cpp",
+        "planning/trapezoid/solver/check/profile.cpp",
+        "planning/trapezoid/solver/check/evaluate_numerics.cpp",
+        "planning/trapezoid/solver/check/evaluate.cpp",
+        "planning/trapezoid/solver/check/plan_timing.cpp",
+        "planning/trapezoid/solver/check/plan_numerics.cpp",
+        "planning/trapezoid/solver/solve/target_decision.cpp"},
+}
+DEPENDENCIES = {
+    "pid": {"lpf", "ramp"}, "smooth_planner": {"lpf", "ramp"},
+    "signal": {"lpf", "ramp", "deadzone", "signal_shared"},
+    "planning": {"smooth_planner", "trapezoid", "lpf", "ramp"},
+    "all": {"pid", "lpf", "ramp", "deadzone", "signal_shared", "smooth_planner", "trapezoid"},
+}
+DIRECTORIES = {
+    "common": "common", "shared": "common", "all": ".",
+    "pid": "pid", "signal": "signal", "planning": "planning",
+    "lpf": "signal/lpf", "ramp": "signal/ramp", "deadzone": "signal/deadzone",
+    "signal_shared": "signal/shared", "smooth_planner": "planning/smooth_planner",
+    "trapezoid": "planning/trapezoid",
+}
+CONSUMERS["common"] = CONSUMERS["shared"].replace("ctl::shared", "ctl::common")
+CONSUMERS["signal_shared"] = """
+#include <signal/shared/input_checks.hpp>
+int main() {
+    return ctl::signal::check::validate_input(0.0f) == ctl::signal::SignalError::none ? 0 : 1;
+}
+"""
+for name, class_name, config, calc, check_header, check_call in (
+    ("lpf", "LPF", "0.125f", "0.5f, 0.125f", "numerics", "validate_lpf_numerics(0.125f, 0.5f, 0.0f, 0.125f)"),
+    ("ramp", "Ramp", "1.0f", "0.5f, 0.125f", "numerics", "validate_ramp_numerics(1.0f, 0.5f, 0.0f, 0.125f)"),
+    ("deadzone", "Deadzone", "", "0.5f", "input", "validate_deadzone_request(0.0f, 0.5f)"),
+):
+    CONSUMERS[name] = f"""
+#include <signal/{name}/core/{name}.hpp>
+#include <signal/{name}/solver/check/{check_header}.hpp>
+int main() {{
+    ctl::signal::{class_name} component{{{config}}};
+    const float output = component.calc({calc});
+    (void)output;
+    return ctl::signal::check::{check_call} == ctl::signal::SignalError::none ? 0 : 1;
+}}
+"""
+CONSUMERS["smooth_planner"] = """
+#include <planning/smooth_planner/core/smooth_planner.hpp>
+#include <planning/smooth_planner/solver/check/checks.hpp>
+int main() {
+    ctl::planning::SmoothPlanner planner(1.0f, 0.125f);
+    const float output = planner.calc(0.5f, 0.125f);
+    (void)output;
+    return ctl::planning::smooth::check::validate_configuration_finite(1.0f, 0.125f)
+        == ctl::signal::SignalError::none ? 0 : 1;
+}
+"""
+CONSUMERS["trapezoid"] = """
+#include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/check/configuration.hpp>
+int main() {
+    namespace tp = ctl::planning::trapezoid;
+    const auto result = tp::decide_target(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f, tp::BrakingPolicy::bypass);
+    (void)result;
+    return tp::check::validate_constraints({2.0f, 1.0f}) == tp::SolverError::none ? 0 : 1;
+}
+"""
+
+
+def verify_consumer(root, workspace, module, args, via_root=False, preloaded=False):
+    workspace.mkdir()
+    cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
+    cmake += "set(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n"
+    if preloaded:
+        cmake += f'add_subdirectory("{root / "signal/lpf"}" "preloaded_lpf")\n'
+    directory = root if via_root else root / DIRECTORIES[module]
+    cmake += f'add_subdirectory("{directory}" "ctlkit")\n'
+    cmake += "add_executable(consumer consumer.cpp)\n"
+    target = "ctl" if module == "all" else module
+    cmake += f"target_link_libraries(consumer PRIVATE ctlkit::{target})\n"
+    (workspace / "CMakeLists.txt").write_text(cmake)
+    (workspace / "consumer.cpp").write_text(CONSUMERS[module])
+    build = workspace / "build"
+    run(["cmake", "-S", str(workspace), "-B", str(build),
+         "-DCMAKE_CXX_COMPILER=" + args.cxx, "-DCMAKE_CXX_STANDARD=" + args.std,
+         "-DCMAKE_CXX_STANDARD_REQUIRED=ON", "-DCMAKE_CXX_EXTENSIONS=OFF",
+         "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Werror"])
+    run(["cmake", "--build", str(build), "--target", "consumer", "--parallel", "2"])
+    run([str(build / "consumer")])
+    built = set()
+    for entry in json.loads((build / "compile_commands.json").read_text()):
+        file = Path(entry["file"]).resolve()
+        if not file.is_relative_to(root):
+            continue
+        arguments = entry.get("arguments") or shlex.split(entry["command"])
+        object_file = Path(entry["directory"]) / arguments[arguments.index("-o") + 1]
+        if object_file.exists():
+            built.add(str(file.relative_to(root)))
+    expected = set(COMPONENT_SOURCES.get(module, set()))
+    for dependency in DEPENDENCIES.get(module, set()):
+        expected.update(COMPONENT_SOURCES[dependency])
+    if built != expected:
+        raise RuntimeError(f"{module}: object-set mismatch: extra={sorted(built - expected)}, missing={sorted(expected - built)}")
+    print(f"{module}: {'root target' if via_root else 'isolated'} consumer ran; {len(built)} exact source objects", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--std", choices=("17",), default="17")
+    parser.add_argument("--selftest", action="store_true", help="Inject an unrelated dependency; the object-set check must reject it")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ctlkit_module_consumers_") as temporary:
-        for module, source in CONSUMERS.items():
-            workspace = Path(temporary) / module
-            workspace.mkdir()
-            dependencies = ["signal"] if module not in ("signal", "all", "shared") else []
-            modules = dependencies + [module]
-            cmake = "cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n"
-            for name in modules:
-                directory = ROOT if name == "all" else ROOT / ("common" if name == "shared" else name)
-                cmake += f'add_subdirectory("{directory}" "{name}")\n'
-            cmake += "add_executable(consumer consumer.cpp)\n"
-            target = "ctl" if module == "all" else module
-            cmake += f"target_link_libraries(consumer PRIVATE ctlkit::{target})\n"
-            (workspace / "CMakeLists.txt").write_text(cmake)
-            (workspace / "consumer.cpp").write_text(source)
-            build = workspace / "build"
-            run(["cmake", "-S", str(workspace), "-B", str(build),
-                 "-DCMAKE_CXX_COMPILER=" + args.cxx, "-DCMAKE_CXX_STANDARD=" + args.std,
-                 "-DCMAKE_CXX_STANDARD_REQUIRED=ON", "-DCMAKE_CXX_EXTENSIONS=OFF",
-                 "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Werror"])
-            run(["cmake", "--build", str(build), "--parallel", "2"])
-            print(f"{module}: isolated consumer compiled and linked", flush=True)
+        temporary = Path(temporary)
+        for module in CONSUMERS:
+            verify_consumer(ROOT, temporary / module, module, args)
+        # Root add_subdirectory declares all targets; building the requested
+        # consumer must still compile only its own transitive dependencies.
+        for module in ("pid", "lpf", "ramp", "deadzone", "smooth_planner", "trapezoid"):
+            verify_consumer(ROOT, temporary / (module + "_root"), module, args, via_root=True)
+        verify_consumer(ROOT, temporary / "preloaded", "pid", args, preloaded=True)
+        if args.selftest:
+            changed = temporary / "mutant"
+            changed.mkdir()
+            for directory in ("common", "pid", "signal"):
+                shutil.copytree(ROOT / directory, changed / directory)
+            config = changed / "pid/CMakeLists.txt"
+            config.write_text(config.read_text().replace(
+                "ctlkit::lpf ctlkit::ramp ctlkit::common)",
+                "ctlkit::lpf ctlkit::ramp ctlkit::common ctlkit::signal)"))
+            # Deliberately restore the former broad dependency while retaining
+            # valid CMake configuration, linking and runtime behaviour.
+            with config.open("a") as stream:
+                stream.write('\nadd_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../signal ${CMAKE_CURRENT_BINARY_DIR}/all_signal)\n')
+            try:
+                verify_consumer(changed, temporary / "defect", "pid", args)
+            except RuntimeError as error:
+                if "object-set mismatch: extra=" not in str(error) or "deadzone" not in str(error):
+                    raise
+                print("PID broad dependency mutation: detected", flush=True)
+            else:
+                raise RuntimeError("surviving broad dependency mutation")
     return 0
 
 

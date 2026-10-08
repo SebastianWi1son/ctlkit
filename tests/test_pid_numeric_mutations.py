@@ -10,14 +10,19 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "pid/pid.cpp"
+SOURCES = [ROOT / name for name in (
+    "pid/solver/pid.cpp", "pid/core/terms.cpp", "pid/core/math.cpp",
+    "pid/solver/check/configuration.cpp",
+)]
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cxx", required=True)
     args = parser.parse_args()
-    source = SOURCE.read_text()
+    # Reassemble moved definitions only for the existing mutation harness.
+    # CMake regressions independently compile the actual separate units.
+    source = "\n".join(path.read_text() for path in SOURCES)
     mutants = {
         "constructor fault": ("input_fault_ = !config_valid();", "input_fault_ = false;", 1),
         "calc configuration": ("!config_valid() || !is_finite(cmd)", "!is_finite(cmd)", 1),

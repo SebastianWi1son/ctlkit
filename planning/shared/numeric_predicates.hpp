@@ -4,6 +4,6 @@
 
 namespace ctl::planning::predicates {
 
-using ctl::shared::is_finite;
+using ctl::common::is_finite;
 
 } // namespace ctl::planning::predicates

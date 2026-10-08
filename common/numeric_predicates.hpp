@@ -15,3 +15,10 @@ namespace ctl::shared {
 }
 
 } // namespace ctl::shared
+
+namespace ctl::common {
+
+// Match the directory name while preserving the existing function identity.
+using ctl::shared::is_finite;
+
+} // namespace ctl::common

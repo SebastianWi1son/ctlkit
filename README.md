@@ -75,7 +75,7 @@ python3 scripts/downstream_diff.py <下游>                                     
 2. 在 vendor 目录写 `VERSION`：版本 + 上游 sha + 拷贝日期 + 校验命令（未发布就记分支 + sha，别写成版本号）。
 3. 下游旧位置的头文件改成**转发头**：带标记行 `// ctlkit-forwarder`，内容为包含新模块头 + `using` 别名（如 using ctl::pid::PID）。
    下游原有的类名与命名空间（含历史遗留的全局名）都保留 → **调用点零改动**。
-4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块目标；手工构建时加入所需模块的公开头路径及递归实现文件，位置和依赖关系见 [契约索引](docs/public/spec/README.md)。所有模块统一使用 ctlkit 根包含路径。
+4. 接构建：使用 CMake 时 add_subdirectory 后链接所需模块或组件目标；手工构建时加入所需模块的公开头路径及递归实现文件，位置和依赖关系见 [契约索引](docs/public/spec/README.md)。所有模块统一使用 ctlkit 根包含路径。单组件目标、自动依赖及归档变化见 [按需构建](docs/public/spec/README.md#按需构建)。
 
 副本校验递归覆盖四个模块的头文件、实现与版本头；当前组件目录含同名文件，必须保留 vendor 相对路径。旧版上游文件名唯一时仍支持散拷贝校验。
 

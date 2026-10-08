@@ -86,101 +86,9 @@ float PID::calc(float cmd, float measure, float dt, const Ports *ports) {
     return output;
 }
 
-bool PID::calc_integral_candidate(float error, float dt, float non_integral,
-                                 const Ports *ports, IntegralResult &result) const {
-    const float error_sum = error + error_prev_;
-    const float delta_i = cfg_.gains_.ki_ * dt * 0.5f * error_sum;
-    const float candidate = integral_ + delta_i;
-    if (!is_finite(error_sum) || !is_finite(delta_i) || !is_finite(candidate)) {
-        return false;
-    }
-
-    const float limited = constrainf(candidate, cfg_.limits_.i_range_);
-    const bool accept = (cfg_.tunings_.thresh_i_sep_ <= 0.0f
-        || fabs(error) <= cfg_.tunings_.thresh_i_sep_);
-
-    bool blocked = false;
-    if (accept && cfg_.tunings_.conditional_integration_) {
-        bool limit_pos = ports != nullptr && ports->limit_pos_;
-        bool limit_neg = ports != nullptr && ports->limit_neg_;
-
-        // Include feedforward before considering this increment.
-        const float base_output = non_integral + integral_;
-        if (!is_finite(base_output)) {
-            return false;
-        }
-
-        const LimitRange &range = cfg_.limits_.out_range_;
-        if (range.enabled_) {
-            limit_pos = limit_pos || base_output >= range.upper_;
-            limit_neg = limit_neg || base_output <= range.lower_;
-        }
-
-        blocked = (limit_pos && delta_i > 0.0f)
-               || (limit_neg && delta_i < 0.0f);
-    }
-
-    result.value_ = accept && !blocked ? limited : integral_;
-    result.is_frozen_ = !accept;
-    result.is_saturated_ = accept && !blocked && (limited != candidate);
-    result.is_blocked_ = blocked;
-    return true;
-}
-
-bool PID::calc_output_candidate(float requested, float dt, signal::Ramp &ramp,
-                               float &output, bool &saturated) const {
-    // Validate before clamping: saturation must not hide arithmetic overflow.
-    if (!is_finite(requested)) { return false; }
-    const float limited = constrainf(requested, cfg_.limits_.out_range_);
-    output = limited;
-    if (cfg_.tunings_.max_rate_out_ > 0.0f) {
-        const float step = cfg_.tunings_.max_rate_out_ * dt;
-        if (!is_finite(step) || !is_finite(last_output_ + step)
-            || !is_finite(last_output_ - step)) {
-            return false;
-        }
-        output = ramp.calc(limited, dt);
-    } else {
-        // Disabled means direct output, without artificial large-rate bounds.
-        ramp.set_state(limited);
-    }
-    if (!is_finite(output)) { return false; }
-    saturated = (limited != requested);
-    return true;
-}
-
 float PID::reject_tick() {
     input_fault_ = true;
     return last_output_;
-}
-
-bool PID::calc_derivative(float measure, float dt, const float *meas_dot,
-                          signal::LPF &filter, float &term) const {
-    float raw;
-    if (meas_dot != nullptr) {
-        raw = -cfg_.gains_.kd_ * (*meas_dot);
-    } else {
-        const float difference = measure - measure_prev_;
-        const float factor = -cfg_.gains_.kd_ * (1.0f / dt);
-        if (!is_finite(difference) || !is_finite(factor)) { return false; }
-        raw = factor * difference;
-    }
-    if (!is_finite(raw)) { return false; }
-    term = filter.calc(raw, dt);
-    return is_finite(term);
-}
-
-bool PID::gains_valid(const Gains &g) {
-    return is_finite(g.kp_) && is_finite(g.ki_) && is_finite(g.kd_);
-}
-
-bool PID::config_valid() const {
-    const Limits &l = cfg_.limits_;
-    const Tunings &t = cfg_.tunings_;
-    return gains_valid(cfg_.gains_)
-        && range_valid(l.out_range_) && range_valid(l.i_range_)
-        && is_finite(t.thresh_i_sep_) && is_finite(t.max_rate_out_)
-        && is_finite(t.d_filter_Tf_) && t.d_filter_Tf_ >= 0.0f;
 }
 
 void PID::reset() {
@@ -255,27 +163,6 @@ bool PID::initialize(const InitialState &initial) {
 
 const State &PID::get_state() const {
     return state_;
-}
-
-float PID::fabs(float val) {
-    return (val > 0.0f) ? val : -val;
-}
-
-float PID::constrainf(float val, const LimitRange &range) {
-    if (!range.enabled_) { return val; }
-    if (val > range.upper_) { return range.upper_; }
-    if (val < range.lower_) { return range.lower_; }
-    return val;
-}
-
-bool PID::range_valid(const LimitRange &range) {
-    if (!is_finite(range.lower_) || !is_finite(range.upper_)) { return false; }
-    // Zero must remain a valid construction/reset state.
-    return !range.enabled_ || (range.lower_ <= 0.0f && range.upper_ >= 0.0f);
-}
-
-bool PID::is_finite(float x) {
-    return (x == x) && (x <= 3.402823466e+38f) && (x >= -3.402823466e+38f);
 }
 
 }  // namespace ctl::pid

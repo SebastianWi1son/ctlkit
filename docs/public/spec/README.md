@@ -30,12 +30,12 @@ generated: false
 
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
-| pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 signal |
-| signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf/core/lpf.hpp>`、`<signal/ramp/core/ramp.hpp>`、`<signal/deadzone/core/deadzone.hpp>` | ctlkit::signal，公开依赖 shared（仅头） |
-| planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner/core/smooth_planner.hpp>` | ctlkit::planning，公开依赖 signal、shared |
-| common / ctl::shared | 数值谓词 | `<common/numeric_predicates.hpp>` | ctlkit::shared，仅头，无其他模块依赖 |
+| pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
+| signal / ctl::signal | LPF、Ramp、Deadzone | `<signal/lpf/core/lpf.hpp>`、`<signal/ramp/core/ramp.hpp>`、`<signal/deadzone/core/deadzone.hpp>` | ctlkit::signal，聚合 lpf、ramp、deadzone、signal_shared |
+| planning / ctl::planning | SmoothPlanner | `<planning/smooth_planner/core/smooth_planner.hpp>` | ctlkit::planning，聚合 smooth_planner、trapezoid |
+| common / ctl::common（既有 ctl::shared 保留） | 数值谓词 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
 
-各组件的头文件与实现就近维护，include 路径统一相对仓库根；各模块保留自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
+include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
 外层 ctl 表示库，内层作用域表示模块；源码使用 C++17 的嵌套 namespace 写法。
 本次开发中的梯形轨迹进一步使用组件作用域，见下方声明说明；既有组件的类型身份不随本次调整迁移。
 类外成员定义仍写 PID::calc 等类限定符；这与外层 namespace 的限定职责不同。
@@ -46,7 +46,7 @@ generated: false
 本次经用户批准将组件目录直接放在 signal/planning 下，移除模块根纯转发头、旧 models 路径及 inc/src 分离；它属于同一未发布 1.0.0 的公开头路径迁移。
 根共享目录命名为 common，模块共享目录仍为 shared；梯形算法目录统一为 core，算法入口文件仍为 planner.hpp。
 调用方须使用上表的真实定义头；检查入口见下文，旧包含路径不再提供兼容转发。类型、字段、函数签名、数值公式和状态更新顺序保持。
-CMake 目标及必要依赖保持；手动构建统一添加 ctlkit 根包含路径，并更新实现文件列表。
+既有公开 CMake 目标保持可链接；signal/planning 改为聚合目标，静态归档由各组件目标生成。手动构建统一添加 ctlkit 根包含路径，并更新实现文件列表。
 
 ## 组件索引
 
@@ -66,8 +66,40 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 它不决定配置范围、dt 有效域、状态/输出错误分类，不执行修正或状态更新；拒绝 fast-math/finite-math-only。
 `<signal/shared/numeric_predicates.hpp>`与 `<planning/shared/numeric_predicates.hpp>` 将同一函数分别引入 `ctl::signal::predicates` 和 `ctl::planning::predicates`，不重复实现。
 组件的 solver/check 组合这些谓词并返回自己的错误类别；各组件数值检查不依赖 Signal 共享标量检查入口。
-common 的 CMake 目标仍为 ctlkit::shared，命名空间仍为 ctl::shared；目录归属与既有接口名分开，避免本次移动扩大为符号变更。Signal 独立 add_subdirectory 时会同时导入该仅头依赖。
-目录调整保留既有错误枚举、检查顺序、符号前提、数值公式与 float 运算次序；PID 仅移动文件并调整包含路径，不拆分内部计算和检查。
+新增 `ctl::common::is_finite` 通过 using 引用既有函数；保留 `ctl::shared::is_finite` 的函数身份与行为。PID 的私有 is_finite 也调用该共享实现，原有有限/非有限值分类保持。
+目录调整保留既有错误枚举、检查顺序、符号前提、数值公式与 float 运算次序。
+
+## 组织与声明约定
+
+PID 的公开类和支撑类型仍真实定义于 pid/pid.hpp、pid/pid_types.hpp，不增加纯转发头。
+实现按职责分布：pid/core/terms.cpp 保存三项候选计算及其数值校验，pid/core/math.cpp 保存基础数学与共享谓词调用；
+pid/solver/pid.cpp 保存入口编排、候选提交、拒绝拍与状态操作，pid/solver/check/configuration.cpp 保存配置有效性检查。
+这些文件仍定义同一个 PID 类的既有成员，没有新增可独立调用的 PID Core 或 Solver 类型；仅移动函数体，不改变运算次序和状态布局。
+
+目录表达职责，命名空间表达既有公开符号归属，两者不要求逐级对应。Signal 检查继续位于 ctl::signal::check，SmoothPlanner 检查继续位于 ctl::planning::smooth::check，梯形仍使用自己的组件作用域。
+PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
+
+## 按需构建
+
+| 目标 | 直接依赖 / 内容 | 独立 add_subdirectory 路径 |
+|---|---|---|
+| ctlkit::common（ctlkit::shared 兼容别名） | 仅头，无其他依赖 | common |
+| ctlkit::lpf | common；LPF core 与独立数值检查 | signal/lpf |
+| ctlkit::ramp | common；Ramp core 与独立数值检查 | signal/ramp |
+| ctlkit::deadzone | common；Deadzone core 与独立输入检查 | signal/deadzone |
+| ctlkit::signal_shared | common；Signal 共享标量检查 | signal/shared |
+| ctlkit::pid | lpf、ramp、common；PID 全部实现 | pid |
+| ctlkit::smooth_planner | lpf、ramp、common；SmoothPlanner core 与组合检查 | planning/smooth_planner |
+| ctlkit::trapezoid | common；现有梯形 core、检查及目标决策 | planning/trapezoid |
+| ctlkit::signal | lpf、ramp、deadzone、signal_shared；INTERFACE 聚合 | signal |
+| ctlkit::planning | smooth_planner、trapezoid；INTERFACE 聚合 | planning |
+| ctlkit::ctl | pid、signal、planning；INTERFACE 聚合 | 仓库根 |
+
+各入口自动导入尚未存在的依赖，公开传递仓库根 include 路径与 C++17 要求。通常只需 add_subdirectory 仓库根并链接所需目标；只构建该消费目标时，不编译其他已声明但无依赖关系的组件。
+裸 cmake --build 默认构建全部非排除目标；需要裁剪时构建指定消费目标，或只 add_subdirectory 上表的独立路径。
+不再生成 libctl_signal.a/libctl_planning.a；使用 CMake 的既有模块目标无需改链接名，手工链接归档的调用方须更新列表。
+单组件目标包含该组件的 core 与独立检查，此轮不进一步拆分这两层的构建目标。构建了对象不等于最终固件链接了对象，链接体积仍取决于链接器策略。
+消费验证位于 tests/test_module_build.py：检查真实消费程序编译、链接、运行及实际构建对象集合，并以错误扩大 PID 依赖的变异确认裁剪门禁有效。
 
 ## Signal 独立检查
 
@@ -127,8 +159,7 @@ decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.c
 RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
 当前调用方仍须保证有限输入、合法约束及可表示的内部运算；Solver 未提供完整数值保护。
 
-planning 按组件及职责放置头文件和实现。构建目标仍为 ctlkit::planning，
-包括 SmoothPlanner 和梯形 Planner/Solver 的现有实现；头文件只列入编辑器目标，不作为独立翻译单元编译。
+planning 按组件及职责放置头文件和实现。ctlkit::planning 聚合 SmoothPlanner 和梯形的组件目标，依赖关系见上方按需构建；头文件只列入编辑器目标，不作为独立翻译单元编译。
 顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
 
 ### 独立输入检查

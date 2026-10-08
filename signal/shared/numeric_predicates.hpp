@@ -4,6 +4,6 @@
 
 namespace ctl::signal::predicates {
 
-using ctl::shared::is_finite;
+using ctl::common::is_finite;
 
 } // namespace ctl::signal::predicates

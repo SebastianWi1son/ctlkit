@@ -87,7 +87,9 @@ def main():
                 inputs = []
             else:
                 command += [ROOT / "tests/golden_test.cpp", ROOT / "planning/smooth_planner/core/smooth_planner.cpp",
-                            args.build_dir / "pid/libctl_pid.a", args.build_dir / "signal/libctl_signal.a"]
+                            args.build_dir / "pid/libctl_pid.a",
+                            ROOT / "signal/lpf/core/lpf.cpp", ROOT / "signal/ramp/core/ramp.cpp",
+                            ROOT / "signal/deadzone/core/deadzone.cpp"]
                 inputs = fixtures
             compiled = run(command + ["-o", executable])
             if compiled.returncode:

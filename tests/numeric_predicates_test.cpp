@@ -13,8 +13,10 @@ int main() {
         {Float::max(), true}, {-Float::max(), true},
         {Float::infinity(), false}, {-Float::infinity(), false}, {Float::quiet_NaN(), false}};
     int failures = 0;
+    // Both canonical and compatibility names follow the same value-class contract.
     for (const auto &entry : cases) {
-        if (ctl::shared::is_finite(entry.value) != entry.finite) {
+        if (ctl::common::is_finite(entry.value) != entry.finite
+            || ctl::shared::is_finite(entry.value) != entry.finite) {
             std::puts("FAIL independent finite classification");
             ++failures;
         }
