@@ -89,7 +89,7 @@ ctlkit/
 │   ├── smooth_planner/      # core/smooth_planner.hpp 与状态契约；solver/smooth_planner_solver.hpp（仅头）
 │   └── trapezoid/
 │       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
-│       └── solver/          # contracts、check、solve，在线 solver.hpp 仍预留
+│       └── solver/          # contracts、check、solve；入口 trapezoid_solver.hpp，主流程 trapezoid_solver.cpp
 ├── version.hpp              # 版本唯一来源
 ├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量

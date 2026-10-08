@@ -95,7 +95,8 @@ int main() {
     "planning": """
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>
-#include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/trapezoid_solver.hpp>
+#include <planning/trapezoid/solver/solve/target_decision.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
 #include <planning/trapezoid/solver/check/input.hpp>
 #include <planning/trapezoid/solver/check/profile.hpp>
@@ -163,7 +164,9 @@ COMPONENT_SOURCES = {
         "planning/trapezoid/core/evaluate/phase_reference.cpp",
         "planning/trapezoid/solver/check/evaluate_numerics.cpp",
         "planning/trapezoid/solver/check/plan_timing.cpp",
-        "planning/trapezoid/solver/check/plan_numerics.cpp"},
+        "planning/trapezoid/solver/check/plan_numerics.cpp",
+        "planning/trapezoid/solver/trapezoid_solver.cpp",
+        "planning/trapezoid/solver/solve/plan.cpp"},
 }
 # Header-only dependencies also matter even when they produce no object files.
 DIRECT_DEPENDENCIES = {
@@ -245,12 +248,19 @@ CONSUMERS["smooth_planner"] = CONSUMERS["smooth_planner"].replace(
     "    (void)output;\n    ctl::planning::smooth_planner::Solver solver(1.0f, 0.125f);\n"
     "    if (solver.solve(0.5f, 0.125f).error_ != ctl::signal::SignalError::none) { return 1; }")
 CONSUMERS["trapezoid"] = """
-#include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/trapezoid_solver.hpp>
+#include <planning/trapezoid/solver/solve/target_decision.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
 int main() {
     namespace tp = ctl::planning::trapezoid;
     const auto result = tp::decide_target(0.0f, 1.0f, {2.0f, 1.0f}, 0.0f, tp::BrakingPolicy::bypass);
     (void)result;
+    tp::RateTrapezoidSolver solver({2.0f, 1.0f});
+    if (solver.initialize(0.0f) != tp::SolverError::none) { return 1; }
+    const auto tick = solver.solve(1.0f, 0.25f);
+    if (tick.error_ != tp::SolverError::none || !solver.initialized()) { return 1; }
+    solver.reset();
+    if (solver.initialized()) { return 1; }
     return tp::check::validate_constraints({2.0f, 1.0f}) == tp::SolverError::none ? 0 : 1;
 }
 """

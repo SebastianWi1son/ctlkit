@@ -68,6 +68,8 @@ jobs:
         run: python3 tests/test_trapezoid_plan_timing_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形求值中间量检查变异与编译模式反例
         run: python3 tests/test_trapezoid_evaluate_numerics_mutations.py --cxx ${{ matrix.cxx }}
+      - name: 梯形在线 Solver 变异与候选状态保护
+        run: python3 tests/test_trapezoid_solver_mutations.py --cxx ${{ matrix.cxx }}
       - name: Signal 输入检查变异与编译模式反例
         run: python3 tests/test_signal_check_mutations.py --cxx ${{ matrix.cxx }}
       - name: Signal 数值检查变异与编译模式反例

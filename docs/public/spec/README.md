@@ -94,7 +94,7 @@ PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅
 | ctlkit::signal_shared | common；Signal 共享标量检查，INTERFACE 仅头 | signal/shared |
 | ctlkit::pid | lpf、ramp、common；PID 全部实现 | pid |
 | ctlkit::smooth_planner | lpf、ramp、common；SmoothPlanner core 与组合检查，INTERFACE 仅头 | planning/smooth_planner |
-| ctlkit::trapezoid | common；现有梯形 core、检查及目标决策 | planning/trapezoid |
+| ctlkit::trapezoid | common；梯形 core、检查及在线 Solver | planning/trapezoid |
 | ctlkit::signal | lpf、ramp、deadzone、signal_shared；INTERFACE 聚合 | signal |
 | ctlkit::planning | smooth_planner、trapezoid；INTERFACE 聚合 | planning |
 | ctlkit::ctl | pid、signal、planning；INTERFACE 聚合 | 仓库根 |
@@ -145,26 +145,26 @@ ctl::signal::lpf::check::validate_step(time_constant, value_raw, value_previous,
 实现拒绝不安全数学模式；原语 calc/set_state/reset 仍未自动受检。LPF/Ramp Solver 的 solve 使用自身真实状态接入专属检查；独立检查仍不保证调用方提供的 value_previous 与组件内部状态一致。
 Deadzone 的无状态受检调用见 [受检入口](deadzone.md#受检入口)，SmoothPlanner 的完整状态受检调用见 [对应契约](smooth_planner.md)。
 
-## 梯形轨迹（开发中）
+## 梯形轨迹
 
-纯算法 Planner 已实现；Solver 已有独立输入、规划基础与阶段时长数值、轨迹结构、单次参考求值及中间量检查、制动条件判断与单次目标决策，完整运行编排与完整公式数值保护尚未实现。
+纯算法 Planner 提供静态规划与查询；在线 RateTrapezoidSolver 管理初始化、目标变化、时钟和候选提交，并串联配置、输入、规划、结构与本次参考求值检查。纯算法入口仍由调用者满足其前提。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
-core 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 solver.hpp。
+core 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 trapezoid_solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
 
 | 职责 / 入口 | 内容 |
 |---|---|
 | core / `planning/trapezoid/core/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
 | core/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
-| solver / `planning/trapezoid/solver/solver.hpp` | 引用策略、结果与 decide_target；保留 RateTrapezoidSolver 的声明空间 |
-| solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及预留 SolverResult |
-| solver/check | configuration.hpp 保存 validate_constraints；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed 与 validate_reference；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；独立函数尚未接入在线 Solver |
-| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，尚未接入 Planner 或在线 Solver |
+| solver / `planning/trapezoid/solver/trapezoid_solver.hpp` | RateTrapezoidSolver 的受检在线入口；trapezoid_solver.cpp 保存 solve 主流程与运行状态编排 |
+| solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及 SolverResult |
+| solver/check | configuration.hpp 保存 validate_constraints 与 validate_policy；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed、validate_reference 与 validate_reference_limits；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；在线 Solver 串联这些检查 |
+| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，由在线 Solver 调用，纯算法 Planner 保持原前提 |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.hpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.hpp`，两者为 inline 头文件定义。
-RateTrapezoidSolver 的构造、initialize 和 clac 仍只有预留声明，尚无在线执行实现。
-当前调用方仍须保证有限输入、合法约束及可表示的内部运算；Solver 未提供完整数值保护。
+在线规划候选位于 solver/solve/plan.hpp/.cpp；时钟推进位于 solver/solve/time.hpp。
+公开契约仍仅分为 core/contracts 和 solver/contracts；内部 PlanCandidate 不新增契约目录。
 
 planning 按组件及职责放置头文件和实现。ctlkit::planning 聚合 SmoothPlanner 和梯形的组件目标，依赖关系见上方按需构建；头文件只列入编辑器目标，不作为独立翻译单元编译。
 顶层 CMake 导出编译数据库，用于编辑器获取 include 路径和 C++17 配置。
@@ -177,6 +177,7 @@ planning 按组件及职责放置头文件和实现。ctlkit::planning 聚合 Sm
 | 函数 | 接受条件 | 拒绝错误 |
 |---|---|---|
 | validate_constraints(constraints) | max_rate_、max_accel_ 均有限且严格为正 | invalid_constraints |
+| validate_policy(policy) | cross_and_return 或 bypass；拒绝其他枚举值 | invalid_policy |
 | validate_initial_state(value, rate, constraints) | value、rate 有限，abs(rate) ≤ max_rate_ | invalid_initial_state |
 | validate_target(target) | target 有限；允许零、同值及反向目标 | invalid_target |
 | validate_dt(dt) | dt 有限且严格为正；不设置额外上下界 | invalid_dt |
@@ -201,7 +202,7 @@ decide_target 与 RateTrapezoidPlanner 的调用前提保持原样；它们尚�
 该实现同样拒绝 fast-math 与 finite-math-only 编译模式。
 检查只证明存储字段和时长关系满足上述条件；不证明公式中间量安全、导数限幅、阶段连续、终点匹配或求值结果有限。
 自然停止点附近的方向与时长修正见 [停止点残差与共同求解](#停止点残差与共同求解)。
-该函数尚未接入 decide_target、Planner 或在线 Solver。
+在线 Solver 在接受规划前调用该检查；decide_target 与 Planner 保持原前提。
 
 ### 参考求值检查
 
@@ -211,7 +212,7 @@ elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid
 `check::validate_reference(reference)` 接受 value_、rate_、accel_ 全部有限的参考，
 允许有限负值和零；任何字段非有限均返回 numerical_failure，否则返回 none。
 两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
-调用方应在 reference_at 前校验 elapsed，在发布候选状态前校验参考输出；这些函数尚未自动接入 Planner 或在线 Solver。
+在线 Solver 在 reference_at 前校验实际查询中间量，并以 validate_reference_limits 检查输出；纯算法 Planner 保持原前提。
 输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
 
 ### 参考求值中间量检查
@@ -225,7 +226,7 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 `check::validate_profile_evaluation_numerics(profile, elapsed)` 要求 profile 已通过结构检查，自行校验 elapsed，
 按 reference_at 同样的严格阶段边界及时间减法选段，再调用单段检查；到达/超过总时长只使用已通过结构检查的 target，不检查未求值阶段。
 两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和实现位于 solver/check/evaluate_numerics.hpp/.cpp。
-尚未接入 Planner、decide_target 或在线 Solver；单次查询通过不代表整条轨迹的连续性、限幅、终点或全时域精度已验收。
+在线 Solver 检查构造阶段实际使用的前两段终点和本次查询；Planner、decide_target 保持原前提。单次查询通过不证明全时域精度或所有未来调用均可表示。
 
 ### 规划基础数值检查
 
@@ -241,7 +242,7 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 这些量与基础公式的 rate 平方、除法分母和制动跨度相对应；实现不引入 double 或默认回退，
 拒绝 fast-math 与 finite-math-only 编译模式。
 通过仅覆盖上述基础量，不保证平方根分支、阶段时长或阶段求值的全部中间量安全，也不保证一般相消误差、连续性或零时刻严格保留初态。
-该检查尚未自动接入 decide_target、Planner 或在线 Solver，既有纯算法调用前提保持。
+在线 Solver 在规划前调用该检查；decide_target 与 Planner 保持原前提。
 
 ### 规划时长数值检查
 
@@ -250,7 +251,7 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 不另算一套方向或时长。残差、峰值平方及相关分母必须可可靠表示；
 三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
 允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
-实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp；在线 Solver 的受检调用链尚未实现。
+实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，由在线 Solver 的规划候选调用。
 通过不保证阶段构造/求值中间量安全或轨迹精度；原 N10 输入现在通过并生成合法时长。
 
 ### 算法与基础公式
@@ -319,7 +320,7 @@ Planner 与时长检查共享此实现。令 u=direction·rate_initial、R=abs(D
 代替 (peak−u)/a，避免邻近停止点的相消；u<0 时使用 (peak−u)/a。
 巡航路径先限峰值，再由剩余峰值平方计算巡航时长。非零所需时长若下溢为零也拒绝。
 时长有限非负、总时长有限且正才标记有效；静止输入保留零时长路径。
-这项数值修正不改变静态规划/查询职责，也不实现在线 Solver。
+这项数值修正归于共同规划计算；在线状态编排另见下方契约。
 展开算法依据 [Shewchuk 的浮点展开方法](https://www.cs.cmu.edu/~quake/robust.html)；
 解析回归、完整边界轨迹及期望值依据见 [oracle 说明](../../../oracle/README.md)。
 
@@ -340,4 +341,36 @@ insufficient_braking_span 用当前 rate 的符号与同一停止点残差判断
 TargetDecision 的 request_ 始终保留输入；planned 模式的 issue_ 为 none，profile_ 可用；
 bypassed 模式的 issue_ 为 insufficient_braking_span，调用方直接使用 request_，不得求值 profile_。
 旁路不提供规划导数，也不承诺 value/rate 连续或 rate/accel 上限。
-调用方负责清理旧轨迹、报告旁路原因，以及明确后续恢复规划的参考起点和 rate；本批不擅自指定该状态策略。
+直接调用 decide_target 的调用方负责清理旧轨迹并定义恢复起点。在线 Solver 的固定旁路策略见下节。
+
+
+### 在线受检 Solver
+
+`RateTrapezoidSolver(constraints, policy = BrakingPolicy::cross_and_return)` 保存配置，不自动初始化。
+`configuration_error()` 先检查严格正有限的约束，再检查策略枚举；非法枚举返回 invalid_policy。
+`initialize(value, rate = 0)` 检查配置及初态，成功后保存 `{value, rate, 0}`，清除旧目标、轨迹、时钟、旁路信息与完成标志；失败时保持全部原状态。
+`reset()` 回到未初始化状态，保留配置；`initialized()`、`finished()` 观察生命周期。
+构造后及 reset 后 `get_state()` 的三个字段均为 NaN；默认 SolverResult 同样为三字段 NaN、not_initialized、finished=false。
+`get_state()` 仅交付当前 ReferenceState，不是完整轨迹运行快照。
+
+`solve(target, dt)` 的主流程在 solver/trapezoid_solver.cpp，顺序为：
+
+1. 检查配置、初始化、有限目标、有限且严格正的 dt；dt 不使用 PID 的替代策略。
+2. 复制完整运行状态。首次目标或 target 与已接受目标精确不等时，从上一拍已接受的 value/rate 规划，候选 elapsed 清零；正负零是同一目标，不设置 epsilon。
+3. 同目标沿旧轨迹继续。规划模式将本拍 dt 加入候选时钟，查询当前参考；完成后的同目标保持终点。
+4. 检查实际求值中间量与参考三字段有限，且 abs(rate) ≤ max_rate、abs(accel) ≤ max_accel；无钳位或误差容差。失败返回 numerical_failure。
+5. 全部通过才同时提交参考、目标、轨迹、时钟、模式、原因与完成标志。
+
+新目标的第一拍已经推进 dt，不返回零时刻样本。时钟到达终点时直接封顶，避免无用的 elapsed+dt 溢出；
+未到终点但正 dt 太小，无法推进 float 时钟时返回 numerical_failure。阶段 accel 允许跳变。
+finished 表示参考轨迹已交付终点，不表示物理执行器已到位。
+规划成功不保证未来所有 float 查询都成功：普通舍入、下溢和精度损失并非全面检测；输出因舍入略超 rate 上限也拒绝，不默许越限。
+
+任何失败均交付最后一次已接受的参考及当前 finished/mode/issue，附显式 error；未初始化时参考为 NaN。
+失败不改变隐藏时钟、目标或轨迹，所以恢复后的有效调用与略过失败调用的历史等价。
+SolverError 区分 invalid_constraints、invalid_policy、not_initialized、invalid_initial_state、invalid_target、invalid_dt 和 numerical_failure。
+
+默认 cross_and_return 允许越过目标后返回。显式 bypass 策略在制动不足时直接交付 `{target, 0, 0}`，
+finished=true、mode=bypassed、issue=insufficient_braking_span；这是参考起点重置约定，零导数不是跳变过程的真实导数，旁路不承诺连续性或实际变化率限制。
+同目标后续调用保留旁路模式与原因；改目标后从该 target、零 rate 重新规划，恢复 planned/none。
+即使将旁路也必须先通过本拍目标与 dt 检查；无法表示的制动残差交付 numerical_failure，不使用布尔接口的 abort 路径。

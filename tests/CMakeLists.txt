@@ -101,3 +101,21 @@ add_test(NAME deadzone_solver COMMAND deadzone_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_soft.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_hard.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_disabled.csv)
+
+add_executable(trapezoid_solver_test trapezoid_solver_test.cpp)
+# The mutation harness links a prescribed faulty planner into this fixture.
+set_source_files_properties(trapezoid_solver_fault_test.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(trapezoid_solver_test PRIVATE trapezoid_solver_fault_test.cpp)
+target_link_libraries(trapezoid_solver_test PRIVATE ctlkit::trapezoid)
+add_test(NAME trapezoid_solver COMMAND trapezoid_solver_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_cruise.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_cruise_negative.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_triangle.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_initial_rate.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_crossing.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_crossing_negative.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_crossing_shifted.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_braking_boundary.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_initial_away.csv
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_stationary.csv
+)
