@@ -15,9 +15,11 @@ public:
     Deadzone(float range = 0.0f, bool soft = true) : range_(range), soft_(soft) {}
     float calc(float error) const {
         float abs_error = std::fabs(error);
-        if (abs_error < range_) return soft_ ? (error * (abs_error / range_)) : 0.0f;
+        if (abs_error < range_) { return soft_ ? (error * (abs_error / range_)) : 0.0f; }
         return error;
     }
+
+    [[nodiscard]] float get_range() const { return range_; }
 private:
     float range_;
     bool soft_;

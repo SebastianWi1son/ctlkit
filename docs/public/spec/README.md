@@ -33,8 +33,8 @@ generated: false
 | pid / ctl::pid | PID；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/pid.hpp>`；支撑类型 `<pid/pid_types.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
 | signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
 | signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
-| signal/deadzone / ctl::signal::deadzone | Deadzone | `<signal/deadzone/core/deadzone.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
-| planning/smooth_planner / ctl::planning::smooth_planner | SmoothPlanner | `<planning/smooth_planner/core/smooth_planner.hpp>` | ctlkit::smooth_planner，依赖 lpf、ramp、common，纯头文件 |
+| signal/deadzone / ctl::signal::deadzone | Deadzone；受检入口 Solver、Result | `<signal/deadzone/core/deadzone.hpp>`；`<signal/deadzone/solver/deadzone_solver.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
+| planning/smooth_planner / ctl::planning::smooth_planner | SmoothPlanner；受检入口 Solver、State、Result | `<planning/smooth_planner/core/smooth_planner.hpp>`；`<planning/smooth_planner/solver/smooth_planner_solver.hpp>` | ctlkit::smooth_planner，依赖 lpf、ramp、common，纯头文件 |
 | common / 标准数学设施 | 浮点编译模式约束 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
 
 include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
@@ -79,7 +79,7 @@ pid/solver/pid.cpp 保存入口编排、候选提交、拒绝拍与状态操作�
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
 契约类型、模板、小型数学和检查优先头文件；LPF/Ramp/Deadzone 与短组合 SmoothPlanner 的原语和独立检查均为头文件实现，类内定义隐式 inline，自由函数显式 inline。
 PID 编排与候选计算、梯形构造及求值数值编排保留 cpp；梯形的小型配置、输入、结构与参考检查、制动判断及单次目标决策定义在各自头文件。
-LPF/Ramp 的完整受检入口分别见 [LPF 契约](lpf.md#受检调用入口) 与 [Ramp 契约](ramp.md#受检调用入口)；Deadzone/SmoothPlanner 仍没有完整 Solver。
+完整受检入口见 [LPF 契约](lpf.md#受检调用入口)、[Ramp 契约](ramp.md#受检调用入口) 与 [SmoothPlanner 契约](smooth_planner.md#受检调用入口)；Deadzone 尚无完整 Solver。
 PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
 
 ## 按需构建
@@ -89,7 +89,7 @@ PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅
 | ctlkit::common（ctlkit::shared 兼容别名） | 仅头，无其他依赖 | common |
 | ctlkit::lpf | common；LPF core、Solver 与独立检查，INTERFACE 仅头 | signal/lpf |
 | ctlkit::ramp | common；Ramp core 与独立数值检查，INTERFACE 仅头 | signal/ramp |
-| ctlkit::deadzone | common；Deadzone core 与独立输入检查，INTERFACE 仅头 | signal/deadzone |
+| ctlkit::deadzone | common；Deadzone core 与受检 Solver，INTERFACE 仅头 | signal/deadzone |
 | ctlkit::signal_shared | common；Signal 共享标量检查，INTERFACE 仅头 | signal/shared |
 | ctlkit::pid | lpf、ramp、common；PID 全部实现 | pid |
 | ctlkit::smooth_planner | lpf、ramp、common；SmoothPlanner core 与组合检查，INTERFACE 仅头 | planning/smooth_planner |
@@ -127,7 +127,7 @@ SignalError 位于 `<signal/shared/error.hpp>`；纯函数位于 `ctl::signal::c
 
 ### Signal 单步数值检查
 
-独立公开头为 `<signal/lpf/solver/check/step.hpp>`、`<signal/ramp/solver/check/step.hpp>`、`<signal/deadzone/solver/check/input.hpp>`；不再提供根层聚合头。
+独立公开头为 `<signal/lpf/solver/check/step.hpp>`、`<signal/ramp/solver/check/step.hpp>`、`<signal/deadzone/solver/check/step.hpp>`；不再提供根层聚合头。
 
 上述独立头内的 inline 纯函数返回 SignalError，不发布或修改组件状态。
 LPF/Ramp 各自的 configuration.hpp 定义 validate_configuration：时间常数/速率必须有限且非负，允许正负零和正次正规数；失败为 invalid_configuration。
@@ -138,10 +138,11 @@ ctl::signal::lpf::check::validate_step(time_constant, value_raw, value_previous,
 - LPF 检查 time_constant+dt 分母有限且严格为正，按原公式检查两个权重、加权项和最终输出有限；零 Tf 允许。
 - Ramp 检查 rate_max·dt 及 upper=previous+step 有限；仅当 command≤upper 才检查 lower=previous-step 有限，与 core 的短路次序一致；零 rate 允许。
 - 普通下溢/舍入为零的系数或步长允许；这些函数检查表示性，不承诺有效分辨率或误差上界。
-- ctl::signal::deadzone::check::validate_request(range, value_error) 按配置 → 输入检查有限性，允许有限负 range；适用于软/硬模式。有限操作数在带内产生不大于 1 的比值及有限衰减，带外/非正 range 直通，因此不需要额外公式溢出保护。
+- Deadzone 的固定配置和完整单步检查及旧 validate_request 兼容入口见 [Deadzone 契约](deadzone.md#可选独立检查)。
 
 通过返回 none；任何被执行的公式中间量或候选输出不满足数值条件则返回 numerical_failure，不静默修正或回退。
 实现拒绝不安全数学模式；原语 calc/set_state/reset 仍未自动受检。LPF/Ramp Solver 的 solve 使用自身真实状态接入专属检查；独立检查仍不保证调用方提供的 value_previous 与组件内部状态一致。
+Deadzone 的无状态受检调用见 [受检入口](deadzone.md#受检入口)，SmoothPlanner 的完整状态受检调用见 [对应契约](smooth_planner.md)。
 
 ## 梯形轨迹（开发中）
 

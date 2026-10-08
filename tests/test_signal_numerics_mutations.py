@@ -5,7 +5,8 @@ SOURCE = 'signal/lpf/solver/check/step.hpp'
 RAMP = 'signal/ramp/solver/check/step.hpp'
 LPF_CONFIG = 'signal/lpf/solver/check/configuration.hpp'
 RAMP_CONFIG = 'signal/ramp/solver/check/configuration.hpp'
-DEADZONE = 'signal/deadzone/solver/check/input.hpp'
+DEADZONE = 'signal/deadzone/solver/check/step.hpp'
+DEADZONE_CONFIG = 'signal/deadzone/solver/check/configuration.hpp'
 MUTATIONS = [
     ('configuration rejection', LPF_CONFIG, 'std::isfinite(time_constant)', '!std::isnan(time_constant)'),
     ('lpf config sign', LPF_CONFIG, 'time_constant >= 0.0f', 'time_constant > -2.0f'),
@@ -24,12 +25,12 @@ MUTATIONS = [
     ('ramp branch reversal', RAMP, 'value_command > value_upper', 'value_command < value_upper'),
     ('ramp lower subtraction', RAMP, 'value_previous - span_step', 'value_previous + span_step'),
     ('ramp lower finite', RAMP, '!std::isfinite(value_lower)', 'std::isnan(value_lower)'),
-    ('deadzone sign policy', DEADZONE, 'const auto error_config = std::isfinite(range) ? SignalError::none : SignalError::invalid_configuration;', 'const auto error_config = range < 0.0f || !std::isfinite(range) ? SignalError::invalid_configuration : SignalError::none;'),
+    ('deadzone sign policy', DEADZONE_CONFIG, 'return std::isfinite(range) ? SignalError::none : SignalError::invalid_configuration;', 'return range < 0.0f || !std::isfinite(range) ? SignalError::invalid_configuration : SignalError::none;'),
     ('deadzone input category', DEADZONE, 'SignalError::invalid_input', 'SignalError::invalid_state'),
 ]
 
 if __name__ == '__main__':
-    verify_suite('signal_numerics', ['signal/shared/input_checks.hpp', SOURCE, RAMP, DEADZONE, LPF_CONFIG, RAMP_CONFIG],
+    verify_suite('signal_numerics', ['signal/shared/input_checks.hpp', SOURCE, RAMP, DEADZONE, DEADZONE_CONFIG, LPF_CONFIG, RAMP_CONFIG],
                  ['tests/signal_numerics_test.cpp'], ['signal/lpf/solver/check/step.hpp',
                   'signal/ramp/solver/check/step.hpp', 'signal/deadzone/solver/check/input.hpp'],
                  MUTATIONS, [SOURCE, RAMP, DEADZONE], 'Signal checks require finite-value checks')

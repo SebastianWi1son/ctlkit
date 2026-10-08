@@ -50,6 +50,8 @@ jobs:
         run: cmake --build build --parallel
       - name: 测试
         run: ctest --test-dir build --output-on-failure
+      - name: 精确冒烟锚点变异与编译模式反例
+        run: python3 tests/test_smoke_mutations.py --cxx ${{ matrix.cxx }}
       - name: 数值保护变异与编译模式反例
         run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形核心与目标策略变异
@@ -76,6 +78,10 @@ jobs:
         run: python3 tests/test_ramp_solver_mutations.py --cxx ${{ matrix.cxx }}
       - name: SmoothPlanner 组合检查变异
         run: python3 tests/test_smooth_check_mutations.py --cxx ${{ matrix.cxx }}
+      - name: SmoothPlanner 受检入口变异与完整状态保护
+        run: python3 tests/test_smooth_solver_mutations.py --cxx ${{ matrix.cxx }}
+      - name: Deadzone 受检入口变异与无状态错误处理
+        run: python3 tests/test_deadzone_solver_mutations.py --cxx ${{ matrix.cxx }}
       - name: 标准有限性检查变异与编译模式反例
         run: python3 tests/test_numeric_predicate_mutations.py --cxx ${{ matrix.cxx }}
       - name: 黄金读取器损坏输入反例

@@ -11,14 +11,13 @@ generated: false
 
 | 编号 / 处理时机 | 证据与产品影响 | 完成条件 | 阻塞 / 边界 |
 |---|---|---|---|
-| N4 / 下次测试维护或行为改动前：oracle 与覆盖纪律 | `smoke_test::near` 默认裸容差 `1e-6`；收敛阶/闭环阈值注释依赖 C++ 实测；旧 pid_flags 覆盖较窄，新增黄金状态覆盖与性质回归范围见下方核对说明 | 区分不可再分解解析值、性质测试和 golden 数值；逐项提供独立误差预算，去掉被测输出反推容差；完整数值轨迹按改动风险补，保留已建立的状态与注入性质回归 | oracle 修改后须重生成并自验；闭环性质试验的反馈输入与仓库“输入不由被测生成”规则如何适配，需用户裁定，不能自行宣布符合 |
 | N6 / 上游已实现，待下游电流环饱和恢复验收 | 默认关闭的条件积分与按轴方向反馈入口已实现，旧默认数值序列保持不变；母线、矢量或 SVPWM 限制信息仍需下游接入 | 接通最终执行器限幅反馈，以真实工况验收饱和后的恢复；上游规则见 [PID 契约](../public/spec/pid.md)，独立验证见 [oracle 说明](../../oracle/README.md) | 下游最终限幅反馈与实机饱和恢复未验收，上游实现不能替代它们 |
 | N7 / 上游已实现，待下游启停与接管验收 | 完整初始化入口已通过主机验收；下游尚需确定保留/重置策略及实际输出的采样、换算和调用时序 | 按 [PID 契约](../public/spec/pid.md) 接入初始化，验收下游启停与接管工况；上游独立验证见 [oracle 说明](../../oracle/README.md) | 精确运行状态快照和持续 tracking 尚未实现，主机结果不代替实机验收 |
 | N5 / 文档流程验收 | 旧施工单混有已落地接口和早期候选；原学习笔记含失效链接。目录已按所有权分类，旧材料可恢复保留 | 用户审阅学习笔记修订与旧稿未决事项；完成三次实际任务、一次 push、一次零上下文恢复及认知负担检查 | 本次分类不是旧草案的功能验收；不删除用户内容、归档或分支 |
 | N9 / 下游更新前 | 2026-10-03 的 vendor 字节一致性检查只证明当时基线；后续 PID 增量与模块迁移仅在上游验收 | 按契约索引更新下游头、类型与构建依赖；重新运行副本比对、下游构建及相关实机验收 | 尚未同步下游；不把上游 CI 通过视为下游迁移完成 |
 
-N4 的覆盖证据来自早期审计。2026-10-07 核对：旧 pid_flags 序列仍只检查两种饱和位；新增条件积分、初始化与前馈黄金序列已逐拍检查完整 State 和五个 Status 标志，PID 故障拍与复位/注入性质也已有回归。
-实际剩余问题是 smoke_test 的裸默认容差、实测反推阈值及闭环反馈输入纪律；详细验证范围见 [oracle 说明](../../oracle/README.md)，不把早期覆盖描述用于所有新增用例。
+N4 的旧冒烟测试债已于 2026-10-08 收敛：经验容差与实测反推阈值已移除，闭环反馈测试改为独立解析轨迹回放，被测输出不再生成后续输入。解析恒等式、精确算术和性质依据及变异验证统一见 [oracle 说明](../../oracle/README.md)。
+旧 pid_flags 用例保留原有两种饱和位覆盖；条件积分、初始化与前馈黄金序列已核对完整观测和五个瞬态标志，状态生命周期另由性质回归验证，不把旧用例的局部覆盖视为全部覆盖。
 
 N10 已于 2026-10-07 修复并纳入完整边界轨迹回归，范围与限制见 [停止点残差与共同求解](../public/spec/README.md#停止点残差与共同求解)。
 
@@ -31,10 +30,10 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 
 | 编号 / 性质 | 源码证据与使用影响 | 收敛条件 |
 |---|---|---|
-| N11 / 受检调用链缺口 | LPF/Ramp 已有受检 Solver 与拒绝拍/恢复回归；Deadzone/SmoothPlanner 的 core 与独立 check 仍没有统一调用入口；SmoothPlanner::calc 直接依次更新 Ramp 与两个 LPF，StageValues 由调用方提供，检查不证明它们对应真实内部状态；不能承诺故障拍不部分更新 | 若需要带保护调用，设计可选 Solver 的校验、候选计算与统一提交；保留 core 调用前提，独立验证异常拍和恢复路径 |
 | N12 / 梯形运行编排未实现 | RateTrapezoidSolver 构造、initialize、clac 仅声明；decide_target 只作目标策略判断与静态规划，尚未串联独立检查或维护在线状态；直接实例化该类会链接失败 | 实现并验收初始化、目标变化、时钟推进、终点与故障处理；开发声明中的 clac、RateTrapezoidConstrains 及参数 position/velocity 与契约 value/rate 命名应在定稿时一并审阅 |
-| N13 / 配置有效域未齐全 | LPF/Ramp 的配置及完整单步检查已拒绝负 time_constant/rate_max；Signal 共享标量检查与 SmoothPlanner 的配置有限性检查仍只检查有限性，SmoothPlanner 组合入口保留非负符号前提。梯形约束则有 validate_constraints，PID 有内部 config_valid；有限性通过不等于配置合法 | 为受检入口明确组件配置检查及错误优先级；Deadzone 有限负 range 的直通语义继续保持，不机械统一为拒绝所有负数 |
-| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp 已有实际状态 getter 与受检注入；SmoothPlanner 仍仅 reset/set_state，不能读取精确运行状态；SignalError 与梯形 SolverError、PID bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
+| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；SignalError 与梯形 SolverError、PID bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
+
+N11/N13 在本轮 LPF、Ramp、SmoothPlanner、Deadzone 范围内已完成：四个组件均有自动受检 Solver 和完整组件配置检查，契约与验证分别见 [契约索引](../public/spec/README.md) 与 [oracle 说明](../../oracle/README.md)。共享有限性检查和 SmoothPlanner 原有 StageValues 检查按原接口保留，其有限性语义与调用前提不扩展为新的受检调用保证。
 
 N15/N16 已于 2026-10-07 完成组织与声明约定收敛、组件构建拆分及消费裁剪验证；范围与兼容边界见 [组织与声明约定](../public/spec/README.md#组织与声明约定) 和 [按需构建](../public/spec/README.md#按需构建)。
 

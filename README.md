@@ -32,6 +32,9 @@ generated: false
 | `SmoothPlanner` | `<planning/smooth_planner/core/smooth_planner.hpp>` | 二阶轨迹规划 = Ramp + 两级 LPF | [docs/public/spec/smooth_planner.md](docs/public/spec/smooth_planner.md) |
 | `Deadzone` | `<signal/deadzone/core/deadzone.hpp>` | 抛物线软死区 / 硬死区；`range<=0` 直通 | [docs/public/spec/deadzone.md](docs/public/spec/deadzone.md) |
 
+LPF、Ramp、SmoothPlanner、Deadzone 的自动受检消费入口使用各组件的 `Solver`；
+对应包含头、命名空间和链接目标见 [消费入口映射](docs/public/spec/README.md#命名空间与模块布局)。
+
 **待纳入候选**（尚未收编，见 [docs/shared/roadmap.md](docs/shared/roadmap.md)）：
 Notch / 二阶滤波、观测器与状态估计（M4 预研）。
 

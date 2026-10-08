@@ -80,10 +80,10 @@ ctlkit/
 │   ├── shared/              # 错误类型、基础输入检查与数学编译约束（仅头）
 │   ├── lpf/                 # core/lpf.hpp；solver/lpf_solver.hpp 与 check/contracts（仅头）
 │   ├── ramp/                # core/ramp.hpp；solver/ramp_solver.hpp 与 check/contracts（仅头）
-│   └── deadzone/            # core 与 solver/check（仅头）
+│   └── deadzone/            # core/deadzone.hpp；solver/deadzone_solver.hpp 与 check/contracts（仅头）
 ├── planning/
 │   ├── shared/              # 数学编译约束的包含入口
-│   ├── smooth_planner/      # core 与 solver/contracts、solver/check（仅头）
+│   ├── smooth_planner/      # core/smooth_planner.hpp 与状态契约；solver/smooth_planner_solver.hpp（仅头）
 │   └── trapezoid/
 │       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
 │       └── solver/          # contracts、check、solve，在线 solver.hpp 仍预留
@@ -110,7 +110,7 @@ ctlkit/
 
 公开头保留真实定义，不设置 inc/src、models 中间层或纯转发组件入口；PID 的既有公开头留在模块根，实现按职责进入 core/solver。
 core 保存算法及必要状态，solver 保存检查、策略和求解编排；PID 保留同一类，候选计算与编排仅在实现文件上分开。
-LPF/Ramp 的受检 Solver、check/configuration.hpp 与 check/step.hpp、contracts/result.hpp 分工见对应契约；Deadzone/SmoothPlanner 仍只有独立检查。
+LPF/Ramp/SmoothPlanner 的受检 Solver、check/configuration.hpp 与 check/step.hpp、contracts/result.hpp 分工见对应契约；Deadzone 仍只有独立检查。SmoothPlanner 的真实 State 定义在 core/contracts，原有调用方提供的 StageValues 与独立组合检查保留兼容。
 短原语、契约及小型检查定义于头文件；PID 与复杂梯形计算保留实现文件。构建目标与命名空间统一以契约索引为准。
 组件头文件在 CMake 目标中的登记及 IDE 模型刷新约定见契约索引的「按需构建」。
 common 保存全库基础设施，模块 shared 保存同领域共用设施；原数值谓词头保留为数学设施与编译模式约束的包含入口，标准函数使用约定见契约索引。
