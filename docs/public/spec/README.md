@@ -34,7 +34,7 @@ generated: false
 | signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
 | signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
 | signal/deadzone / ctl::signal::deadzone | Deadzone | `<signal/deadzone/core/deadzone.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
-| planning/smooth_planner / ctl::planning::smooth_planner | SmoothPlanner | `<planning/smooth_planner/core/smooth_planner.hpp>` | ctlkit::smooth_planner，依赖 lpf、ramp、common，纯头文件 |
+| planning/smooth_planner / ctl::planning::smooth_planner | SmoothPlanner；受检入口 Solver、State、Result | `<planning/smooth_planner/core/smooth_planner.hpp>`；`<planning/smooth_planner/solver/smooth_planner_solver.hpp>` | ctlkit::smooth_planner，依赖 lpf、ramp、common，纯头文件 |
 | common / 标准数学设施 | 浮点编译模式约束 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
 
 include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
@@ -79,7 +79,7 @@ pid/solver/pid.cpp 保存入口编排、候选提交、拒绝拍与状态操作�
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
 契约类型、模板、小型数学和检查优先头文件；LPF/Ramp/Deadzone 与短组合 SmoothPlanner 的原语和独立检查均为头文件实现，类内定义隐式 inline，自由函数显式 inline。
 PID 编排与候选计算、梯形构造及求值数值编排保留 cpp；梯形的小型配置、输入、结构与参考检查、制动判断及单次目标决策定义在各自头文件。
-LPF/Ramp 的完整受检入口分别见 [LPF 契约](lpf.md#受检调用入口) 与 [Ramp 契约](ramp.md#受检调用入口)；Deadzone/SmoothPlanner 仍没有完整 Solver。
+完整受检入口见 [LPF 契约](lpf.md#受检调用入口)、[Ramp 契约](ramp.md#受检调用入口) 与 [SmoothPlanner 契约](smooth_planner.md#受检调用入口)；Deadzone 尚无完整 Solver。
 PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
 
 ## 按需构建

@@ -16,6 +16,10 @@ public:
     float calc(float cmd, float dt);
     void reset();               // ramp/f1/f2 全清零
     void set_state(float x);    // ramp/f1/f2 三层状态统一置 x（bumpless transfer）
+    void set_state(const State &state); // 完整快照注入
+    float get_max_rate() const;
+    float get_time_constant() const;
+    State get_state() const;
 private:
     Ramp ramp_;
     LPF f1_, f2_;
@@ -35,13 +39,16 @@ return f2_.calc(f1_.calc(ramped, dt), dt)   # 两级一阶 LPF（同一 Tf）→
 
 - 三层状态：`ramp_.prev_`、`f1_.prev_`、`f2_.prev_`（初始 0）。
 - `reset()`：三层全清零。
-- `set_state(x)`：三层统一置 `x`——**整体注入**，保证三者一致（只注其一会导致内部不一致的动态）。
+- `set_state(x)`：三层统一置 `x`——**整体注入**，用于统一接管值。完整快照注入保留三个不同阶段的历史，不将它们强行统一。
   用途：对齐完成 / 模式切换时把规划器同步到当前物理量，避免首帧从 0 渐变造成阶跃。
   （此接口由 cyclotron 侧补齐，等价 legacy `dsp_traj` 的 `ramp_target/filter1/filter2 = settled` 三行赋值。）
 
+`<planning/smooth_planner/core/contracts/state.hpp>` 的 State 包含 ramp_、filter_first_、filter_second_，默认均为零。
+get_state 返回真实三层状态的值副本；set_state(State) 分别恢复各层，原有 set_state(float) 保持统一注入语义。配置不包含在运行快照中。
+
 ## 继承的语义注意
 
-- `max_rate = 0` → Ramp 冻结（见 `ramp.md`），即整个规划器输出冻结在 `prev_`。
+- `max_rate = 0` → Ramp 层冻结（见 `ramp.md`）。统一初始化/注入后三层相同，输出保持该值；完整快照中的两级滤波状态若不同，仍会朝冻结的 Ramp 值演化。
 - `Tf = 0` → 两级 LPF 均直通，退化为纯 Ramp。
 - 无 dt 守卫，调用方保证 `dt > 0`。
 
@@ -64,6 +71,33 @@ contracts/stage_values.hpp 中 StageValues 的 ramp_、filter_first_、filter_se
 所有值由调用方计算或维护；函数只检查这些已提供数值的表示性，不验证候选确实源自所述计算，或初始状态确实等于组件内部状态。
 不能单靠这些函数保证真实 calc 故障拍不部分写入或状态回滚；原有 calc、reset、set_state 尚未接入，零配置语义保持。
 函数不改变输入，不钳位、不静默回退；不安全数学编译模式由复用的 signal 检查实现拒绝。
+
+## 受检调用入口
+
+`<planning/smooth_planner/solver/smooth_planner_solver.hpp>` 定义 `ctl::planning::smooth_planner::Solver`，内部仅持有一个 SmoothPlanner 作为持续运行状态。
+
+```cpp
+class Solver {
+public:
+    explicit Solver(float rate_max, float time_constant);
+    Result solve(float cmd, float dt);
+    ctl::signal::SignalError set_state(float value);
+    ctl::signal::SignalError set_state(const State &state);
+    void reset();
+    State get_state() const;
+    ctl::signal::SignalError configuration_error() const;
+};
+```
+
+- check/configuration.hpp 的 validate_configuration 组合 Ramp 与 LPF 的完整配置规则；速率和时间常数均须有限且非负。Solver 构造时缓存其错误，不替换非法配置，reset 不清除配置错误。
+- check/step.hpp 的 validate_step(rate_max, time_constant, value_command, dt, state_previous) 可独立调用，按配置 → 外部输入 → 全部既有状态 → dt → 运算安全的顺序检查；dt 必须有限且严格为正。
+- 单步检查复用 Ramp/LPF 的受检条件，并用原语在局部快照上计算 Ramp 与第一滤波的实际输出，作为下一层的检查输入；不要求调用方提供候选值，不改变输入快照。中间量保护及零配置语义遵循各原语契约。
+- solve 读取真实快照并完成单步检查，随后推进整个 SmoothPlanner 副本，验证实际输出与全部候选状态有限；成功才统一提交。失败返回对应 SignalError，value_ 为 NaN，三层运行状态全部保持。
+- 两种 set_state 都先拒绝配置错误，再检查所有待注入值有限；任何失败返回错误并保持全部状态，成功返回 none。reset 清零全部状态，get_state 返回实际快照。
+- solver/contracts/result.hpp 的 Result 包含 value_ 和 error_；默认 NaN 与 numerical_failure，仅 none 表示有效输出。
+
+原有 checks.hpp 与 StageValues 接口继续保留上述独立组合检查语义，Solver 使用新增的完整检查与真实 State 快照。
+受检输出复用已提交的 planner_step.csv 与原容差；状态复制、拒绝拍、恢复、零配置和短路边界性质见 tests/smooth_solver_test.cpp，变异验证见 tests/test_smooth_solver_mutations.py。
 
 ## 变更历史
 

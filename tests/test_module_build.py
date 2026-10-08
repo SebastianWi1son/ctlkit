@@ -227,6 +227,13 @@ int main() {
         == ctl::signal::SignalError::none ? 0 : 1;
 }
 """
+CONSUMERS["smooth_planner"] = CONSUMERS["smooth_planner"].replace(
+    "#include <planning/smooth_planner/core/smooth_planner.hpp>",
+    "#include <planning/smooth_planner/core/smooth_planner.hpp>\n#include <planning/smooth_planner/solver/smooth_planner_solver.hpp>")
+CONSUMERS["smooth_planner"] = CONSUMERS["smooth_planner"].replace(
+    "    (void)output;",
+    "    (void)output;\n    ctl::planning::smooth_planner::Solver solver(1.0f, 0.125f);\n"
+    "    if (solver.solve(0.5f, 0.125f).error_ != ctl::signal::SignalError::none) { return 1; }")
 CONSUMERS["trapezoid"] = """
 #include <planning/trapezoid/solver/solver.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>

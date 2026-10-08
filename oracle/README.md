@@ -288,3 +288,9 @@ LPF/Ramp 的受检入口使用已提交的 lpf_step/lpf_passthrough 与 ramp_rat
 生命周期回归以注入恒等式、复位零状态、故障拍状态不变和等历史等输入的恢复性质为依据；期望数值不由 core 推导。
 Ramp 零速率冻结与溢出短路边界按 binary32 最大有限值的精确加减构造。
 test_lpf_solver_mutations 验证六个单处缺陷，test_ramp_solver_mutations 验证八个单处缺陷；均验证入口独立包含和不安全数学模式拒绝。
+
+SmoothPlanner 新增受检入口复用 planner_step.csv 的独立输出与容差；精确 State 的注入/读取/复位使用复制与零状态恒等式，故障拍与恢复使用等历史等外部输入性质。
+滤波分母溢出输入由 maximum+maximum 的 binary32 边界构造，验证 Ramp 不会在拒绝拍部分前进；未从 core 生成期望值或容差。
+test_smooth_solver_mutations 验证 16 个实际编译成功的单处缺陷，包括配置组合、三层状态分类、错误优先级、提前推进、统一提交及快照注入；另验证独立包含和编译模式拒绝。
+另在临时目录中预设 core 返回 NaN 或候选第一滤波状态为 NaN，要求 Solver 拒绝并保留三层状态，再分别编译两个最终守卫缺陷并要求测试变红。
+故障夹具 smooth_solver_fault_test.cpp 仅由变异脚本针对这些预设故障编译，CMake 将它按 HEADER_FILE_ONLY 登记到测试目标以提供 IDE 上下文，不作为正常回归执行。
