@@ -4,7 +4,7 @@ generated: false
 ---
 # PID — 行为契约
 
-> 源码：`pid/pid.hpp`（类）+ `pid/pid_types.hpp`（配置/端口/观测类型）+ 实现按职责分布于 core/solver，见 [组织与声明约定](README.md#组织与声明约定)
+> 源码：`pid/solver/pid_solver.hpp`（控制器）、`pid/core/pid.hpp`（单拍计算）；契约分别位于 core/contracts 与 solver/contracts，旧根部头已移除。组织见 [组织与声明约定](README.md#组织与声明约定)
 > 血缘：lunokhod `control/wheel` → cyclotron `foc::algo::PID` → ctlkit `ctl::pid::PID`（库化时行为未变，M0 起按本文件演进）
 > 血缘：cyclotron `FOC_MATH_SPEC.md` §3.4（该文档已随本库独立而退役）；精确定义**以本文为准**
 
@@ -13,14 +13,44 @@ generated: false
 | 成员 | 说明 |
 |---|---|
 | `PID(const Config &)` | 配置一次注入并校验；构造后只有增益可通过 `set_gains` 改变 |
-| `CTL_NODISCARD float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
-| `void reset()` | 清全部运行时状态（含 `last_output_`）；不动 `cfg_`；配置仍非法时故障保持置位 |
+| `[[nodiscard]] float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
+| `[[nodiscard]] Result solve(command, measure, dt, const Ports *ports = nullptr)` | 与 calc 使用同一条计算路径；返回本拍错误和输出，见「受检结果与单拍内核」 |
+| `[[nodiscard]] Error configuration_error() const` | 检查当前配置，不改状态；set_gains 可修复构造时无效的增益，配置错误不永久缓存 |
+| `void reset()` | 清全部运行时状态（含上一输出）；不动配置；配置仍非法时故障保持置位 |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值钳位到 `i_range_`；非有限值或非法配置拒绝并置故障；区间关闭时不钳位 |
 | `void set_gains(const Gains &g)` | 在线改增益：全部有限时**成组替换**；否则整组拒绝并置故障；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
-| `CTL_NODISCARD bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
+| `[[nodiscard]] bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
 | `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
 | `Status status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
 | `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，只有 `reset()` 清 |
+
+## 受检结果与单拍内核
+
+PID::solve 是新增的受检入口；PID::calc 委托它并返回 Result::value_，既有数值路径保持。
+Result 的默认值为 value_=NaN、error_=numerical_failure，表示尚无可用结果。
+实际调用成功返回输出及 none；实际调用失败返回上一已接受输出及明确错误，同时置粘滞故障，保持全部运行历史和观测缓存。
+
+| Error | 触发条件 |
+|---|---|
+| none | 本拍完整候选已提交；input_fault 仍可能保留之前的故障 |
+| invalid_configuration | 当前配置不满足配置契约，优先于输入检查 |
+| invalid_input | command/measure 或启用的外部微分、前馈非有限 |
+| invalid_dt | 输入 dt 非有限；有限但越界的 dt 仍按既有策略替换为 1ms，并成功返回 none 与 dt_rejected 标志 |
+| numerical_failure | 已执行的数学中间量或候选结果无法有限表示 |
+
+Core::calc(configuration, previous, input) 是无持久状态的完整单拍内核。
+调用前提是配置已通过 check::validate_configuration，历史有限且符合相应限幅范围，输入有限、dt 为处理后的合法 PID 周期（1e-9 到 0.5，含端点）。
+StepInput 保存端口值的副本，外部微分在 solver 读取一次；core 不读取外部指针或替换 dt。
+History 保存下一拍需要的五项运行记忆，State 保持既有观测含义，InitialState 保持既有初始化用途。
+core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
+StepStatus 只含四个算法标志；CoreError 只定义 none 与 numerical_failure。
+Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
+solver/contracts 的 input.hpp 保存 Ports 与 InitialState，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError::numerical_failure 映射为 Error::numerical_failure，Core 不包含 solver 的契约头。
+Core 处理 P/I/D、前馈、积分策略、限幅、斜坡及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与候选提交。
+Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并四个算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
+Core::calc 按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值与变化率限制。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
+
+新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、有效配置修复和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
 ## 配置（`Config`，构造后仅增益可变）
 
@@ -66,7 +96,7 @@ calc、Ports、State、Status、InitialState 接口及原运算顺序保持；�
 
 ```
 ⓪ 配置/输入守卫：配置非法或 cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
-                 直接返回上一拍输出（`last_output_`；有限性判断统一使用 `std::isfinite`）
+                 直接返回上一拍输出（`history_.output_previous_`；有限性判断统一使用 `std::isfinite`）
      ⚠ 这一拍 `state()` / `status()` 也**保持上一拍内容不变**（含 `dt_rejected_`）——早退发生在写状态之前
 ① dt 守卫：dt < 1e-9 或 dt > 0.5（含 dt <= 0）→ dt := 0.001，并置 status().dt_rejected_
      （下界防 1/dt 溢出污染 D 状态；上界防垃圾 dt）
@@ -92,7 +122,7 @@ calc、Ports、State、Status、InitialState 接口及原运算顺序保持；�
      output = clamp(non_integral + integral, out_range)      # disabled → 直通
      output = ramp_candidate.calc(output, dt)                 # max_rate_out > 0 时；否则直接旁路
 ⑥ 全部候选通过数值校验后一起写回：积分、滤波、斜坡、error_prev、measure_prev、state/status
-⑦ 记录输出：last_output = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
+⑦ 记录输出：history.output_previous = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
 ```
 
 ## 条件积分（默认关闭）
@@ -139,9 +169,9 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 
 ## 状态与复位
 
-- 内部状态：`integral_`、`error_prev_`、`measure_prev_`、`last_output_`、`state_` / `status_` / `input_fault_`（观测缓存）、`d_filter_`（LPF）、`ramp_out_`（Ramp）；全部私有。
-- `reset()`：运行状态与观测缓存清零，故障由配置有效性重设；等价于相同配置的新对象；**不触碰** `cfg_`。
-- 注意：`reset()` 后 `measure_prev_ = 0`，若首拍 measure 非 0，D 项会出现一拍脉冲
+- PID 持有私有 `history_`，集中保存积分、上一误差、上一测量、D 滤波输出及上一输出；`state_` / `status_` 为观测缓存，`input_fault_` 为故障锁存。Core 按历史构造本拍局部 LPF/Ramp，不持有跨拍状态。
+- `reset()`：运行历史与观测缓存清零，故障由配置有效性重设；等价于相同配置的新对象；**不触碰**配置。
+- 注意：`reset()` 后测量历史为零，若首拍 measure 非 0，D 项会出现一拍脉冲
   （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时初始化测量历史或使用外部微分端口）。
 
 ## 完整状态初始化
@@ -276,7 +306,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 | 积分预限幅（而非只限输出） | 饱和期间限制积分增长（静态抗饱和） |
 | 输出斜坡在限幅之后 | 斜坡限"变化率"、限幅限"幅值"，顺序固定；饱和判定必须用在**斜坡前、限幅后**的量 |
 | dt 逐次传入（非构造固定 Ts） | 多环共用、变周期现实；守卫防除零/垃圾 dt |
-| 数值异常时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；代价是多存一个 `last_output_` |
+| 数值异常时返回**上一拍输出**（而非 0） | 对 FOC 安全：输出不跳变，不会把"非法输入"误传成"零电压"；上一输出保存在 History 中 |
 | `set_integral` 注入值钳位到 `i_range_` | 防"注入即 windup"；与内部预限幅语义一致（AC_PID 同款） |
 | 区间启用与端点分开表达 | 默认关闭，零端点是合法边界；显式 zero 与 unlimited 的含义分开，迁移见本契约 |
 | 斜坡语义不串层 | PID 的 `0 = 关闭` 与 `Ramp` 的 `0 = 冻结` 由 PID 在**计算时**旁路——`Ramp` 原语语义保持干净，PID 用户看到的仍是 `0 = 关闭` |

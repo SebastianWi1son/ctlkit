@@ -18,7 +18,7 @@ int main() {
 }
 """,
     "all": """
-#include <pid/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
 #include <signal/deadzone/core/deadzone.hpp>
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <version.hpp>
@@ -78,14 +78,18 @@ int main() {
 }
 """,
     "pid": """
-#include <pid/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
+#include <pid/core/pid.hpp>
 int main() {
     ctl::pid::PID controller(ctl::pid::Config{}.kp(1.0f));
     const bool initialized = controller.initialize(ctl::pid::InitialState{});
     const float output = controller.calc(0.5f, 0.0f, 0.125f);
+    const auto result = controller.solve(0.5f, 0.0f, 0.125f);
+    const auto candidate = ctl::pid::Core::calc(ctl::pid::Config{}.kp(1.0f),
+        ctl::pid::History{}, ctl::pid::StepInput{0.5f, 0.0f, 0.125f});
     (void)initialized;
     (void)output;
-    return 0;
+    return result.error_ == ctl::pid::Error::none && candidate.error_ == ctl::pid::CoreError::none ? 0 : 1;
 }
 """,
     "planning": """
@@ -153,8 +157,7 @@ def run(command):
 COMPONENT_SOURCES = {
     "common": set(), "shared": set(), "lpf": set(), "ramp": set(),
     "deadzone": set(), "signal_shared": set(), "smooth_planner": set(),
-    "pid": {"pid/core/terms.cpp", "pid/core/math.cpp", "pid/solver/pid.cpp",
-            "pid/solver/check/configuration.cpp"},
+    "pid": {"pid/core/pid.cpp", "pid/solver/pid_solver.cpp"},
     "trapezoid": {"planning/trapezoid/core/planner.cpp",
         "planning/trapezoid/core/plan/profile_construction.cpp",
         "planning/trapezoid/core/evaluate/phase_reference.cpp",

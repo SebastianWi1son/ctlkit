@@ -24,7 +24,7 @@
 #include <signal/ramp/core/ramp.hpp>
 #include <signal/deadzone/core/deadzone.hpp>
 #include <signal/shared/error.hpp>
-#include <pid/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
 #include <type_traits>
 
 static_assert(std::is_same_v<decltype(&ctl::signal::lpf::LPF::calc),
@@ -55,3 +55,17 @@ static_assert(std::is_same_v<decltype(&ctl::planning::smooth_planner::Solver::so
 #include <signal/deadzone/solver/deadzone_solver.hpp>
 static_assert(std::is_same_v<decltype(&ctl::signal::deadzone::Solver::solve),
     ctl::signal::deadzone::Result (ctl::signal::deadzone::Solver::*)(float) const>);
+
+#include <pid/core/pid.hpp>
+#include <pid/solver/pid_solver.hpp>
+static_assert(std::is_same_v<decltype(&ctl::pid::PID::solve),
+    ctl::pid::Result (ctl::pid::PID::*)(float, float, float, const ctl::pid::Ports *)>);
+static_assert(std::is_same_v<decltype(&ctl::pid::Core::calc),
+    ctl::pid::Candidate (*)(const ctl::pid::Config &, const ctl::pid::History &,
+                           const ctl::pid::StepInput &)>);
+
+static_assert(std::is_same_v<decltype(ctl::pid::Candidate{}.error_), ctl::pid::CoreError>);
+static_assert(std::is_same_v<decltype(ctl::pid::Result{}.error_), ctl::pid::Error>);
+
+static_assert(std::is_same_v<decltype(ctl::pid::Candidate{}.status_), ctl::pid::StepStatus>);
+static_assert(std::is_same_v<decltype(std::declval<const ctl::pid::PID &>().status()), ctl::pid::Status>);

@@ -73,9 +73,12 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ```text
 ctlkit/
 ├── common/                  # 全库基础设施与仅头 CMake 目标
-├── pid/                     # pid.hpp、pid_types.hpp 保留真实公开定义
-│   ├── core/                # terms.cpp 候选计算、math.cpp 基础数学
-│   └── solver/              # pid.cpp 编排与提交；check/configuration.cpp 配置检查
+├── pid/                     # 两个真实入口；契约分别归入 core 与 solver
+│   ├── core/                # pid.hpp/pid.cpp 单拍候选计算及输出限制；math/ 小型数学
+│   │   ├── terms/           # derivative.hpp、integral.hpp 内部微分与积分实现
+│   │   └── contracts/       # configuration、history、step：算法配置、历史与单拍契约
+│   └── solver/              # pid_solver.hpp、pid_solver.cpp 控制器编排；check/ 配置与输入检查
+│       └── contracts/       # input、error、result：端口/初始化、受检错误与公开交付
 ├── signal/                  # 按工具组件组织；保留模块构建
 │   ├── shared/              # 错误类型、基础输入检查与数学编译约束（仅头）
 │   ├── lpf/                 # core/lpf.hpp；solver/lpf_solver.hpp 与 check/contracts（仅头）
@@ -108,18 +111,16 @@ ctlkit/
 └── trash/                   # 带日期的旧文档归档
 ```
 
-公开头保留真实定义，不设置 inc/src、models 中间层或纯转发组件入口；PID 的既有公开头留在模块根，实现按职责进入 core/solver。
-core 保存算法及必要状态，solver 保存检查、策略和求解编排；PID 保留同一类，候选计算与编排仅在实现文件上分开。
-LPF/Ramp/SmoothPlanner 的受检 Solver、check/configuration.hpp 与 check/step.hpp、contracts/result.hpp 分工见对应契约；Deadzone 仍只有独立检查。SmoothPlanner 的真实 State 定义在 core/contracts，原有调用方提供的 StageValues 与独立组合检查保留兼容。
+公开头保留真实定义，不设置 inc/src、models 中间层或纯转发组件入口；实际入口、类型与内部实现职责统一见契约索引的「组织与声明约定」。
+core 保存算法及运行状态契约，solver 保存检查、策略和求解编排；PID 的无持久状态 Core 返回完整候选，控制器 PID 持有历史并提交候选。
+LPF/Ramp/SmoothPlanner/Deadzone 的受检 Solver、专属检查与结果契约分工见对应契约。SmoothPlanner 的真实 State 定义在 core/contracts，原有调用方提供的 StageValues 与独立组合检查保留兼容。
 短原语、契约及小型检查定义于头文件；PID 与复杂梯形计算保留实现文件。构建目标与命名空间统一以契约索引为准。
 组件头文件在 CMake 目标中的登记及 IDE 模型刷新约定见契约索引的「按需构建」。
 common 保存全库基础设施，模块 shared 保存同领域共用设施；原数值谓词头保留为数学设施与编译模式约束的包含入口，标准函数使用约定见契约索引。
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。
 梯形轨迹的 Planner 与 Solver 实现范围见契约索引的开发中说明。
-PID 的 calc_derivative、calc_integral_candidate 与 calc_output_candidate 统一返回成功/失败；各函数校验自己的候选，失败由 reject_tick 统一报告。
-calc 通过全部候选检查后提交滤波/斜坡与历史；积分候选不修改成员，滤波和斜坡推进副本。
-数值拒绝与完整初始化保证统一见 PID 契约。
+PID 的各计算阶段、候选提交、数值拒绝与完整初始化保证统一见 PID 契约。
 数值异常、区间配置/注入/初始化与前馈生命周期性质回归位于 `tests/pid_numeric_test.cpp`，CI 运行 `tests/test_pid_numeric_mutations.py` 验证单处缺陷与编译模式拒绝。
 
 ## 7. 规则放在哪里

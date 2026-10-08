@@ -10,6 +10,10 @@ add_executable(pid_numeric_test pid_numeric_test.cpp)
 target_link_libraries(pid_numeric_test PRIVATE ctlkit::pid)
 add_test(NAME pid_numeric COMMAND pid_numeric_test)
 
+add_executable(pid_solver_test pid_solver_test.cpp)
+target_link_libraries(pid_solver_test PRIVATE ctlkit::pid)
+add_test(NAME pid_solver COMMAND pid_solver_test)
+
 add_executable(trapezoid_state_test trapezoid_state_test.cpp trapezoid_header_probe.cpp)
 target_link_libraries(trapezoid_state_test PRIVATE ctlkit::planning)
 add_test(NAME trapezoid_state COMMAND trapezoid_state_test)

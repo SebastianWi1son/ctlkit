@@ -183,8 +183,8 @@ def selftest() -> int:
                 shutil.copy2(path, destination)
             legacy = down / "inc" / "foc" / "algo"
             legacy.mkdir(parents=True, exist_ok=True)
-            (legacy / "pid.hpp").write_text(
-                '// ctlkit-forwarder —— 转发到上游\n#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8")
+            (legacy / "pid_solver.hpp").write_text(
+                '// ctlkit-forwarder —— 转发到上游\n#pragma once\n#include "pid/solver/pid_solver.hpp"\n', encoding="utf-8")
             mutate(down, vend, legacy)
             rc, lines = compare(down, source, vendor_rel, quiet=True)
             if rc == expect_rc:
@@ -197,15 +197,15 @@ def selftest() -> int:
     print("downstream_diff.py 自测：")
     case("① 干净的 vendor + 转发头 → 通过", lambda d, v, l: None, 0)
     case("② vendor 里改一行 → 变红",
-         lambda d, v, l: (v / "pid/solver/pid.cpp").write_text(
-             (v / "pid/solver/pid.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
+         lambda d, v, l: (v / "pid/solver/pid_solver.cpp").write_text(
+             (v / "pid/solver/pid_solver.cpp").read_text(encoding="utf-8").replace("integral_", "integral_ ", 1), encoding="utf-8"), 1)
     case("③ vendor 缺一个文件 → 变红",
          lambda d, v, l: (v / "signal" / "ramp" / "core" / "ramp.hpp").unlink(), 1)
     case("④ 转发头去掉标记（旧副本嫌疑）→ 变红",
-         lambda d, v, l: (l / "pid.hpp").write_text(
-             '#pragma once\n#include "pid/pid.hpp"\n', encoding="utf-8"), 1)
+         lambda d, v, l: (l / "pid_solver.hpp").write_text(
+             '#pragma once\n#include "pid/solver/pid_solver.hpp"\n', encoding="utf-8"), 1)
     case("⑤ 标了转发头却没包含模块头 → 变红",
-         lambda d, v, l: (l / "pid.hpp").write_text(
+         lambda d, v, l: (l / "pid_solver.hpp").write_text(
              '// ctlkit-forwarder\n#pragma once\n', encoding="utf-8"), 1)
     case("⑥ 组件实现缺失 → 变红",
          lambda d, v, l: (v / "planning/smooth_planner/core/smooth_planner.hpp").unlink(), 1)
