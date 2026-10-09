@@ -320,16 +320,30 @@ math 调用方保证输入及中间结果有限、可表示，除法分母非零
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
 math 不做钳位或默认值回退。planner.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
 plan_trajectory 保留静止处理与轨迹组织，reference_at 保留终点保持、阶段定位与参考输出。
-plan/profile_construction.hpp/.cpp 保存 calculate_stop_residual、calculate_plan 与 construct_profile；
+plan/profile_construction.hpp/.cpp 保存 calculate_plan 与 construct_profile；
 construct_next_phase 在该实现的匿名 namespace 内衔接相邻阶段。
 evaluate/phase_reference.hpp/.cpp 保存 evaluate_phase_reference，供构造与求值共同使用。
 这些辅助使用内部 detail 作用域，不属于稳定公开接口；数值修正保持数学关系与公开计算签名，
 不承诺与修正前逐位相等。
 
+### 内部浮点数值机制
+
+core/math/numerics.hpp 是集中审阅的内部实现头，不依赖 Phase、约束契约、Solver 或运行状态。
+detail::numerics::span 与 rate_at 保存上述固定舍入步骤，math.hpp 的既有函数直接委托它们；
+detail::numerics::select_bounded_duration 保存有界可表示时长选择，安全前缀由 calculate_plan 的谓词定义。
+detail::numerics::residual 内部辅助保存乘积尾项与固定长度补偿展开；
+detail::calculate_stop_residual 的定义也集中于此，原符号及参数保持，profile_construction.hpp 继续包含其定义。
+实现均为仅头的 inline 函数或模板；它们不是新的稳定公开接口。
+补偿展开的三个辅助函数使用 gnu::noinline，在 GCC/Clang 上保留原有非内联调用，
+避免头文件提取后重复展开；该属性仅控制代码生成，不承担数值正确性保证。
+提取不改变公式、运算顺序、搜索上限、接受范围或失败交付，不增加 double、堆或持久状态。
+峰值与巡航余量判断、时长重分配和阶段衔接仍归 calculate_plan/construct_profile；
+输入与输出约束检查、时钟推进和成功提交仍归 Solver。数值机制不代替这些领域职责。
+
 ### 停止点残差与共同求解
 
 内部 detail::calculate_stop_residual(value_start, value_target, rate_initial, accel_max)
-位于 core/plan/profile_construction.hpp/.cpp，计算残差
+定义位于 core/math/numerics.hpp，计算残差
 D = accel_max·(value_target−value_start) − rate_initial·abs(rate_initial)/2。
 TwoDiff 保留跨度减法尾项，FMA 保留三个乘积的尾项，TwoSum 将它们累计为最多六个 float 的
 无堆分配展开，再返回 float 近似幅值。可接受算术域内保留精确残差的符号和零判定；不引入 double。

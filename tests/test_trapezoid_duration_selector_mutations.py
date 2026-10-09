@@ -5,8 +5,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = 'planning/trapezoid/core/plan/profile_construction.cpp'
+SOURCE = 'planning/trapezoid/core/math/numerics.hpp'
 OTHER_UNITS = [
+    'planning/trapezoid/core/plan/profile_construction.cpp',
     'planning/trapezoid/core/evaluate/phase_reference.cpp',
     'planning/trapezoid/core/planner.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',

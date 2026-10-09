@@ -346,7 +346,7 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 速度/加速度不使用容差，阶段共享端点精确比较，终点残余与阶段时间使用上述独立预算，完成后精确保持目标。
 固定 100 拍是独立测试期限：该输入的能量模型总时长小于 10 秒，0.1 秒步长足够覆盖；不是从被测实现估计的拍数。
 `trapezoid_replanning_test` 以预设目标和 dt 序列验证 100 个场景的严格限幅、无卡死与最终完成，不用被测输出构造输入。
-`trapezoid_duration_selector_test` 在内部实现接缝上验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不增加公开接口。
+`trapezoid_duration_selector_test` 直接包含内部 numerics.hpp 并链接正常梯形归档，验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不再包含实现 cpp，不增加公开接口。
 
 `test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红，CI 在 GCC/Clang C++17 下运行。
 另用 `test_trapezoid_rounding_checkpoint_mutation.py` 在支持 FMA 的 x86 GCC/LTO 配置中验证移除舍入检查点会被检出；这项硬件相关实验不是通用构建前提。

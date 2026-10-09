@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "planning/trapezoid/core/planner.cpp"
 HELPERS = ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"
 PHASE = ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"
+NUMERICS = ROOT / "planning/trapezoid/core/math/numerics.hpp"
 CHECK = ROOT / "planning/trapezoid/solver/check/braking_span.hpp"
 PLANNER = ROOT / "planning/trapezoid/solver/solve/target_decision.hpp"
 MUTATIONS = (
@@ -27,18 +28,18 @@ MUTATIONS = (
      "detail::calculate_stop_residual(start, request,\n        start_rate, constraints.max_accel_)",
      "constraints.max_accel_ * ((request - start) - start_rate * std::fabs(start_rate) / (2.0f * constraints.max_accel_))",
      "state"),
-    ("residual span tail sign", HELPERS, "+ (start_virtual - value_start)",
+    ("residual span tail sign", NUMERICS, "+ (start_virtual - value_start)",
      "- (start_virtual - value_start)", "residual"),
-    ("residual half rate", HELPERS, "0.5f * rate_initial", "rate_initial", "residual"),
-    ("residual signed magnitude", HELPERS, "-half_rate, std::fabs(rate_initial)", "-half_rate, rate_initial", "residual"),
-    ("residual product tail lost", HELPERS, "std::fma(first, second, -product_hi)",
+    ("residual half rate", NUMERICS, "0.5f * rate_initial", "rate_initial", "residual"),
+    ("residual signed magnitude", NUMERICS, "-half_rate, std::fabs(rate_initial)", "-half_rate, rate_initial", "residual"),
+    ("residual product tail lost", NUMERICS, "std::fma(first, second, -product_hi)",
      "0.0f * std::fma(first, second, -product_hi)", "residual"),
-    ("residual fused product lost", HELPERS, "std::fma(first, second, -product_hi)",
+    ("residual fused product lost", NUMERICS, "std::fma(first, second, -product_hi)",
      "first * second - product_hi", "residual"),
-    ("residual span tail lost", HELPERS, "accel_max, span_lo)", "accel_max, 0.0f * span_lo)", "residual"),
-    ("residual expansion error lost", HELPERS, "(sum - sum_virtual) + (terms[i] - term_virtual)",
+    ("residual span tail lost", NUMERICS, "accel_max, span_lo)", "accel_max, 0.0f * span_lo)", "residual"),
+    ("residual expansion error lost", NUMERICS, "(sum - sum_virtual) + (terms[i] - term_virtual)",
      "0.0f * ((sum - sum_virtual) + (terms[i] - term_virtual))", "residual"),
-    ("residual stop sign", HELPERS, "-half_rate, std::fabs(rate_initial)", "half_rate, std::fabs(rate_initial)", "residual"),
+    ("residual stop sign", NUMERICS, "-half_rate, std::fabs(rate_initial)", "half_rate, std::fabs(rate_initial)", "residual"),
     ("planner discards residual repair", CORE, "detail::calculate_plan(start, target, start_rate, constrains)",
      "detail::calculate_plan(start, target, 0.0f * start_rate, constrains)", "golden"),
     ("first reference loses initial state", CORE, "elapsed == 0.0f ? phase.phase_start_",
@@ -62,7 +63,7 @@ def main():
     parser.add_argument("--cxx", default="g++")
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
     args = parser.parse_args()
-    sources = {path: path.read_text() for path in (CORE, HELPERS, PHASE, CHECK, PLANNER)}
+    sources = {path: path.read_text() for path in (CORE, HELPERS, PHASE, CHECK, PLANNER, NUMERICS)}
     for name, path, before, _, _ in MUTATIONS:
         if sources[path].count(before) != 1:
             raise RuntimeError(f"Stale mutation anchor: {name}")

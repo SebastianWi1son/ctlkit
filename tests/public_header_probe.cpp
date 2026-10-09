@@ -3,6 +3,7 @@
 #include <planning/trapezoid/core/contracts/reference_state.hpp>
 #include <planning/trapezoid/core/evaluate/phase_reference.hpp>
 #include <planning/trapezoid/core/math/math.hpp>
+#include <planning/trapezoid/core/math/numerics.hpp>
 #include <planning/trapezoid/core/plan/profile_construction.hpp>
 #include <planning/trapezoid/core/planner.hpp>
 #include <planning/trapezoid/solver/check/braking_span.hpp>

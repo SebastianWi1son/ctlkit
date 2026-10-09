@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-MATH = 'planning/trapezoid/core/math/math.hpp'
+MATH = 'planning/trapezoid/core/math/numerics.hpp'
 UNITS = [
     'planning/trapezoid/core/planner.cpp',
     'planning/trapezoid/core/plan/profile_construction.cpp',
