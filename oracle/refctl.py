@@ -176,11 +176,11 @@ class PID:
 
     def __init__(self, kp, ki, kd, out_range=None, i_range=None, thresh_i_sep=0.0,
                  max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64,
-                 conditional_integration=False, thresh_i_resume=0.0, i_sep_hysteresis=False):
+                 conditional_integration=False, thresh_i_resume=0.0, i_sep_hysteresis=False, back_calculation_Tt=0.0):
         self.dtype = dtype
         for name, value in zip(
-                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out", "thresh_i_resume"),
-                (kp, ki, kd, thresh_i_sep, max_rate_out, thresh_i_resume)):
+                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out", "thresh_i_resume", "back_calculation_Tt"),
+                (kp, ki, kd, thresh_i_sep, max_rate_out, thresh_i_resume, back_calculation_Tt)):
             setattr(self, name, dtype(value))
         def interval(value):
             enabled, lower, upper = value if value is not None else (False, 0, 0)
@@ -198,13 +198,13 @@ class PID:
                            for enabled, low, high in (self.out_range, self.i_range))
         return ranges_valid and all(is_finite(v) for v in (
             self.kp, self.ki, self.kd, self.thresh_i_sep,
-            self.max_rate_out, self.d_filter.Tf, self.thresh_i_resume)) and self.d_filter.Tf >= 0 \
-            and self.thresh_i_resume >= 0 and (not self.i_sep_hysteresis or self.thresh_i_resume < self.thresh_i_sep)
+            self.max_rate_out, self.d_filter.Tf, self.thresh_i_resume, self.back_calculation_Tt)) and self.d_filter.Tf >= 0 \
+            and self.back_calculation_Tt >= 0 and self.thresh_i_resume >= 0 and (not self.i_sep_hysteresis or self.thresh_i_resume < self.thresh_i_sep)
 
     def reset(self):
         d = self.dtype
         self.integral = self.error_prev = self.measure_prev = self.last_output = d(0)
-        self.error = self.p_term = self.d_term = self.ff_term = d(0)
+        self.error = self.p_term = self.d_term = self.ff_term = self.i_term = d(0)
         self.d_filter.reset()
         self.ramp_out.reset()
         self.out_saturated = self.i_saturated = self.i_frozen = False
@@ -240,6 +240,7 @@ class PID:
             return False
         self.error_prev, self.measure_prev = error, measure
         self.integral, self.last_output = i, out
+        self.i_term = i
         self.d_filter.set_state(filtered)
         self.ramp_out.set_state(out)
         self.error, self.p_term, self.d_term = error, proportional, filtered
@@ -325,9 +326,19 @@ class PID:
             output = high if limited > high else low if limited < low else limited
         self._require_finite(output)
 
+        integral_next = integral
+        if self.back_calculation_Tt > 0 and output != request:
+            difference = d(output - request)
+            denominator = d(self.back_calculation_Tt + dt)
+            alpha_feedback = d(dt / denominator)
+            correction = d(alpha_feedback * difference)
+            candidate_feedback = d(integral + correction)
+            self._require_finite(difference, denominator, alpha_feedback, correction, candidate_feedback)
+            integral_next = d(clamp(candidate_feedback, self.i_range))
+        self.i_term = integral
         self.error, self.p_term, self.d_term = error, p_term, filtered
         self.ff_term = feedforward
-        self.integral, self.last_output = integral, output
+        self.integral, self.last_output = integral_next, output
         self.error_prev, self.measure_prev = error, measure
         self.d_filter.prev, self.ramp_out.prev = filtered, output
         self.out_saturated = bool(limited != request)

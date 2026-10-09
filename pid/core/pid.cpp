@@ -58,11 +58,15 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
 
     detail::IntegralResult integral;
     if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) { return candidate; }
+    const float output_requested = non_integral + integral.value_;
     float output;
-    if (!calc_output(configuration, previous, input, non_integral + integral.value_,
+    if (!calc_output(configuration, previous, input, output_requested,
                      output, candidate.status_.out_saturated_)) { return candidate; }
 
-    candidate.history_ = {integral.value_, error, input.measure_, term_derivative, output, integral.is_frozen_};
+    float integral_next;
+    if (!detail::calc_integral_feedback(configuration, input, output_requested,
+                                       output, integral.value_, integral_next)) { return candidate; }
+    candidate.history_ = {integral_next, error, input.measure_, term_derivative, output, integral.is_frozen_};
     candidate.observation_ = {
         error, term_proportional, term_derivative, integral.value_, output, input.feedforward_
     };

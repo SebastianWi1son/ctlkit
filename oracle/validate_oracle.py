@@ -313,6 +313,9 @@ def validate_conditional_integration():
             if case["component"] == "pid_feedforward":
                 values.append(ff)
             exact.append(values + [clipped_output, clipped_i, frozen, rejected, blocked])
+            if config.get("back_calculation_Tt", 0) > 0:
+                weight = period / (Fr(str(config["back_calculation_Tt"])) + period)
+                integral = bound(integral + weight*(output - request), config, "i")
 
         expected = [[float(value) for value in row] for row in exact]
         numeric = 6 if case["component"] == "pid_feedforward" else 5

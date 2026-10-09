@@ -408,6 +408,23 @@ def build_cases():
                 for index, error in enumerate(errors)]
         feedforward("pid_hysteresis_" + name, config, rows)
 
+    # Backward-Euler integral feedback: exact dyadic gain dt/(Tt+dt)=1/2.
+    errors_bc = [2, 2, 2, 0.5, 0.5, 0, 0, -0.5, -2, -2, -0.5, 0]
+    base_bc = dict(kp=2, ki=4, limit_out=1, back_calculation_Tt=0.125)
+    for name, config, sign, seed in (
+            ("positive", base_bc, 1, None), ("negative", base_bc, -1, None),
+            ("disabled", {**base_bc, "back_calculation_Tt": 0}, 1, None),
+            ("conditional", {**base_bc, "conditional_integration": 1}, 1, None),
+            ("separation", {**base_bc, "thresh_i_sep": 0.5}, 1, None),
+            ("hysteresis", {**base_bc, "thresh_i_sep": 1, "thresh_i_resume": 0.75, "i_sep_hysteresis": 1}, 1, None),
+            ("i_limit", {**base_bc, "limit_i": 0.5}, 1, None),
+            ("ramp", {**base_bc, "max_rate_out": 2}, 1, None),
+            ("initialized", {**base_bc, "ki": 0, "kp": 0}, 1,
+             (0, 0, 4, 0, 1))):
+        rows = [(sign*error, 0, 0.125, 0, 0, 0, 0, 0.25 if name == "i_limit" else 0)
+                for error in errors_bc]
+        feedforward("pid_back_calculation_" + name, config, rows, seed)
+
     for case in cases:
         if not case["component"].startswith("pid"):
             continue
@@ -426,7 +443,8 @@ def make_pid(p, dtype):
                thresh_i_sep=p.get("thresh_i_sep", 0), max_rate_out=p.get("max_rate_out", 0),
                d_filter_Tf=p.get("d_filter_Tf", 0), dtype=dtype,
                conditional_integration=bool(p.get("conditional_integration", 0)),
-               thresh_i_resume=p.get("thresh_i_resume", 0), i_sep_hysteresis=bool(p.get("i_sep_hysteresis", 0)))
+               thresh_i_resume=p.get("thresh_i_resume", 0), i_sep_hysteresis=bool(p.get("i_sep_hysteresis", 0)),
+               back_calculation_Tt=p.get("back_calculation_Tt", 0))
 
 
 def run_case(case, dtype):
@@ -484,7 +502,7 @@ def run_pid_conditional(case, dtype):
                            measure_dot=derivative if use_derivative else None,
                            limit_pos=bool(pos), limit_neg=bool(neg), feedforward=ff)
         values = [float(output), float(inst.error), float(inst.p_term),
-                  float(inst.integral), float(inst.d_term)]
+                  float(inst.i_term), float(inst.d_term)]
         if case["component"] == "pid_feedforward":
             values.append(float(inst.ff_term))
         result.append(values + [

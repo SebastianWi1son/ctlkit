@@ -2,7 +2,7 @@
 # case: lpf_passthrough
 # component: lpf
 # oracle: oracle/refctl.py
-# oracle-sha256: 7321bdb95970
+# oracle-sha256: f5b2a1f02852
 # params: Tf=0.0
 # tol: 2e-06
 # dev: 0.0

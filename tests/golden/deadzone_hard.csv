@@ -2,7 +2,7 @@
 # case: deadzone_hard
 # component: deadzone
 # oracle: oracle/refctl.py
-# oracle-sha256: 7321bdb95970
+# oracle-sha256: f5b2a1f02852
 # params: range=0.5 soft=0.0
 # tol: 1.5814697269177713e-06
 # dev: 4.768371586472142e-08

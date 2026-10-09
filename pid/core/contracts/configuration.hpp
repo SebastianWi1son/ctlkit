@@ -33,6 +33,7 @@ struct Tunings {
     bool conditional_integration_ = false; // Reject increments into a limited output direction.
     float thresh_i_resume_ = 0.0f;
     bool i_sep_hysteresis_ = false;
+    float back_calculation_Tt_ = 0.0f; // Seconds; zero disables feedback correction.
 };
 
 struct Config {
@@ -83,6 +84,7 @@ struct Config {
     Config &conditional_integration(bool v) { tunings_.conditional_integration_ = v; return *this; }
     Config &thresh_i_resume(float v) { tunings_.thresh_i_resume_ = v; return *this; }
     Config &i_sep_hysteresis(bool enabled) { tunings_.i_sep_hysteresis_ = enabled; return *this; }
+    Config &back_calculation_Tt(float v) { tunings_.back_calculation_Tt_ = v; return *this; }
 };
 
 }

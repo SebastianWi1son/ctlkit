@@ -142,3 +142,7 @@ add_test(NAME trapezoid_duration_selector COMMAND trapezoid_duration_selector_te
 add_executable(trapezoid_replanning_test trapezoid_replanning_test.cpp)
 target_link_libraries(trapezoid_replanning_test PRIVATE ctlkit::trapezoid)
 add_test(NAME trapezoid_replanning COMMAND trapezoid_replanning_test)
+
+add_executable(pid_back_calculation_test pid_back_calculation_test.cpp)
+target_link_libraries(pid_back_calculation_test PRIVATE ctlkit::pid)
+add_test(NAME pid_back_calculation COMMAND pid_back_calculation_test)
