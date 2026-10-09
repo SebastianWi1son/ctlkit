@@ -47,8 +47,8 @@ MUTATIONS = (
      "previous.duration_ == 0.0f ? ReferenceState{}", "residual"),
     ("triangle loses return peak", HELPERS, "std::sqrt(rate_peak_square)",
      "0.0f * std::sqrt(rate_peak_square)", "golden"),
-    ("cruise division replaced", HELPERS, "(cruise_square / rate_max) / accel_max",
-     "(cruise_square * rate_max) / accel_max", "golden"),
+    ("cruise division replaced", HELPERS, "(cruise_square_actual / rate_peak) / accel_max",
+     "(cruise_square_actual * rate_peak) / accel_max", "golden"),
 )
 
 

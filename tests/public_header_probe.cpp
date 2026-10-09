@@ -16,7 +16,7 @@
 #include <planning/trapezoid/solver/contracts/policy.hpp>
 #include <planning/trapezoid/solver/contracts/result.hpp>
 #include <planning/trapezoid/solver/solve/target_decision.hpp>
-#include <planning/trapezoid/solver/solver.hpp>
+#include <planning/trapezoid/solver/trapezoid_solver.hpp>
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/smooth_planner/solver/check/checks.hpp>
 #include <planning/smooth_planner/solver/contracts/stage_values.hpp>

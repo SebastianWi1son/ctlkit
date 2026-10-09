@@ -1,9 +1,10 @@
 #pragma once
 
 #include "planning/trapezoid/core/contracts/constraints.hpp"
+#include "planning/trapezoid/solver/contracts/policy.hpp"
 #include "planning/trapezoid/solver/contracts/error.hpp"
-
 #include "planning/shared/numeric_predicates.hpp"
+
 #include <cmath>
 
 #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
@@ -20,4 +21,10 @@ namespace ctl::planning::trapezoid::check {
     return SolverError::none;
 }
 
-} // namespace ctl::planning::trapezoid::check
+[[nodiscard]] inline SolverError validate_policy(BrakingPolicy policy) {
+    if (policy != BrakingPolicy::cross_and_return
+        && policy != BrakingPolicy::bypass) { return SolverError::invalid_policy; }
+    return SolverError::none;
+}
+
+}

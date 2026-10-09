@@ -6,6 +6,8 @@ add_library(ctl_trapezoid STATIC
     core/planner.cpp
     core/plan/profile_construction.cpp
     core/evaluate/phase_reference.cpp
+    solver/trapezoid_solver.cpp
+    solver/solve/plan.cpp
     solver/check/evaluate_numerics.cpp
     solver/check/plan_timing.cpp
     solver/check/plan_numerics.cpp

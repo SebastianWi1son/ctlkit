@@ -10,6 +10,7 @@ enum class SolverError {
     invalid_target,
     invalid_dt,
     numerical_failure,
+    invalid_policy,
 };
 
-} // namespace ctl::planning::trapezoid
+}

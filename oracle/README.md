@@ -180,7 +180,7 @@ CI 的 `test_golden_cli.py` 使用已提交向量及其损坏变体看守格式�
 公式契约见 [契约索引](../docs/public/spec/README.md#算法与基础公式)。
 validate_kinematic_math 借 Fraction 逐项核对 float32/float64；固定输入、所有中间量及结果
 均为精确可表示的二进制有理数，dev=0，使用 tol=0。输入不由 C++ 或 oracle 输出生成。
-黄金读取器拒绝未知/非整数操作编号和零分母；该向量只验证公式，完整在线规划器尚未验收。
+黄金读取器拒绝未知/非整数操作编号和零分母；该向量只验证公式；在线验收另见下方“梯形在线 Solver”。
 
 2026-10-06：基础公式黄金回归在临时头文件副本验证六个单处变异，覆盖两个 span 时间公式、
 rate 变化 span、rate_at 和两个 duration；所有缺陷实际编译成功后均由零容差黄金回归检出。
@@ -237,7 +237,7 @@ test_trapezoid_plan_timing_mutations 验证 9 个实际编译成功的共享求�
 参考求值中间量检查见 [对应契约](../docs/public/spec/README.md#参考求值中间量检查)。
 trapezoid_evaluate_numerics_test 使用固定参考与时间，以零恒等式、二进制指数范围判定各运算是否可表示，无近似数值容差。
 独立结构夹具覆盖三段选择、边界/局部时间、跳过零阶段、未使用阶段和终点保持；极值测试覆盖输入异常、乘法/最终值/最终 rate 溢出、相消与允许的次正规数舍入，并比较输入字节不变性。
-test_trapezoid_evaluate_numerics_mutations 验证 11 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
+test_trapezoid_evaluate_numerics_mutations 验证 14 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择，新增 output 成功交付、终点交付及 signed zero 保持；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
 
 Signal 独立检查见 [对应契约](../docs/public/spec/README.md#signal-独立检查)。
 signal_checks_test 使用 13 个独立 IEEE-754 分类输入，逐项检查配置/输入/状态/dt/输出的精确错误类别，不比较近似数值，无容差。
@@ -314,3 +314,39 @@ test_smoke_mutations 编译 10 个单处缺陷，验证积分系数、微分符�
 数值失败夹具以 binary32 最大有限值乘 2 必然溢出为依据；P=1×1 且 I/D/FF 为零的接受夹具使用不可再分解的解析恒等式，所有性质比较零容差。
 `tests/test_pid_numeric_mutations.py` 在真实 .cpp 或对应 include 路径的临时头副本注入缺陷；数值、区间、前馈、候选提交及受检错误分类必须在运行时被检测，编译失败不算检测。
 旧冒烟变异同步指向新内核和编排实现，独立头包含与单模块消费覆盖真实 Core/PID 入口及两层职责契约；旧根部头按用户要求移除。Core 三个内部计算阶段继续使用既有输入、独立期望和容差，公开 Status 由算法标志与 dt 判断合成。
+
+
+### 梯形在线 Solver
+
+2026-10-08：trapezoid_solver_test 将现有十组 prescribed_trapezoid 黄金轨迹重放到受检在线入口。
+跳过不属于合法 solve 调用的 t=0 样本，以固定相邻时间之差作为 dt，核对其余 122 拍的 value/rate/accel、完成标志、模式、原因及已提交状态。
+数值期望与容差仅取自已提交 CSV，继续使用 Fraction 验证的 tol=0；不修改 oracle 或既有向量。
+重规划的少量固定 dyadic 结果按匀加速度解析恒等式推导，注释给出全过程；其余错误恢复采用略过失败调用的历史等价性质，不把复制运行状态作为数值 oracle。
+
+性质回归覆盖未初始化与默认结果、初始化/重置、非法约束/策略/初态/目标/dt 的错误优先级、
+同目标继续与换目标重规划、正负零目标、同值非零 rate、正负旁路/制动边界、旁路恢复、
+终点保持、巨大 dt 封顶、时钟停滞、有限目标的残差溢出，以及拒绝后的参考和隐藏轨迹历史保持。
+输出上限以 nextafter 邻接值独立分类；不使用经验容差或被测输出生成后续输入。
+
+CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另以 11 类预定错误规划解/轨迹/参考验证：
+非有限三通道、rate/accel 越限、轨迹总时长不一致、构造阶段溢出、本次查询溢出、复用解无效及同目标求值错误均拒绝且可继续原轨迹。
+各故障再忽略对应检查结果，必须编译成功并由回归检出；同目标算术失败和输出越限另验证提前提交 live clock 的两个变异。链接替身仅用于错误分类和原子性，不作为数值 oracle。
+同时检查新增头独立包含及 unsafe math 模式拒绝；GCC/Clang C++17 均运行。
+验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
+
+
+### 普通非 dyadic 舍入与严格限幅回归
+
+`oracle/gen_trapezoid_rounding.py` 独立选择固定输入，以已有 Fraction 停止点分类、Decimal 能量模型及 gamma 运算预算生成
+`tests/golden/trapezoid_rounding/cases.csv`。默认 1,121 条轨迹、14,117 个采样：N17 正负方向、30 的限速、普通非 dyadic 配置、制动/三角形边界的相邻 float、固定种子尺度扫描。
+输入、阶段采样时刻及容差均不从 C++ 输出生成；`--extended --output <临时路径>` 扩展为一万余条，`--check` 必须与现存夹具逐字节相同。
+`oracle/gen_golden.py` 同时更新此夹具；CI 在重生成前运行 `--check` 独立比对，缺失或漂移不能被重生成掩盖。
+
+`trapezoid_rounding_test` 除黄金重放外，固定 initialize(0, 0.1)、solve(1, 0.1) 逐拍验证 N17；
+速度/加速度不使用容差，阶段共享端点精确比较，终点残余与阶段时间使用上述独立预算，完成后精确保持目标。
+固定 100 拍是独立测试期限：该输入的能量模型总时长小于 10 秒，0.1 秒步长足够覆盖；不是从被测实现估计的拍数。
+`trapezoid_replanning_test` 以预设目标和 dt 序列验证 100 个场景的严格限幅、无卡死与最终完成，不用被测输出构造输入。
+`trapezoid_duration_selector_test` 在内部实现接缝上验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不增加公开接口。
+
+`test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红，CI 在 GCC/Clang C++17 下运行。
+另用 `test_trapezoid_rounding_checkpoint_mutation.py` 在支持 FMA 的 x86 GCC/LTO 配置中验证移除舍入检查点会被检出；这项硬件相关实验不是通用构建前提。
