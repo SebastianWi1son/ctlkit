@@ -4,6 +4,7 @@
 #include "pid/solver/contracts/input.hpp"
 #include "pid/solver/contracts/period.hpp"
 #include "pid/solver/contracts/result.hpp"
+#include "pid/solver/contracts/snapshot.hpp"
 
 namespace ctl::pid {
 
@@ -21,6 +22,8 @@ public:
     void set_integral(float value);
     void set_gains(const Gains &gains);
     [[nodiscard]] bool initialize(const InitialState &initial);
+    [[nodiscard]] Snapshot snapshot() const;
+    [[nodiscard]] bool restore(const Snapshot &snapshot);
 
     const State &get_state() const { return state_; }
     Status status() const { return status_; }

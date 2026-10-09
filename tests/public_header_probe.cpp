@@ -1,3 +1,4 @@
+#include "pid/solver/contracts/snapshot.hpp"
 #include <planning/trapezoid/core/contracts/constraints.hpp>
 #include <planning/trapezoid/core/contracts/profile.hpp>
 #include <planning/trapezoid/core/contracts/reference_state.hpp>

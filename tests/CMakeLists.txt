@@ -150,3 +150,8 @@ add_test(NAME pid_back_calculation COMMAND pid_back_calculation_test)
 add_executable(pid_tracking_test pid_tracking_test.cpp)
 target_link_libraries(pid_tracking_test PRIVATE ctlkit::pid)
 add_test(NAME pid_tracking COMMAND pid_tracking_test)
+
+file(GLOB CTLKIT_PID_SNAPSHOT_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/golden/pid_snapshot/*.csv)
+add_executable(pid_snapshot_test pid_snapshot_test.cpp)
+target_link_libraries(pid_snapshot_test PRIVATE ctlkit::pid)
+add_test(NAME pid_snapshot COMMAND pid_snapshot_test ${CTLKIT_PID_SNAPSHOT_CSV})

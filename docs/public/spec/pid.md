@@ -21,9 +21,11 @@ generated: false
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值钳位到 `i_range_`；非有限值或非法配置拒绝并置故障；区间关闭时不钳位 |
 | `void set_gains(const Gains &g)` | 在线改增益：全部有限时**成组替换**；否则整组拒绝并置故障；只动 `gains_`（`tunings_` 里的滤波/斜坡常数构造期已固化，在线改需重建，不在本接口范围） |
 | `[[nodiscard]] bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
+| `[[nodiscard]] Snapshot snapshot() const` | 按值取得完整运行检查点；与 get_state 的观测缓存不同，见「完整运行快照」 |
+| `[[nodiscard]] bool restore(const Snapshot &)` | 校验并恢复完整检查点；失败保持原历史并置故障，成功采用快照中的故障锁存 |
 | `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
 | `Status status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
-| `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，只有 `reset()` 清 |
+| `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，`reset()` 按配置重设；`restore()` 采用快照锁存 |
 
 ## 受检结果与单拍内核
 
@@ -47,7 +49,7 @@ History 保存下一拍需要的五项数值记忆及上一已接受拍的分离
 core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
 StepStatus 包含原四个算法标志与 tracking_；CoreError 定义 none、numerical_failure、tracking_unreachable。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
-solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
+solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅、斜坡及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与候选提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
 Core::calc 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值与变化率限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用候选组装。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
@@ -99,6 +101,8 @@ Config::out_range 与 Config::i_range 各有三个重载，返回 Config & 并�
 calc、Ports、State、Status、InitialState 接口及原运算顺序保持；旧黄金配置明确迁移后轨迹和预算保持。
 
 ## 每拍计算（`calc(cmd, measure, dt)`）
+
+以下是跟踪关闭的正常路径；开启时按「持续实际输出跟踪」配平后共同提交候选。
 
 ```
 ⓪ 配置/输入守卫：配置非法或 cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
@@ -180,7 +184,7 @@ PID 不读取时钟，也不补算被拒绝的拍。使用内部测量差分时�
 
 中间区域保留前一状态；恰好等于冻结阈值时保留前一状态，等于恢复阈值时解除冻结。
 关闭时沿用单阈值规则：非正冻结阈值关闭分离，正阈值下仅绝对误差严格超过它时冻结。
-History::integral_frozen_ 保存上一成功拍的分离状态，完整候选成功后与全部历史一起提交；失败拍不改变它。
+History::integral_frozen_ 保存分离的跨拍记忆；正常控制的完整候选成功后与全部历史一起提交，失败拍不改变它，跟踪模式按下文保留。
 分离优先于条件积分，条件阻止不是分离冻结；冻结时仍检查未采用的积分候选，不能掩盖溢出。
 构造、reset、成功 initialize 从未冻结开始；set_integral、set_gains 和失败 initialize 保留分离记忆。
 数值、生命周期及变异验收见 [迟滞验证](../../../oracle/README.md#pid-积分分离迟滞验证)。
@@ -254,7 +258,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `status().dt_rejected_` | 最近成功拍的原始 dt 未采用，而使用配置的替代周期；拒绝拍通过 Result 上报错误，不覆盖此缓存 | 成功拍覆盖；失败保持 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
 | `status().tracking_` | 最近已接受拍处于实际输出跟踪模式；构造/reset/initialize 清除，失败保持 | 本拍瞬态 |
-| `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，只有 `reset()` 清 |
+| `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，`reset()` 按配置重设；`restore()` 采用快照锁存 |
 
 - 报告限幅钳位（`out_saturated_` / `i_saturated_`）、分离冻结（`i_frozen_`）、dt 兜底（`dt_rejected_`）与条件积分拒绝（`i_blocked_`）；
   **不报**输出斜坡（`tunings_.max_rate_out_`）—— 斜坡限的是变化率，是设计意图（roadmap D-3 的延伸：只报客观发生的事，不报设计意图）。
@@ -304,6 +308,32 @@ status 全清，分离冻结记忆清除，已有 input_fault 保留；配置保
 瞬态标志逐拍刷新。固定输入不依赖 PID 输出；等价历史精确比较，无数值容差。
 数值输出及 output_ 快照另由现有独立 oracle 黄金向量验证。
 条件积分的 pid_conditional 黄金序列同时验证完整数值快照与全部瞬态标志；期望值的 Fraction 验证与零容差依据见 [oracle 说明](../../../oracle/README.md)。
+
+## 完整运行快照
+
+Snapshot 是 solver/contracts/snapshot.hpp 中的按值检查点，不是序列化字节布局。
+version_ 默认 Snapshot::version_supported（当前为 1）；不支持的版本被拒绝。
+包含完整 Config、PeriodPolicy、History、State、Status 与 input_fault_；snapshot() 只复制，不改状态、不分配堆内存。
+History 包括用于下一拍的积分、误差/测量历史、D 滤波、实际/上一输出及分离冻结记忆。
+State 仍是最近输出的观测缓存；反算或 set_integral 后可以不同于 History；set_gains 后 P 缓存也可以不同于当前增益乘误差。
+这些差异必须原样保存，不通过重算观测或 initialize 代替完整恢复。
+
+restore 要求版本支持、快照配置与周期策略合法、全部历史及观测数值有限且属于相应范围。
+错误/微分/输出历史必须与相应观测缓存精确一致，冻结/条件阻止/饱和/跟踪与周期标志不得自相矛盾。
+不通过验证追认任意来源的内存；不验证无法从缓存推知的整个过去轨迹，也不强制 P/I/D/FF 之和等于输出。
+
+目标对象的 Limits、Tunings 与 PeriodPolicy 必须与快照完全相同；比较保留零的符号，不使用容差。
+Gains 是已有可变配置，恢复时采用快照增益；因此可以修复目标对象的非法增益，但不能改变其固定限幅、滤波或周期策略。
+成功一次复制配置、全部历史、观测和锁存，返回 true；不会重新计算、钳位或清除缓存。
+失败返回 false，只置粘滞故障，旧配置、历史和观测全部保持。
+成功恢复的 input_fault_ 可以为 true 或 false；这是显式历史恢复，与 initialize 保留当前锁存不同。
+
+浮点精度/编译模式和后续输入相同的前提下，可在同配置对象中恢复并继续相同逐拍轨迹；
+不包含外部采样时钟、端口指针、执行器状态或线程调度，也不提供跨线程/ISR 原子性。
+调用方在拍间或互斥区使用；重启/暂停后须自行建立符合周期策略的 dt 与测量时序。
+结构体填充、ABI、字节序不属于该检查点的传输契约；持久化须自行定义带版本的字段编码。
+Snapshot 声明字段保持本版本布局，未来语义/模式扩展须更新检查点版本与验证。
+独立恢复轨迹、注入缓存与拒绝规则见 [快照验证](../../../oracle/README.md#pid-完整运行快照验证)。
 
 ## 每拍端口（`Ports`，模块 5 · A1）
 

@@ -9,7 +9,7 @@ struct History {
     float measure_previous_ = 0.0f;
     float output_derivative_ = 0.0f;
     float output_previous_ = 0.0f;
-    bool integral_frozen_ = false; // Separation state of the last accepted step.
+    bool integral_frozen_ = false; // Separation memory; tracking steps preserve it.
 };
 
 
