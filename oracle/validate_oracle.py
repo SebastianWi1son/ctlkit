@@ -255,7 +255,7 @@ def validate_conditional_integration():
         return min(upper, max(lower, value))
 
     for case in build_cases():
-        if case["component"] not in ("pid_conditional", "pid_initialized", "pid_feedforward"):
+        if case["component"] not in ("pid_conditional", "pid_initialized", "pid_feedforward", "pid_tracking"):
             continue
         config = case["params"]
         p = {name: Fr(str(config.get(name, 0))) for name in
@@ -273,52 +273,59 @@ def validate_conditional_integration():
             rejected = period < Fr(1, 10**9) or period > Fr(1, 2)
             period = Fr(1, 1000) if rejected else period
             error = cmd - measure
-            ff = Fr(str(row[7])) if case["component"] == "pid_feedforward" else Fr(0)
+            ff = Fr(str(row[7])) if case["component"] in ("pid_feedforward", "pid_tracking") else Fr(0)
             proportional = p["kp"] * error
             raw_derivative = -p["kd"] * (derivative if row[4] else
                                          (measure - previous_measure) / period)
             alpha = period / (p["d_filter_Tf"] + period)
             filtered_d = alpha * raw_derivative + (1 - alpha) * filtered_d
-            increment = p["ki"] * period * (error + previous_error) / 2
-            raw_integral = integral + increment
-            if config.get("i_sep_hysteresis", False):
-                if separation_frozen:
-                    separation_frozen = abs(error) > Fr(str(config["thresh_i_resume"]))
-                else:
-                    separation_frozen = abs(error) > p["thresh_i_sep"]
-                frozen = separation_frozen
+            tracking = case["component"] == "pid_tracking" and bool(row[8])
+            if tracking:
+                output = Fr(str(row[9]))
+                integral = output - proportional - filtered_d - ff
+                frozen = blocked = clipped_i = clipped_output = False
             else:
-                frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
-            blocked = False
-            if config["conditional_integration"] and not frozen:
+                increment = p["ki"] * period * (error + previous_error) / 2
+                raw_integral = integral + increment
+                if config.get("i_sep_hysteresis", False):
+                    if separation_frozen:
+                        separation_frozen = abs(error) > Fr(str(config["thresh_i_resume"]))
+                    else:
+                        separation_frozen = abs(error) > p["thresh_i_sep"]
+                    frozen = separation_frozen
+                else:
+                    frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
+                blocked = False
+                if config["conditional_integration"] and not frozen:
+                    request = proportional + filtered_d + ff + integral
+                    directions = [bool(row[5]), bool(row[6])]
+                    if config["out_enabled"]:
+                        directions[0] |= request >= Fr(str(config["out_upper"]))
+                        directions[1] |= request <= Fr(str(config["out_lower"]))
+                    blocked = (increment > 0 and directions[0]) or (increment < 0 and directions[1])
+                clipped_i = False
+                if not frozen and not blocked:
+                    integral = bound(raw_integral, config, "i")
+                    clipped_i = integral != raw_integral
                 request = proportional + filtered_d + ff + integral
-                directions = [bool(row[5]), bool(row[6])]
-                if config["out_enabled"]:
-                    directions[0] |= request >= Fr(str(config["out_upper"]))
-                    directions[1] |= request <= Fr(str(config["out_lower"]))
-                blocked = (increment > 0 and directions[0]) or (increment < 0 and directions[1])
-            clipped_i = False
-            if not frozen and not blocked:
-                integral = bound(raw_integral, config, "i")
-                clipped_i = integral != raw_integral
-            request = proportional + filtered_d + ff + integral
-            output = bound(request, config, "out")
-            clipped_output = output != request
-            if p["max_rate_out"] > 0:
-                step = p["max_rate_out"] * period
-                output = min(ramp + step, max(ramp - step, output))
+                output = bound(request, config, "out")
+                clipped_output = output != request
+                if p["max_rate_out"] > 0:
+                    step = p["max_rate_out"] * period
+                    output = min(ramp + step, max(ramp - step, output))
             ramp = output
             previous_error, previous_measure = error, measure
             values = [output, error, proportional, integral, filtered_d]
-            if case["component"] == "pid_feedforward":
+            if case["component"] in ("pid_feedforward", "pid_tracking"):
                 values.append(ff)
-            exact.append(values + [clipped_output, clipped_i, frozen, rejected, blocked])
-            if config.get("back_calculation_Tt", 0) > 0:
+            exact.append(values + [clipped_output, clipped_i, frozen, rejected, blocked]
+                         + ([tracking] if case["component"] == "pid_tracking" else []))
+            if not tracking and config.get("back_calculation_Tt", 0) > 0:
                 weight = period / (Fr(str(config["back_calculation_Tt"])) + period)
                 integral = bound(integral + weight*(output - request), config, "i")
 
         expected = [[float(value) for value in row] for row in exact]
-        numeric = 6 if case["component"] == "pid_feedforward" else 5
+        numeric = 6 if case["component"] in ("pid_feedforward", "pid_tracking") else 5
         check(f"{case['name']} exact representation",
               all(Fr.from_float(float(value)) == value for row in exact for value in row[:numeric]))
         # Exact equality is warranted here: every tested state value is dyadic

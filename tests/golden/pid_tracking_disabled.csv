@@ -1,0 +1,13 @@
+# ctlkit-golden v1
+# case: pid_tracking_disabled
+# component: pid_tracking
+# oracle: oracle/refctl.py
+# oracle-sha256: 768202b3a1c3
+# params: conditional_integration=0 kp=1 ki=4 out_enabled=1 out_lower=-1 out_upper=1 i_enabled=0 i_lower=0 i_upper=0
+# tol: 1e-06
+# dev: 0.0
+# scale: 1.0
+# columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward tracking tracking_output expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked tracking_active
+0.5 0.0 0.125 0.0 0.0 0.0 0.0 0.0 0.0 7.0 0.625 0.5 0.5 0.125 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+0.25 0.0 0.125 0.0 0.0 0.0 0.0 0.0 0.0 -7.0 0.5625 0.25 0.25 0.3125 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+0.0 0.0 0.125 0.0 0.0 0.0 0.0 0.0 0.0 2.0 0.375 0.0 0.0 0.375 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0

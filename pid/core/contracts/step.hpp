@@ -21,6 +21,7 @@ struct StepStatus {
     bool i_saturated_ = false;
     bool i_frozen_ = false;
     bool i_blocked_ = false;
+    bool tracking_ = false;
 };
 
 struct StepInput {
@@ -32,11 +33,14 @@ struct StepInput {
     bool limit_pos_ = false;
     bool limit_neg_ = false;
     float feedforward_ = 0.0f;
+    bool tracking_ = false;
+    float tracking_output_ = 0.0f;
 };
 
 enum class CoreError {
     none,
     numerical_failure,
+    tracking_unreachable,
 };
 
 struct Candidate {

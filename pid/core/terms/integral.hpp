@@ -80,4 +80,16 @@ inline bool calc_integral_feedback(const Config &configuration, const StepInput 
     return true;
 }
 
+inline CoreError calc_tracking_integral(const Config &configuration, const StepInput &input,
+                                       float non_integral, float &integral) {
+    const float candidate = input.tracking_output_ - non_integral;
+    if (!std::isfinite(candidate)) { return CoreError::numerical_failure; }
+    if (detail::clamp_value(input.tracking_output_, configuration.limits_.out_range_) != input.tracking_output_
+        || detail::clamp_value(candidate, configuration.limits_.i_range_) != candidate) {
+        return CoreError::tracking_unreachable;
+    }
+    integral = candidate;
+    return CoreError::none;
+}
+
 }

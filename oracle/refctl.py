@@ -210,6 +210,7 @@ class PID:
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
         self.integral_frozen = False
+        self.tracking = False
         self.input_fault = not self.config_valid()
 
     def set_gains(self, kp, ki, kd):
@@ -248,6 +249,7 @@ class PID:
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
         self.integral_frozen = False
+        self.tracking = False
         return True
 
     @staticmethod
@@ -256,16 +258,16 @@ class PID:
             raise FloatingPointError("non-finite PID candidate")
 
     def calc(self, cmd, measure, dt, measure_dot=None, limit_pos=False, limit_neg=False,
-             feedforward=0.0):
+             feedforward=0.0, tracking=False, tracking_output=0.0):
         # Faults are explicit; a failed candidate never changes numerical history.
         try:
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                return self._calculate(cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward)
+                return self._calculate(cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward, tracking, tracking_output)
         except FloatingPointError:
             self.input_fault = True
             return self.last_output
 
-    def _calculate(self, cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward):
+    def _calculate(self, cmd, measure, dt, measure_dot, limit_pos, limit_neg, feedforward, tracking, tracking_output):
         d = self.dtype
         cmd, measure, dt = map(d, (cmd, measure, dt))
         if not self.config_valid():
@@ -276,6 +278,9 @@ class PID:
         if measure_dot is not None:
             measure_dot = d(measure_dot)
             self._require_finite(measure_dot)
+        tracking_output = d(tracking_output)
+        if tracking:
+            self._require_finite(tracking_output)
         rejected = bool(dt < d(1e-9) or dt > d(0.5))
         if rejected:
             dt = d(0.001)
@@ -298,53 +303,66 @@ class PID:
         contribution = pd if feedforward == 0 else d(pd + feedforward)
         self._require_finite(contribution)
 
-        error_sum = d(error + self.error_prev)
-        increment = d(d(d(self.ki * dt) * d(0.5)) * error_sum)
-        candidate = d(self.integral + increment)
-        self._require_finite(error_sum, increment, candidate)
-        threshold = self.thresh_i_resume if self.i_sep_hysteresis and self.integral_frozen else self.thresh_i_sep
-        frozen = bool(self.thresh_i_sep > 0 and abs(error) > threshold)
-        blocked = False
-        if not frozen and self.conditional_integration:
-            base = d(contribution + self.integral)
-            self._require_finite(base)
-            positive, negative = bool(limit_pos), bool(limit_neg)
-            enabled, lower, upper = self.out_range
-            if enabled:
-                positive |= bool(base >= upper)
-                negative |= bool(base <= lower)
-            blocked = bool((positive and increment > 0) or (negative and increment < 0))
-        integral = self.integral if frozen or blocked else d(clamp(candidate, self.i_range))
-        request = d(contribution + integral)
-        self._require_finite(request)
-        limited = d(clamp(request, self.out_range))
-        output = limited
-        if self.max_rate_out > 0:
-            step = d(self.max_rate_out * dt)
-            low, high = d(self.last_output - step), d(self.last_output + step)
-            self._require_finite(step, low, high)
-            output = high if limited > high else low if limited < low else limited
-        self._require_finite(output)
+        frozen = blocked = saturated_output = saturated_integral = False
+        if tracking:
+            integral = d(tracking_output - contribution)
+            self._require_finite(integral)
+            if clamp(tracking_output, self.out_range) != tracking_output or clamp(integral, self.i_range) != integral:
+                raise FloatingPointError("tracking output unreachable")
+            output = tracking_output
+            integral_next = integral
+        else:
+            error_sum = d(error + self.error_prev)
+            increment = d(d(d(self.ki * dt) * d(0.5)) * error_sum)
+            candidate = d(self.integral + increment)
+            self._require_finite(error_sum, increment, candidate)
+            threshold = self.thresh_i_resume if self.i_sep_hysteresis and self.integral_frozen else self.thresh_i_sep
+            frozen = bool(self.thresh_i_sep > 0 and abs(error) > threshold)
+            blocked = False
+            if not frozen and self.conditional_integration:
+                base = d(contribution + self.integral)
+                self._require_finite(base)
+                positive, negative = bool(limit_pos), bool(limit_neg)
+                enabled, lower, upper = self.out_range
+                if enabled:
+                    positive |= bool(base >= upper)
+                    negative |= bool(base <= lower)
+                blocked = bool((positive and increment > 0) or (negative and increment < 0))
+            integral = self.integral if frozen or blocked else d(clamp(candidate, self.i_range))
+            request = d(contribution + integral)
+            self._require_finite(request)
+            limited = d(clamp(request, self.out_range))
+            output = limited
+            if self.max_rate_out > 0:
+                step = d(self.max_rate_out * dt)
+                low, high = d(self.last_output - step), d(self.last_output + step)
+                self._require_finite(step, low, high)
+                output = high if limited > high else low if limited < low else limited
+            self._require_finite(output)
 
-        integral_next = integral
-        if self.back_calculation_Tt > 0 and output != request:
-            difference = d(output - request)
-            denominator = d(self.back_calculation_Tt + dt)
-            alpha_feedback = d(dt / denominator)
-            correction = d(alpha_feedback * difference)
-            candidate_feedback = d(integral + correction)
-            self._require_finite(difference, denominator, alpha_feedback, correction, candidate_feedback)
-            integral_next = d(clamp(candidate_feedback, self.i_range))
+            saturated_output = bool(limited != request)
+            saturated_integral = bool(not frozen and not blocked and integral != candidate)
+            integral_next = integral
+            if self.back_calculation_Tt > 0 and output != request:
+                difference = d(output - request)
+                denominator = d(self.back_calculation_Tt + dt)
+                alpha_feedback = d(dt / denominator)
+                correction = d(alpha_feedback * difference)
+                candidate_feedback = d(integral + correction)
+                self._require_finite(difference, denominator, alpha_feedback, correction, candidate_feedback)
+                integral_next = d(clamp(candidate_feedback, self.i_range))
         self.i_term = integral
         self.error, self.p_term, self.d_term = error, p_term, filtered
         self.ff_term = feedforward
         self.integral, self.last_output = integral_next, output
         self.error_prev, self.measure_prev = error, measure
         self.d_filter.prev, self.ramp_out.prev = filtered, output
-        self.out_saturated = bool(limited != request)
-        self.i_saturated = bool(not frozen and not blocked and integral != candidate)
+        self.out_saturated = saturated_output
+        self.i_saturated = saturated_integral
         self.i_frozen, self.dt_rejected, self.i_blocked = frozen, rejected, blocked
-        self.integral_frozen = frozen
+        if not tracking:
+            self.integral_frozen = frozen
+        self.tracking = bool(tracking)
         return output
 
 class SmoothPlanner:

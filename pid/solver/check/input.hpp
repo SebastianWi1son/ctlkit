@@ -22,6 +22,8 @@ namespace ctl::pid::check {
         input.limit_pos_ = ports->limit_pos_;
         input.limit_neg_ = ports->limit_neg_;
         input.feedforward_ = ports->feedforward_;
+        input.tracking_ = ports->tracking_;
+        if (input.tracking_) { input.tracking_output_ = ports->tracking_output_; }
     }
 
     return input;
@@ -32,6 +34,7 @@ namespace ctl::pid::check {
     if (!std::isfinite(input.dt_)) { return Error::invalid_dt; }
     if (input.has_meas_dot_ && !std::isfinite(input.meas_dot_)) { return Error::invalid_input; }
     if (!std::isfinite(input.feedforward_)) { return Error::invalid_input; }
+    if (input.tracking_ && !std::isfinite(input.tracking_output_)) { return Error::invalid_input; }
     return Error::none;
 }
 

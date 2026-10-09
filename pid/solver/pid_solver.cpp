@@ -39,6 +39,7 @@ Result PID::solve(float command, float measure, float dt, const Ports *ports) {
     input.dt_ = period.dt_;
 
     auto candidate = Core::calc(configuration_, history_, input);
+    if (candidate.error_ == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
     if (candidate.error_ != CoreError::none) { return reject_tick(Error::numerical_failure); }
 
     // 完整候选成功后，一起更新历史与观测。
@@ -46,7 +47,7 @@ Result PID::solve(float command, float measure, float dt, const Ports *ports) {
     state_ = candidate.observation_;
     status_ = {
         candidate.status_.out_saturated_, candidate.status_.i_saturated_,
-        candidate.status_.i_frozen_, period.substituted_, candidate.status_.i_blocked_
+        candidate.status_.i_frozen_, period.substituted_, candidate.status_.i_blocked_, candidate.status_.tracking_
     };
 
     return {state_.output_, Error::none};
