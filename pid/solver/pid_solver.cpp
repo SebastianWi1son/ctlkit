@@ -4,6 +4,7 @@
 #include "pid/solver/check/input.hpp"
 #include "pid/core/math/limits.hpp"
 #include "pid/solver/check/period.hpp"
+#include "pid/solver/check/snapshot.hpp"
 
 #include <cmath>
 
@@ -114,7 +115,24 @@ bool PID::initialize(const InitialState &initial) {
     };
     status_ = {};
 
-    // 成功初始化仍保留粘滞故障，只有 reset 按配置有效性重设。
+    // 成功初始化仍保留粘滞故障；reset 按配置有效性重设，restore 采用快照锁存。
+    return true;
+}
+
+Snapshot PID::snapshot() const {
+    return {Snapshot::version_supported, configuration_, period_policy_, history_, state_, status_, input_fault_};
+}
+
+bool PID::restore(const Snapshot &snapshot) {
+    if (!check::validate_snapshot(snapshot, configuration_, period_policy_)) {
+        input_fault_ = true;
+        return false;
+    }
+    configuration_ = snapshot.configuration_;
+    history_ = snapshot.history_;
+    state_ = snapshot.state_;
+    status_ = snapshot.status_;
+    input_fault_ = snapshot.input_fault_;
     return true;
 }
 

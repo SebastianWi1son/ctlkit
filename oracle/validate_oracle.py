@@ -243,7 +243,7 @@ def validate_zero_semantics():
 
 def validate_conditional_integration():
     """Exact arithmetic from the contract, independent of the float oracle."""
-    from gen_golden import build_cases, run_pid_conditional
+    from gen_golden import build_cases, run_pid_conditional, reference_snapshot_pairs, snapshot_cases
     from refctl import F32
 
     print("\n③++++ 条件积分/初始化完整状态 vs Fraction（可精确表示的固定输入）")
@@ -267,7 +267,11 @@ def validate_conditional_integration():
             previous_error, previous_measure, integral, filtered_d, ramp = (
                 Fr(str(config["initial_" + name])) for name in
                 ("error_prev", "measure_prev", "integral", "d_filter_output", "output"))
+        history_frozen = False
         exact = []
+        initial_values = [previous_error, p["kp"]*previous_error, filtered_d, integral, ramp, Fr(0)]
+        images = [[integral, previous_error, previous_measure, filtered_d, ramp, False]
+                  + initial_values + [False]*7]
         for row in case["rows"]:
             cmd, measure, period, derivative = map(lambda value: Fr(str(value)), row[:4])
             rejected = period < Fr(1, 10**9) or period > Fr(1, 2)
@@ -323,6 +327,12 @@ def validate_conditional_integration():
             if not tracking and config.get("back_calculation_Tt", 0) > 0:
                 weight = period / (Fr(str(config["back_calculation_Tt"])) + period)
                 integral = bound(integral + weight*(output - request), config, "i")
+            if not tracking:
+                history_frozen = frozen
+            images.append([integral, previous_error, previous_measure, filtered_d, output, history_frozen,
+                           error, proportional, filtered_d, values[3], output, ff,
+                           clipped_output, clipped_i, frozen, rejected, blocked, tracking, False])
+
 
         expected = [[float(value) for value in row] for row in exact]
         numeric = 6 if case["component"] in ("pid_feedforward", "pid_tracking") else 5
@@ -333,6 +343,14 @@ def validate_conditional_integration():
         for dtype in (F64, F32):
             actual = run_pid_conditional(case, dtype)
             check(f"{case['name']} {dtype.__name__}", actual == expected)
+
+        if case["name"] in {entry["name"] for entry in snapshot_cases()}:
+            for dtype in (F64, F32):
+                pairs = reference_snapshot_pairs(case, dtype)
+                check(f"{case['name']} snapshot images Fraction {dtype.__name__}",
+                      all([Fr.from_float(value) for value in pair[:19]] == images[index]
+                          and [Fr.from_float(value) for value in pair[29:]] == images[index+1]
+                          for index, pair in enumerate(pairs)))
 
 
 def validate_initialization_lifecycle():

@@ -535,6 +535,63 @@ def run_pid_conditional(case, dtype):
     return result
 
 
+def snapshot_cases():
+    names = {"pid_tracking_positive", "pid_tracking_negative", "pid_tracking_memory", "pid_tracking_dt_guard",
+             "pid_back_calculation_ramp", "pid_back_calculation_i_limit", "pid_hysteresis_filter", "pid_init_filter_ramp"}
+    selected = [case for case in build_cases() if case["name"] in names]
+    assert len(selected) == len(names)
+    return selected
+
+
+def snapshot_values(inst):
+    return list(map(float, (inst.integral, inst.error_prev, inst.measure_prev, inst.d_filter.prev,
+        inst.last_output, inst.integral_frozen, inst.error, inst.p_term, inst.d_term, inst.i_term,
+        inst.last_output, inst.ff_term, inst.out_saturated, inst.i_saturated, inst.i_frozen,
+        inst.dt_rejected, inst.i_blocked, inst.tracking, inst.input_fault)))
+
+
+def reference_snapshot_pairs(case, dtype):
+    p = case["params"]
+    inst = make_pid(p, dtype)
+    if "initial_output" in p:
+        assert inst.initialize(**{key: p["initial_" + key] for key in
+                                  ("error_prev", "measure_prev", "integral", "d_filter_output", "output")})
+    pairs = []
+    for row in case["rows"]:
+        data = list(row)
+        if case["component"] not in ("pid_feedforward", "pid_tracking"):
+            data.append(0)
+        if case["component"] != "pid_tracking":
+            data.extend((0, 0))
+        before = snapshot_values(inst)
+        inst.calc(data[0], data[1], data[2], measure_dot=data[3] if data[4] else None,
+                  limit_pos=bool(data[5]), limit_neg=bool(data[6]), feedforward=data[7],
+                  tracking=bool(data[8]), tracking_output=data[9])
+        assert not inst.input_fault
+        pairs.append(before + list(map(float, data)) + snapshot_values(inst))
+    return pairs
+
+
+def write_pid_snapshots(oracle_sha):
+    import math
+    directory = os.path.join(GOLDEN_DIR, "pid_snapshot")
+    os.makedirs(directory, exist_ok=True)
+    for case in snapshot_cases():
+        pairs64 = reference_snapshot_pairs(case, F64)
+        pairs32 = reference_snapshot_pairs(case, F32)
+        assert pairs32 == pairs64
+        assert all(math.copysign(1, a) == math.copysign(1, b)
+                   for left, right in zip(pairs32, pairs64) for a, b in zip(left, right) if a == b == 0)
+        path = os.path.join(directory, case["name"] + ".csv")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("# ctlkit-pid-snapshot v1\n# oracle: oracle/refctl.py\n")
+            file.write(f"# oracle-sha256: {oracle_sha}\n# params: {param_str(case['params'])}\n# tol: 0\n")
+            file.write("# columns: before[19] input[10] after[19]\n")
+            for pair in pairs64:
+                assert len(pair) == 48
+                file.write(" ".join(map(repr, pair)) + "\n")
+
+
 def main():
     oracle_sha = hashlib.sha256(open(os.path.join(HERE, "refctl.py"), "rb").read()).hexdigest()[:12]
     os.makedirs(GOLDEN_DIR, exist_ok=True)
@@ -623,6 +680,7 @@ def main():
         print(f"{case['name']:28s} {case['component']:15s} {len(case['rows']):4d} "
               f"{dev:13.3e} {scale:8.3f} {tol:10.3e}")
 
+    write_pid_snapshots(oracle_sha)
     print(f"\n✅ 已写入 {len(build_cases())} 个黄金向量 → {os.path.relpath(GOLDEN_DIR, ROOT)}/")
     import subprocess
     subprocess.run([sys.executable, os.path.join(HERE, "gen_trapezoid_rounding.py")], check=True)
