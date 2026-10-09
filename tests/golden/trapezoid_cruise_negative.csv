@@ -2,7 +2,7 @@
 # case: trapezoid_cruise_negative
 # component: trapezoid_core
 # oracle: oracle/refctl.py
-# oracle-sha256: 7321bdb95970
+# oracle-sha256: f5b2a1f02852
 # params: start=0 target=-8 start_rate=0 max_rate=2 max_accel=1 phase_accel=-1 t_accel=2 t_cruise=2 t_brake=2
 # tol: 0.0
 # dev: 0.0

@@ -54,6 +54,8 @@ jobs:
         run: python3 tests/test_smoke_mutations.py --cxx ${{ matrix.cxx }}
       - name: 数值保护变异与编译模式反例
         run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
+      - name: PID 反算抗饱和变异
+        run: python3 tests/test_pid_back_calculation_mutations.py --cxx ${{ matrix.cxx }}
       - name: PID 积分分离迟滞变异
         run: python3 tests/test_pid_hysteresis_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形核心与目标策略变异
