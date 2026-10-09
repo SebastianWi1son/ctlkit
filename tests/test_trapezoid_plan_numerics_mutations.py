@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = ROOT / "planning/trapezoid/solver/check"
-SOURCE = CHECK / "plan_numerics.cpp"
+SOURCE = CHECK / "plan_numerics.hpp"
 MUTATIONS = (
     ("target span finite", "!std::isfinite(span_target)", "false"),
     ("stationary path", "span_target == 0.0f && rate_initial == 0.0f", "false"),
@@ -51,8 +51,9 @@ def main():
         directory = Path(temporary)
         executable = directory / "probe"
 
-        def verify(name, unit, broken):
-            compiled = run(flags + [unit, ROOT / "tests/trapezoid_plan_numerics_test.cpp", "-o", executable])
+        def verify(name, broken):
+            compiled = run(flags[:1] + ["-I", directory] + flags[1:]
+                + [ROOT / "tests/trapezoid_plan_numerics_test.cpp", "-o", executable])
             if compiled.returncode:
                 raise RuntimeError(f"{name}: compilation failed, not detection\n{compiled.stderr}")
             result = run([executable])
@@ -61,17 +62,19 @@ def main():
                 raise RuntimeError(f"{name}: exit {result.returncode}, wanted {expected}\n{result.stdout}{result.stderr}")
             print(name + (": detected" if broken else ": passed"), flush=True)
 
-        verify("baseline", SOURCE, False)
+        verify("baseline", False)
         for name, before, after in MUTATIONS:
-            changed = directory / "mutated.cpp"
+            changed = directory / SOURCE.relative_to(ROOT)
+            changed.parent.mkdir(parents=True, exist_ok=True)
             changed.write_text(source.replace(before, after, 1))
-            verify(name, changed, True)
+            verify(name, True)
+            changed.unlink()
 
         for mode in ("-ffast-math", "-ffinite-math-only"):
-            compiled = run(flags + [mode, "-c", SOURCE, "-o", directory / "mode.o"])
+            compiled = run(flags + [mode, "-fsyntax-only", "-x", "c++", "-"], input=header)
             if compiled.returncode == 0 or "Trapezoid checks require finite-value checks" not in compiled.stderr:
                 raise RuntimeError(f"{mode} was not rejected by the guard\n{compiled.stderr}")
-            print(f"plan_numerics.cpp: {mode} rejected", flush=True)
+            print(f"plan_numerics.hpp: {mode} rejected", flush=True)
     return 0
 
 

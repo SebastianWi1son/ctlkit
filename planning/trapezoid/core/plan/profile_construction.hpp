@@ -1,5 +1,6 @@
 #pragma once
 
+#include "planning/trapezoid/core/math/numerics.hpp"
 #include "../contracts/constraints.hpp"
 #include "../contracts/profile.hpp"
 
@@ -16,10 +17,6 @@ struct PlanSolution {
     PhaseTiming timing_;
     bool numerics_valid_;
 };
-
-// Compensated stop-point residual. Unrepresentable arithmetic returns NaN.
-[[nodiscard]] float calculate_stop_residual(float value_start, float value_target,
-    float rate_initial, float accel_max);
 
 // Shared by the Planner and its numerical checks; no Solver dependency.
 [[nodiscard]] PlanSolution calculate_plan(float value_start, float value_target,

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "planning/trapezoid/core/math/numerics.hpp"
+
 namespace ctl::planning::trapezoid::math {
 
 struct RateChange {
@@ -14,12 +16,7 @@ struct RateChange {
 
 // Constant-acceleration span.
 [[nodiscard]] inline float span(float initial_rate, float accel, float elapsed) {
-    // Keep binary32 checkpoints across inlining/LTO and implicit FMA contraction.
-    // Construction and later queries must reproduce the same phase endpoint.
-    const volatile float span_rate = initial_rate * elapsed;
-    const volatile float rate_half_change = 0.5f * accel * elapsed;
-    const volatile float span_accel = rate_half_change * elapsed;
-    return span_rate + span_accel;
+    return detail::numerics::span(initial_rate, accel, elapsed);
 }
 
 // Signed acceleration must be nonzero.
@@ -29,8 +26,7 @@ struct RateChange {
 }
 
 [[nodiscard]] inline float rate_at(float initial_rate, float accel, float elapsed) {
-    const volatile float rate_change = accel * elapsed;
-    return initial_rate + rate_change;
+    return detail::numerics::rate_at(initial_rate, accel, elapsed);
 }
 
 // Constant rate must be nonzero.

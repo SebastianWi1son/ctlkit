@@ -335,6 +335,10 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
 
 
+check 层仅头后，数值检查变异在真实包含路径覆盖 hpp，使每个调用翻译单元使用同一变异定义；
+在线 Solver 的受检求值故障也通过测试目录中的头覆盖注入，保留实际数值计算，再交付固定故障结果。
+生产头不设置测试开关；原故障分类、拒绝保持与恢复等价验证继续保留。
+
 ### 普通非 dyadic 舍入与严格限幅回归
 
 `oracle/gen_trapezoid_rounding.py` 独立选择固定输入，以已有 Fraction 停止点分类、Decimal 能量模型及 gamma 运算预算生成
@@ -346,7 +350,7 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 速度/加速度不使用容差，阶段共享端点精确比较，终点残余与阶段时间使用上述独立预算，完成后精确保持目标。
 固定 100 拍是独立测试期限：该输入的能量模型总时长小于 10 秒，0.1 秒步长足够覆盖；不是从被测实现估计的拍数。
 `trapezoid_replanning_test` 以预设目标和 dt 序列验证 100 个场景的严格限幅、无卡死与最终完成，不用被测输出构造输入。
-`trapezoid_duration_selector_test` 在内部实现接缝上验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不增加公开接口。
+`trapezoid_duration_selector_test` 直接包含内部 numerics.hpp 并链接正常梯形归档，验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不再包含实现 cpp，不增加公开接口。
 
 `test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红，CI 在 GCC/Clang C++17 下运行。
 另用 `test_trapezoid_rounding_checkpoint_mutation.py` 在支持 FMA 的 x86 GCC/LTO 配置中验证移除舍入检查点会被检出；这项硬件相关实验不是通用构建前提。

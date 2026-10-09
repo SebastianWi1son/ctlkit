@@ -89,7 +89,8 @@ ctlkit/
 │   ├── smooth_planner/      # core/smooth_planner.hpp 与状态契约；solver/smooth_planner_solver.hpp（仅头）
 │   └── trapezoid/
 │       ├── core/            # contracts、plan、evaluate、math，入口 planner.hpp
-│       └── solver/          # contracts、check、solve；入口 trapezoid_solver.hpp，trapezoid_solver.cpp 保存 solve 与检查通过后提交的 advance_runtime
+│       │   └── math/        # math.hpp 基础公式；内部 numerics.hpp 集中浮点数值机制
+│       └── solver/          # contracts、check（全部仅头）、solve；入口 trapezoid_solver.hpp，trapezoid_solver.cpp 保存 solve 与检查通过后提交的 advance_runtime
 ├── version.hpp              # 版本唯一来源
 ├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量

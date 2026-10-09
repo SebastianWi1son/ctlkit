@@ -14,10 +14,7 @@ EVALUATE = 'planning/trapezoid/solver/check/evaluate.hpp'
 RESULT = 'planning/trapezoid/solver/contracts/result.hpp'
 CORE = 'planning/trapezoid/core/planner.cpp'
 UNITS = [CORE, 'planning/trapezoid/core/plan/profile_construction.cpp',
-         'planning/trapezoid/core/evaluate/phase_reference.cpp', SOLVER, PLAN,
-         'planning/trapezoid/solver/check/evaluate_numerics.cpp',
-         'planning/trapezoid/solver/check/plan_numerics.cpp',
-         'planning/trapezoid/solver/check/plan_timing.cpp']
+         'planning/trapezoid/core/evaluate/phase_reference.cpp', SOLVER, PLAN]
 HEADERS = ['planning/trapezoid/solver/trapezoid_solver.hpp',
            'planning/trapezoid/solver/solve/plan.hpp', TIME, CONFIG, EVALUATE, RESULT,
            'planning/trapezoid/solver/contracts/error.hpp']
@@ -69,6 +66,16 @@ def verify_faults(cxx):
     ]
     with tempfile.TemporaryDirectory(prefix='ctlkit_trapezoid_solver_faults_') as temporary:
         directory = Path(temporary)
+        # Shadow the real inline definition in every translation unit. Keep its
+        # arithmetic under a reference name, then inject only prescribed output.
+        evaluation = 'planning/trapezoid/solver/check/evaluate_numerics.hpp'
+        shadow = directory / evaluation
+        shadow.parent.mkdir(parents=True)
+        original_evaluation = (ROOT / evaluation).read_text()
+        shadow.write_text(original_evaluation.replace(
+            'validate_profile_evaluation_numerics(',
+            'validate_profile_evaluation_numerics_reference(')
+            + '\n#include "tests/trapezoid_solver_evaluation_fault.hpp"\n')
         for label, kind, source, guard in faults:
             original = (ROOT / source).read_text()
             if original.count(guard) != 1:
@@ -82,9 +89,9 @@ def verify_faults(cxx):
                 ineffective = re.sub(condition, f'(static_cast<void>({guard}), false)', original)
                 changed.write_text(ineffective if broken else original)
                 executable = directory / 'probe'
-                units = [changed if unit == source else ROOT / unit for unit in UNITS if unit not in (CORE, 'planning/trapezoid/core/plan/profile_construction.cpp', 'planning/trapezoid/solver/check/evaluate_numerics.cpp')]
+                units = [changed if unit == source else ROOT / unit for unit in UNITS if unit not in (CORE, 'planning/trapezoid/core/plan/profile_construction.cpp')]
                 flags = [cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
-                         f'-DFAULT_KIND={kind}', '-I', str(ROOT)]
+                         f'-DFAULT_KIND={kind}', '-I', str(directory), '-I', str(ROOT)]
                 result = subprocess.run(flags + list(map(str, units))
                     + [str(ROOT / 'tests/trapezoid_solver_fault_test.cpp'), '-o', str(executable)],
                     capture_output=True, text=True)

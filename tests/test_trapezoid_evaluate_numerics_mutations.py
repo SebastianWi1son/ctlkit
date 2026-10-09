@@ -1,8 +1,8 @@
 """Single-query selection and representability defects."""
 from check_mutation_support import verify_suite
 
-SOURCE = 'planning/trapezoid/solver/check/evaluate_numerics.cpp'
-MATH = 'planning/trapezoid/core/math/math.hpp'
+SOURCE = 'planning/trapezoid/solver/check/evaluate_numerics.hpp'
+MATH = 'planning/trapezoid/core/math/numerics.hpp'
 MUTATIONS = [
     ('elapsed validation', SOURCE, 'validate_elapsed(elapsed) != SolverError::none\n        ||', 'false\n        ||'),
     ('value overflow guard', SOURCE, '!std::isfinite(value_final)', 'std::isnan(value_final)'),

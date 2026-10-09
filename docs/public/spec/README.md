@@ -79,7 +79,7 @@ PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提�
 
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
 契约类型、模板、小型数学和检查优先头文件；LPF/Ramp/Deadzone 与短组合 SmoothPlanner 的原语和独立检查均为头文件实现，类内定义隐式 inline，自由函数显式 inline。
-PID 编排与候选计算、梯形构造及求值数值编排保留 cpp；梯形的小型配置、输入、结构与参考检查、制动判断及单次目标决策定义在各自头文件。
+PID 编排与候选计算、梯形规划构造与在线编排保留 cpp；梯形 solver/check 全部仅头，配置、输入、结构、参考与规划数值检查、制动判断及单次目标决策定义在各自头文件。
 完整受检入口见 [LPF 契约](lpf.md#受检调用入口)、[Ramp 契约](ramp.md#受检调用入口)、[SmoothPlanner 契约](smooth_planner.md#受检调用入口) 与 [Deadzone 契约](deadzone.md#受检入口)。
 PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅推进状态而丢弃输出，Deadzone 的既有 calc 声明同样保留。此轮不为了声明对称新增调用警告。
 
@@ -158,8 +158,8 @@ core 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口�
 | core/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/trapezoid_solver.hpp` | RateTrapezoidSolver 的受检在线入口；trapezoid_solver.cpp 保存 solve 主流程与运行状态编排 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及 SolverResult |
-| solver/check | configuration.hpp 保存 validate_constraints 与 validate_policy；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed、validate_reference 与 validate_reference_limits；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次受检求值，可同时交付已检查的参考值；在线 Solver 串联这些检查 |
-| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 检查规划基础量；validate_plan_timing_numerics 保留独立时长检查入口，在线候选直接复用 calculate_plan 的有效性与时长，纯算法 Planner 保持原前提 |
+| solver/check | configuration.hpp 保存 validate_constraints 与 validate_policy；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed、validate_reference 与 validate_reference_limits；evaluate_numerics.hpp 保存阶段/轨迹单次受检求值，可同时交付已检查的参考值；在线 Solver 串联这些检查 |
+| solver/check/plan_numerics.hpp | validate_plan_base_numerics 检查规划基础量；validate_plan_timing_numerics 保留独立时长检查入口，在线候选直接复用 calculate_plan 的有效性与时长，纯算法 Planner 保持原前提 |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.hpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.hpp`，两者为 inline 头文件定义。
@@ -225,7 +225,9 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 
 `check::validate_profile_evaluation_numerics(profile, elapsed)` 要求 profile 已通过结构检查，自行校验 elapsed，
 按 reference_at 同样的严格阶段边界及时间减法选段，再调用单段检查；到达/超过总时长只使用已通过结构检查的 target，不检查未求值阶段。
-两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和实现位于 solver/check/evaluate_numerics.hpp/.cpp。
+两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和 inline 实现位于 solver/check/evaluate_numerics.hpp。
+solver/check 不再生成编译单元；所有自由函数显式 inline，公开函数签名、错误类别、检查顺序和成功写入规则保持。
+规划时长检查仍调用 cpp 中的共同求解，纯头文件检查不代表整个梯形模块仅头。
 内部检查入口增加可选 ReferenceState *output，原两参数用法继续可用。非空 output 仅在成功时写入与 reference_at 相同的参考；阶段局部时间为零时保留起点位模式，终点交付 target 与零导数。失败不写 output；在线 Solver 使用该交付，避免检查后重复求值。
 在线 Solver 检查构造阶段实际使用的前两段终点和本次查询；Planner、decide_target 保持原前提。单次查询通过不证明全时域精度或所有未来调用均可表示。
 
@@ -252,7 +254,7 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 不另算一套方向或时长。残差、峰值平方及相关分母必须可可靠表示；
 三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
 允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
-实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，作为独立检查入口保留。
+inline 实现位于 solver/check/plan_numerics.hpp，与基础数值检查共同呈现，作为独立检查入口保留。
 在线 Solver 的规划候选直接复用共同求解的结果，不重复调用此入口。
 通过不保证阶段构造/求值中间量安全或轨迹精度；原 N10 输入现在通过并生成合法时长。
 
@@ -320,16 +322,30 @@ math 调用方保证输入及中间结果有限、可表示，除法分母非零
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
 math 不做钳位或默认值回退。planner.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
 plan_trajectory 保留静止处理与轨迹组织，reference_at 保留终点保持、阶段定位与参考输出。
-plan/profile_construction.hpp/.cpp 保存 calculate_stop_residual、calculate_plan 与 construct_profile；
+plan/profile_construction.hpp/.cpp 保存 calculate_plan 与 construct_profile；
 construct_next_phase 在该实现的匿名 namespace 内衔接相邻阶段。
 evaluate/phase_reference.hpp/.cpp 保存 evaluate_phase_reference，供构造与求值共同使用。
 这些辅助使用内部 detail 作用域，不属于稳定公开接口；数值修正保持数学关系与公开计算签名，
 不承诺与修正前逐位相等。
 
+### 内部浮点数值机制
+
+core/math/numerics.hpp 是集中审阅的内部实现头，不依赖 Phase、约束契约、Solver 或运行状态。
+detail::numerics::span 与 rate_at 保存上述固定舍入步骤，math.hpp 的既有函数直接委托它们；
+detail::numerics::select_bounded_duration 保存有界可表示时长选择，安全前缀由 calculate_plan 的谓词定义。
+detail::numerics::residual 内部辅助保存乘积尾项与固定长度补偿展开；
+detail::calculate_stop_residual 的定义也集中于此，原符号及参数保持，profile_construction.hpp 继续包含其定义。
+实现均为仅头的 inline 函数或模板；它们不是新的稳定公开接口。
+补偿展开的三个辅助函数使用 gnu::noinline，在 GCC/Clang 上保留原有非内联调用，
+避免头文件提取后重复展开；该属性仅控制代码生成，不承担数值正确性保证。
+提取不改变公式、运算顺序、搜索上限、接受范围或失败交付，不增加 double、堆或持久状态。
+峰值与巡航余量判断、时长重分配和阶段衔接仍归 calculate_plan/construct_profile；
+输入与输出约束检查、时钟推进和成功提交仍归 Solver。数值机制不代替这些领域职责。
+
 ### 停止点残差与共同求解
 
 内部 detail::calculate_stop_residual(value_start, value_target, rate_initial, accel_max)
-位于 core/plan/profile_construction.hpp/.cpp，计算残差
+定义位于 core/math/numerics.hpp，计算残差
 D = accel_max·(value_target−value_start) − rate_initial·abs(rate_initial)/2。
 TwoDiff 保留跨度减法尾项，FMA 保留三个乘积的尾项，TwoSum 将它们累计为最多六个 float 的
 无堆分配展开，再返回 float 近似幅值。可接受算术域内保留精确残差的符号和零判定；不引入 double。

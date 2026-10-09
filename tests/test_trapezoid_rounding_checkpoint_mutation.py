@@ -4,16 +4,13 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-MATH = 'planning/trapezoid/core/math/math.hpp'
+MATH = 'planning/trapezoid/core/math/numerics.hpp'
 UNITS = [
     'planning/trapezoid/core/planner.cpp',
     'planning/trapezoid/core/plan/profile_construction.cpp',
     'planning/trapezoid/core/evaluate/phase_reference.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',
     'planning/trapezoid/solver/solve/plan.cpp',
-    'planning/trapezoid/solver/check/evaluate_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_timing.cpp',
 ]
 original = (ROOT/MATH).read_text()
 assert original.count('volatile float') == 4
