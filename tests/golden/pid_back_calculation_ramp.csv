@@ -2,7 +2,7 @@
 # case: pid_back_calculation_ramp
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: f5b2a1f02852
+# oracle-sha256: 768202b3a1c3
 # params: conditional_integration=0.0 kp=2 ki=4 back_calculation_Tt=0.125 max_rate_out=2 out_enabled=1 out_lower=-1 out_upper=1 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0

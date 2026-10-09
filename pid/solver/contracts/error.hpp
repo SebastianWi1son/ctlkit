@@ -9,6 +9,7 @@ enum class Error {
     invalid_input,
     invalid_dt,
     numerical_failure,
+    tracking_unreachable,
 };
 
 

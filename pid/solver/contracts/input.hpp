@@ -9,6 +9,8 @@ struct Ports {
     bool limit_neg_ = false;           // Decreasing output is limited downstream.
 
     float feedforward_ = 0.0f;
+    bool tracking_ = false; // Balance I against the actual output on this tick.
+    float tracking_output_ = 0.0f;
 };
 
 // Lifecycle input for PID::initialize; not a complete runtime checkpoint.

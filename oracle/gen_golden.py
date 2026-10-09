@@ -425,6 +425,27 @@ def build_cases():
                 for error in errors_bc]
         feedforward("pid_back_calculation_" + name, config, rows, seed)
 
+    # Actual-output tracking, followed by ordinary control on prescribed inputs.
+    base_tracking = dict(kp=2, ki=4, kd=0.5, d_filter_Tf=0.125, limit_out=4, limit_i=8,
+                         max_rate_out=0.25, back_calculation_Tt=0.125,
+                         conditional_integration=1, thresh_i_sep=1, thresh_i_resume=0.75, i_sep_hysteresis=1)
+    trace_tracking = [(1.25, 0.25, 1), (0.875, -0.5, 1), (0.5, 0.75, 1),
+                      (0.25, 0, 1), (-0.875, -0.25, 1), (0.25, 0, 0)]
+    for name, sign in (("positive", 1), ("negative", -1)):
+        rows = [(sign*cmd, 0, 0.125, sign*0.25, 1, 1, 1, sign*0.125, active, sign*actual)
+                for cmd, actual, active in trace_tracking]
+        add("pid_tracking_"+name, "pid_tracking", base_tracking, rows)
+    for name, params, trace in (
+            ("memory", dict(ki=4, thresh_i_sep=1, thresh_i_resume=0.75, i_sep_hysteresis=1),
+             [(1.25, 0, 0), (0.5, 0.5, 1), (0.875, 0, 0), (0.75, 0, 0), (0.875, 0.25, 1), (1, 0, 0)]),
+            ("ramp", dict(max_rate_out=1), [(0, 0.75, 1), (0, 0, 0), (0, -0.75, 1), (0, 0, 0)]),
+            ("disabled", dict(kp=1, ki=4, limit_out=1), [(0.5, 7, 0), (0.25, -7, 0), (0, 2, 0)]),
+            ("i_boundary", dict(limit_i=0.5, limit_out=1), [(0, 0.5, 1), (0, -0.5, 1), (0, 0, 0)])):
+        rows=[(cmd,0,0.125,0,0,0,0,0,active,actual) for cmd,actual,active in trace]
+        add("pid_tracking_"+name,"pid_tracking",dict(conditional_integration=0,**params),rows)
+    add("pid_tracking_dt_guard","pid_tracking",dict(kp=1,conditional_integration=0),
+        [(0.5,0,1,0,0,0,0,0,1,0.5),(0.5,0,0.125,0,0,0,0,0,1,0.25)])
+
     for case in cases:
         if not case["component"].startswith("pid"):
             continue
@@ -497,17 +518,20 @@ def run_pid_conditional(case, dtype):
     result = []
     for row in case["rows"]:
         cmd, measure, dt, derivative, use_derivative, pos, neg = row[:7]
-        ff = row[7] if case["component"] == "pid_feedforward" else 0.0
+        ff = row[7] if case["component"] in ("pid_feedforward", "pid_tracking") else 0.0
         output = inst.calc(cmd, measure, dt,
                            measure_dot=derivative if use_derivative else None,
-                           limit_pos=bool(pos), limit_neg=bool(neg), feedforward=ff)
+                           limit_pos=bool(pos), limit_neg=bool(neg), feedforward=ff,
+                           tracking=bool(row[8]) if case["component"] == "pid_tracking" else False,
+                           tracking_output=row[9] if case["component"] == "pid_tracking" else 0)
         values = [float(output), float(inst.error), float(inst.p_term),
                   float(inst.i_term), float(inst.d_term)]
-        if case["component"] == "pid_feedforward":
+        if case["component"] in ("pid_feedforward", "pid_tracking"):
             values.append(float(inst.ff_term))
         result.append(values + [
                        float(inst.out_saturated), float(inst.i_saturated),
-                       float(inst.i_frozen), float(inst.dt_rejected), float(inst.i_blocked)])
+                       float(inst.i_frozen), float(inst.dt_rejected), float(inst.i_blocked)]
+                      + ([float(inst.tracking)] if case["component"] == "pid_tracking" else []))
     return result
 
 
@@ -536,10 +560,10 @@ def main():
             dev = max(abs(a - b) for ra, rb in zip(exp32, exp64) for a, b in zip(ra, rb))
             scale = max(1.0, max(abs(v) for row in exp64 for v in row))
             assert dev == 0.0, "Prescribed dyadic phases must be exact"
-        elif case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward"):
+        elif case["component"] in ("pid_conditional", "pid_initialized", "pid_feedforward", "pid_tracking"):
             exp64 = run_pid_conditional(case, F64)
             exp32 = run_pid_conditional(case, F32)
-            numeric = 6 if case["component"] == "pid_feedforward" else 5
+            numeric = 6 if case["component"] in ("pid_feedforward", "pid_tracking") else 5
             dev = max(abs(a[j] - b[j]) for a, b in zip(exp32, exp64) for j in range(numeric))
             scale = max(1.0, max(abs(value) for row in exp64 for value in row[:numeric]))
             assert dev == 0.0, "Dyadic state fixtures must be exactly representable"
@@ -589,6 +613,8 @@ def main():
                                        "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked",
                     "pid_feedforward": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
                                        "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked"
+                    ,"pid_tracking": "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward tracking tracking_output "
+                                     "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked tracking_active"
                     }[case["component"]]
             f.write(f"# columns: {cols}\n")
             for row, exp in zip(case["rows"], exp64):

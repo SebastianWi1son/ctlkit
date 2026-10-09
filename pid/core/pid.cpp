@@ -57,20 +57,28 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
     }
 
     detail::IntegralResult integral;
-    if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) { return candidate; }
-    const float output_requested = non_integral + integral.value_;
     float output;
-    if (!calc_output(configuration, previous, input, output_requested,
-                     output, candidate.status_.out_saturated_)) { return candidate; }
-
     float integral_next;
-    if (!detail::calc_integral_feedback(configuration, input, output_requested,
-                                       output, integral.value_, integral_next)) { return candidate; }
+    if (input.tracking_) {
+        const auto error_tracking = detail::calc_tracking_integral(configuration, input, non_integral, integral.value_);
+        if (error_tracking != CoreError::none) { candidate.error_ = error_tracking; return candidate; }
+        output = input.tracking_output_;
+        integral_next = integral.value_;
+        integral.is_frozen_ = previous.integral_frozen_;
+    } else {
+        if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) { return candidate; }
+        const float output_requested = non_integral + integral.value_;
+        if (!calc_output(configuration, previous, input, output_requested,
+                         output, candidate.status_.out_saturated_)) { return candidate; }
+        if (!detail::calc_integral_feedback(configuration, input, output_requested,
+                                           output, integral.value_, integral_next)) { return candidate; }
+    }
     candidate.history_ = {integral_next, error, input.measure_, term_derivative, output, integral.is_frozen_};
     candidate.observation_ = {
         error, term_proportional, term_derivative, integral.value_, output, input.feedforward_
     };
-    candidate.status_.i_frozen_ = integral.is_frozen_;
+    candidate.status_.i_frozen_ = !input.tracking_ && integral.is_frozen_;
+    candidate.status_.tracking_ = input.tracking_;
     candidate.status_.i_saturated_ = integral.is_saturated_;
     candidate.status_.i_blocked_ = integral.is_blocked_;
     candidate.error_ = CoreError::none;

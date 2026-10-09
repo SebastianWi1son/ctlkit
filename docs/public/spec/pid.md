@@ -38,18 +38,19 @@ Result 的默认值为 value_=NaN、error_=numerical_failure，表示尚无可�
 | invalid_input | command/measure 或启用的外部微分、前馈非有限 |
 | invalid_dt | 非有限 dt，或周期策略拒绝有限的越界 dt；替换后成功的拍仍返回 none，并报告 dt_rejected，见「周期策略」 |
 | numerical_failure | 已执行的数学中间量或候选结果无法有限表示 |
+| tracking_unreachable | 有限的实际输出超出输出范围，或配平所需积分超出积分范围；拒绝整拍 |
 
 Core::calc(configuration, previous, input) 是无持久状态的完整单拍内核。
 调用前提是配置已通过 check::validate_configuration，历史有限且符合相应限幅范围，输入有限、dt 为处理后的合法 PID 周期（1e-9 到 0.5，含端点）。
 StepInput 保存端口值的副本，外部微分在 solver 读取一次；core 不读取外部指针或替换 dt。
 History 保存下一拍需要的五项数值记忆及上一已接受拍的分离冻结状态，State 保持既有观测含义，InitialState 保持既有初始化用途。
 core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
-StepStatus 只含四个算法标志；CoreError 只定义 none 与 numerical_failure。
+StepStatus 包含原四个算法标志与 tracking_；CoreError 定义 none、numerical_failure、tracking_unreachable。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
-solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError::numerical_failure 映射为 Error::numerical_failure，Core 不包含 solver 的契约头。
+solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅、斜坡及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与候选提交。
-Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并四个算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
-Core::calc 按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值与变化率限制。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
+Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
+Core::calc 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值与变化率限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用候选组装。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
 
 新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、有效配置修复和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
@@ -240,7 +241,7 @@ i_saturated 仍只报告本拍采用的误差积分候选钳位，不报告反�
 
 ```cpp
 struct State  { float error_, p_term_, d_term_, integral_, output_, ff_term_; }; // 最近合法拍的数值快照
-struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_blocked_; };  // 本拍瞬态布尔量
+struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_blocked_, tracking_; };  // 本拍瞬态布尔量
 // 粘滞的 input_fault 不在 Status 里（生命周期不同）—— 单独出口 bool input_fault()
 ```
 
@@ -249,9 +250,10 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `get_state()` | 最近一次合法 `calc` 的分量快照，或成功 `initialize` 写入的初始缓存；构造/reset 后归零 | 每拍或成功初始化覆盖；失败保持 |
 | `status().out_saturated_` | 本拍输出**真被** `limits_.out_range_` 钳位（限幅前取未钳位量比较；区间关闭 → 恒 false） | 本拍瞬态 |
 | `status().i_saturated_` | **被采纳的积分值真被** `limits_.i_range_` 削过（区间关闭 → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
-| `status().i_frozen_` | 本拍因**积分分离**而冻结（包括迟滞区间内保持冻结）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
+| `status().i_frozen_` | 本拍因**积分分离**而冻结（包括迟滞区间内保持冻结）：本拍误差积分候选被丢弃，见反算与跟踪规则。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
 | `status().dt_rejected_` | 最近成功拍的原始 dt 未采用，而使用配置的替代周期；拒绝拍通过 Result 上报错误，不覆盖此缓存 | 成功拍覆盖；失败保持 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
+| `status().tracking_` | 最近已接受拍处于实际输出跟踪模式；构造/reset/initialize 清除，失败保持 | 本拍瞬态 |
 | `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，只有 `reset()` 清 |
 
 - 报告限幅钳位（`out_saturated_` / `i_saturated_`）、分离冻结（`i_frozen_`）、dt 兜底（`dt_rejected_`）与条件积分拒绝（`i_blocked_`）；
@@ -311,6 +313,8 @@ struct Ports {
     bool limit_pos_ = false;           // 增加输出的方向受限
     bool limit_neg_ = false;           // 减少输出的方向受限
     float feedforward_ = 0.0f;         // 本拍前馈，单位与坐标系同输出
+    bool tracking_ = false;           // 本拍按实际输出配平积分
+    float tracking_output_ = 0.0f;    // 已实际施加的总输出；仅跟踪开启时读取
 };
 ```
 
@@ -326,6 +330,31 @@ struct Ports {
 **为什么要有它（解决的问题）**：D 项本质是对测量的**差分**，差分在高噪声/低采样率下放大噪声；
 若系统已有观测器/状态估计器提供高质量导数（如 FOC 的速度估计），环内再差分一次是**重复劳动 + 额外噪声 + 额外相位滞后**。
 注入外部导数 = 让 D 项直接用"更干净的同一信息"，同时保留 D 滤波与微分先行的无冲击特性。
+
+## 持续实际输出跟踪
+
+每拍 Ports::tracking_ 为 true 时进入跟踪模式，tracking_output_ 表示已经执行的实际总输出，
+单位与坐标系同 PID 输出，并包含前馈贡献。P/D/FF 按本拍命令、测量、端口和已解析 dt 正常计算。
+采用 `I = tracking_output - (P + D + FF)`；积分和实际输出必须属于各自范围，否则返回 tracking_unreachable。
+配平中间量非有限返回 numerical_failure；跟踪值非有限返回 invalid_input。
+不截断实际输出或配平积分，不通过钳位掩盖无法接管的状态。
+
+成功时输出精确采用传入值，保存配平积分、当前误差/测量、D 滤波和实际输出历史；
+暂态 tracking_ 为 true，out_saturated/i_saturated/i_frozen/i_blocked 为 false，dt_rejected 仍按周期策略交付。
+跟踪时跳过误差积分、分离/条件积分、反算反馈与输出斜坡：已经执行的输出不能被斜坡追认修改。
+分离冻结记忆保留，跟踪拍不参与分离状态转移；恢复正常模式后继续按其历史判断。
+
+tracking_ 关闭或端口为空时沿用普通控制；关闭时不读取或校验 dormant tracking_output_。
+构造/reset/成功 initialize 清除 tracking 标志，任何拒绝保持上一已接受拍的标志与全部历史。
+本接口用于 PID 暂未掌控执行器时持续同步状态；不能在同一采样拍同时调用两次以计算和回灌，
+每次成功调用都推进一次误差/测量与 D 历史。外部实际输出由调用方采样，保持时间、单位和坐标系一致。
+返回普通模式的下一拍仍计算误差积分与 P/D 变化，不承诺总输出完全不变；配平受 float 表示精度限制。
+此模式不替代普通控制中的执行器反馈协议；方向反馈和内部反算的规则保持。
+Ports、StepInput、StepStatus、Status 仅尾部追加字段，calc/solve 参数和既有字段保持；消费方需重新编译。
+
+[持续跟踪的参考场景](https://www.mathworks.com/help/simulink/slref/bumpless-control-transfer-between-manual-and-pid-control.html)
+说明手动控制期间同步积分的用途；本项目采用上述每拍受检配平，未引入额外跟踪增益或时间常数。
+数值与生命周期验收见 [跟踪验证](../../../oracle/README.md#pid-持续跟踪验证)。
 
 ## 前馈通道
 
