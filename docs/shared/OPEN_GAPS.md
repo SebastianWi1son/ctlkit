@@ -30,6 +30,7 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 
 | 编号 / 性质 | 源码证据与使用影响 | 收敛条件 |
 |---|---|---|
+| N17 / 梯形普通浮点配置可能无法完成轨迹 | 2026-10-08 审阅复现：max_rate=0.3、max_accel=0.1、initialize(0, 0.1)，持续 solve(1, 0.1)，第 20 拍起反复返回 numerical_failure；加速时长舍入后，construct_next_phase 保存的巡航起点 rate 比 max_rate 高一个 binary32 ULP，严格输出检查拒绝候选且时钟不推进。GCC/Clang 均复现；1,650 组固定普通输入中六组触发同一问题。独立 Fraction 面积计算确认该目标具有正巡航跨度，不是制动不可行输入 | 2026-10-09 已回填安全加速时长、实际峰值的巡航/制动求解及固定 binary32 运算；原输入逐拍回归、普通非 dyadic 独立黄金夹具与有界搜索测试已加入。仍待受检求值/状态提交收敛、完整 CI 和最终验收后关闭。保持现有不得默许越限的契约，不能仅删除检查或随意放宽阈值；相关职责见 [梯形契约](../public/spec/README.md#在线受检-solver) |
 | N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；梯形在线 Solver 持有轨迹/时钟，提供 initialize/get_state/reset/initialized/finished 与受检 solve；SignalError 与梯形 SolverError、PID Error/Result 和既有 bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
 
 N12 已于 2026-10-08 完成梯形在线 Solver：实现、运行契约与数值边界见 [在线受检 Solver](../public/spec/README.md#在线受检-solver)，独立黄金重放、生命周期与故障/变异验证见 [oracle 说明](../../oracle/README.md)。开发声明 clac 已改为 solve，参数使用 value/rate；既有算法契约类型 RateTrapezoidConstrains 的拼写保留。

@@ -3,6 +3,8 @@
 #include "planning/trapezoid/core/math/math.hpp"
 
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <limits>
 
 #if defined(__FAST_MATH__) \
@@ -76,6 +78,41 @@ bool add_residual_product(float (&terms)[residual_capacity], unsigned int &count
         && add_residual_term(terms, count, product_lo);
 }
 
+// Nonnegative IEEE binary32 bit patterns have the same order as their values.
+// The inclusive search range has fewer than 2^31 elements: at most 31 halvings.
+// accepts must be true on a prefix of [0, upper] and false afterwards.
+template <typename Predicate>
+bool select_bounded_duration(float upper, Predicate accepts, float &selected) {
+    static_assert(sizeof(float) == sizeof(std::uint32_t));
+    static_assert(std::numeric_limits<float>::is_iec559
+        && std::numeric_limits<float>::digits == 24
+        && std::numeric_limits<float>::max_exponent == 128);
+    if (!std::isfinite(upper) || upper < 0.0f) { return false; }
+    if (accepts(upper)) {
+        selected = upper;
+        return true;
+    }
+    if (!accepts(0.0f)) { return false; }
+
+    std::uint32_t lower_bits = 0;
+    std::uint32_t upper_bits = 0;
+    const float upper_nonnegative = upper == 0.0f ? 0.0f : upper;
+    std::memcpy(&upper_bits, &upper_nonnegative, sizeof(upper_bits));
+    for (unsigned int step = 0; step < 31 && lower_bits < upper_bits; ++step) {
+        const std::uint32_t middle_bits = lower_bits + (upper_bits - lower_bits + 1U) / 2U;
+        float middle = 0.0f;
+        std::memcpy(&middle, &middle_bits, sizeof(middle));
+        if (accepts(middle)) {
+            lower_bits = middle_bits;
+        } else {
+            upper_bits = middle_bits - 1U;
+        }
+    }
+    if (lower_bits != upper_bits) { return false; }
+    std::memcpy(&selected, &lower_bits, sizeof(selected));
+    return true;
+}
+
 PlanSolution invalid_plan() {
     const float invalid = numerical_nan();
     return {invalid, {invalid, invalid, invalid}, false};
@@ -138,9 +175,6 @@ PlanSolution calculate_plan(float value_start, float value_target,
     float rate_peak = rate_max;
     if (rate_peak_square >= rate_max_square) {
         duration_accel = (rate_max - rate_directed) / accel_max;
-        const float cruise_square = rate_peak_square - rate_max_square;
-        duration_cruise = (cruise_square / rate_max) / accel_max;
-        if (cruise_square != 0.0f && duration_cruise == 0.0f) { return invalid_plan(); }
     } else {
         rate_peak = std::sqrt(rate_peak_square);
         if (rate_directed >= 0.0f) {
@@ -151,6 +185,39 @@ PlanSolution calculate_plan(float value_start, float value_target,
         } else {
             duration_accel = (rate_peak - rate_directed) / accel_max;
         }
+    }
+    // Use the same rounded rate primitive as profile construction.
+    const auto evaluate_accel_end_rate = [&](float duration) {
+        // Same rounded rate primitive as phase evaluation; no unused span.
+        return direction * math::rate_at(rate_initial, direction * accel_max, duration);
+    };
+    const auto calculate_cruise_square = [&](float peak) {
+        return rate_directed >= 0.0f
+            ? std::fma(rate_directed - peak, rate_directed + peak, residual_abs)
+            : std::fma(-peak, peak, residual_abs);
+    };
+    float rate_peak_actual = evaluate_accel_end_rate(duration_accel);
+    if (rate_peak_square >= rate_max_square || rate_peak_actual > rate_max) {
+        // Endpoint rate grows monotonically with nonnegative duration.
+        // Before zero crossing, accept the prefix only for searching; a final
+        // nonpositive peak is rejected below instead of used to divide cruise.
+        const auto accepts_duration = [&](float duration) {
+            const float peak = evaluate_accel_end_rate(duration);
+            if (!std::isfinite(peak) || peak > rate_max) { return false; }
+            if (peak <= 0.0f) { return true; }
+            const float cruise_square = calculate_cruise_square(peak);
+            return std::isfinite(cruise_square) && cruise_square >= 0.0f;
+        };
+        float duration_selected = 0.0f;
+        if (!select_bounded_duration(duration_accel, accepts_duration, duration_selected)) { return invalid_plan(); }
+        duration_accel = duration_selected;
+        rate_peak_actual = evaluate_accel_end_rate(duration_accel);
+        rate_peak = rate_peak_actual;
+        if (!std::isfinite(rate_peak) || rate_peak <= 0.0f || rate_peak > rate_max) { return invalid_plan(); }
+        const float cruise_square_actual = calculate_cruise_square(rate_peak);
+        if (!std::isfinite(cruise_square_actual) || cruise_square_actual < 0.0f) { return invalid_plan(); }
+        duration_cruise = (cruise_square_actual / rate_peak) / accel_max;
+        if (cruise_square_actual != 0.0f && duration_cruise == 0.0f) { return invalid_plan(); }
     }
     const float duration_brake = rate_peak / accel_max;
     const float duration_total = duration_accel + duration_cruise + duration_brake;

@@ -119,3 +119,15 @@ add_test(NAME trapezoid_solver COMMAND trapezoid_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_initial_away.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_stationary.csv
 )
+
+# Non-dyadic rounding, bounded duration search, and repeated retargeting.
+add_executable(trapezoid_rounding_test trapezoid_rounding_test.cpp)
+target_link_libraries(trapezoid_rounding_test PRIVATE ctlkit::trapezoid)
+add_test(NAME trapezoid_rounding COMMAND trapezoid_rounding_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/golden/trapezoid_rounding/cases.csv)
+
+# This fixture instantiates the private selector by including its .cpp.
+# Its definitions satisfy the archive symbols without extracting that object.
+add_executable(trapezoid_duration_selector_test trapezoid_duration_selector_test.cpp)
+target_link_libraries(trapezoid_duration_selector_test PRIVATE ctlkit::trapezoid)
+add_test(NAME trapezoid_duration_selector COMMAND trapezoid_duration_selector_test)

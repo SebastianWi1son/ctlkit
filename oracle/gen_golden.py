@@ -564,6 +564,8 @@ def main():
               f"{dev:13.3e} {scale:8.3f} {tol:10.3e}")
 
     print(f"\n✅ 已写入 {len(build_cases())} 个黄金向量 → {os.path.relpath(GOLDEN_DIR, ROOT)}/")
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(HERE, "gen_trapezoid_rounding.py")], check=True)
     return 0
 
 

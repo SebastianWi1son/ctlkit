@@ -333,3 +333,18 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 各故障再忽略对应检查结果，必须编译成功并由回归检出；链接替身仅用于错误分类和原子性，不作为数值 oracle。
 同时检查新增头独立包含及 unsafe math 模式拒绝；GCC/Clang C++17 均运行。
 验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
+
+
+### 普通非 dyadic 舍入与严格限幅回归
+
+`oracle/gen_trapezoid_rounding.py` 独立选择固定输入，以已有 Fraction 停止点分类、Decimal 能量模型及 gamma 运算预算生成
+`tests/golden/trapezoid_rounding/cases.csv`。默认 1,121 条轨迹、14,117 个采样：N17 正负方向、30 的限速、普通非 dyadic 配置、制动/三角形边界的相邻 float、固定种子尺度扫描。
+输入、阶段采样时刻及容差均不从 C++ 输出生成；`--extended --output <临时路径>` 扩展为一万余条，`--check` 必须与现存夹具逐字节相同。
+`oracle/gen_golden.py` 同时更新此夹具；`--check` 在不改写文件的情况下检查夹具缺失或漂移。
+
+`trapezoid_rounding_test` 除黄金重放外，固定 initialize(0, 0.1)、solve(1, 0.1) 逐拍验证 N17；
+速度/加速度不使用容差，阶段共享端点精确比较，终点残余与阶段时间使用上述独立预算，完成后精确保持目标。
+固定 100 拍是独立测试期限：该输入的能量模型总时长小于 10 秒，0.1 秒步长足够覆盖；不是从被测实现估计的拍数。
+`trapezoid_duration_selector_test` 在内部实现接缝上验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不增加公开接口。
+
+`test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红。
