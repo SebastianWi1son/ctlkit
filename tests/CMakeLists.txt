@@ -103,7 +103,7 @@ add_test(NAME deadzone_solver COMMAND deadzone_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/deadzone_disabled.csv)
 
 add_executable(trapezoid_solver_test trapezoid_solver_test.cpp)
-# The mutation harness links a prescribed faulty planner into this fixture.
+# The mutation harness injects prescribed faulty construction and evaluation.
 set_source_files_properties(trapezoid_solver_fault_test.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(trapezoid_solver_test PRIVATE trapezoid_solver_fault_test.cpp)
 target_link_libraries(trapezoid_solver_test PRIVATE ctlkit::trapezoid)
@@ -131,3 +131,7 @@ add_test(NAME trapezoid_rounding COMMAND trapezoid_rounding_test
 add_executable(trapezoid_duration_selector_test trapezoid_duration_selector_test.cpp)
 target_link_libraries(trapezoid_duration_selector_test PRIVATE ctlkit::trapezoid)
 add_test(NAME trapezoid_duration_selector COMMAND trapezoid_duration_selector_test)
+
+add_executable(trapezoid_replanning_test trapezoid_replanning_test.cpp)
+target_link_libraries(trapezoid_replanning_test PRIVATE ctlkit::trapezoid)
+add_test(NAME trapezoid_replanning COMMAND trapezoid_replanning_test)
