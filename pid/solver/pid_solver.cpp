@@ -3,17 +3,23 @@
 #include "pid/solver/check/configuration.hpp"
 #include "pid/solver/check/input.hpp"
 #include "pid/core/math/limits.hpp"
+#include "pid/solver/check/period.hpp"
 
 #include <cmath>
 
 namespace ctl::pid {
 
-PID::PID(const Config &configuration) : configuration_(configuration) {
+PID::PID(const Config &configuration) : PID(configuration, PeriodPolicy{}) {}
+
+PID::PID(const Config &configuration, const PeriodPolicy &period_policy)
+    : configuration_(configuration), period_policy_(period_policy) {
     input_fault_ = configuration_error() != Error::none;
 }
 
 Error PID::configuration_error() const {
-    return check::validate_configuration(configuration_);
+    const auto error = check::validate_configuration(configuration_);
+    if (error != Error::none) { return error; }
+    return check::validate_period_policy(period_policy_);
 }
 
 Result PID::solve(float command, float measure, float dt, const Ports *ports) {
@@ -28,9 +34,9 @@ Result PID::solve(float command, float measure, float dt, const Ports *ports) {
     const auto error_input = check::validate_input(input);
     if (error_input != Error::none) { return reject_tick(error_input); }
 
-    // 保留旧 PID 的周期替换策略。
-    const bool dt_rejected = dt < 1e-9f || dt > 0.5f;
-    if (dt_rejected) { input.dt_ = 0.001f; }
+    const auto period = check::resolve_period(input.dt_, period_policy_);
+    if (period.error_ != Error::none) { return reject_tick(period.error_); }
+    input.dt_ = period.dt_;
 
     auto candidate = Core::calc(configuration_, history_, input);
     if (candidate.error_ != CoreError::none) { return reject_tick(Error::numerical_failure); }
@@ -40,7 +46,7 @@ Result PID::solve(float command, float measure, float dt, const Ports *ports) {
     state_ = candidate.observation_;
     status_ = {
         candidate.status_.out_saturated_, candidate.status_.i_saturated_,
-        candidate.status_.i_frozen_, dt_rejected, candidate.status_.i_blocked_
+        candidate.status_.i_frozen_, period.substituted_, candidate.status_.i_blocked_
     };
 
     return {state_.output_, Error::none};

@@ -26,6 +26,8 @@
 #include <signal/deadzone/core/deadzone.hpp>
 #include <signal/shared/error.hpp>
 #include <pid/solver/pid_solver.hpp>
+#include <pid/solver/contracts/period.hpp>
+#include <pid/solver/check/period.hpp>
 #include <type_traits>
 
 static_assert(std::is_same_v<decltype(&ctl::signal::lpf::LPF::calc),
@@ -69,4 +71,7 @@ static_assert(std::is_same_v<decltype(ctl::pid::Candidate{}.error_), ctl::pid::C
 static_assert(std::is_same_v<decltype(ctl::pid::Result{}.error_), ctl::pid::Error>);
 
 static_assert(std::is_same_v<decltype(ctl::pid::Candidate{}.status_), ctl::pid::StepStatus>);
+static_assert(std::is_constructible_v<ctl::pid::PID, const ctl::pid::Config &>);
+static_assert(std::is_constructible_v<ctl::pid::PID, const ctl::pid::Config &,
+    const ctl::pid::PeriodPolicy &>);
 static_assert(std::is_same_v<decltype(std::declval<const ctl::pid::PID &>().status()), ctl::pid::Status>);

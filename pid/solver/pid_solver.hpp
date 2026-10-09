@@ -2,6 +2,7 @@
 
 #include "pid/core/contracts/step.hpp"
 #include "pid/solver/contracts/input.hpp"
+#include "pid/solver/contracts/period.hpp"
 #include "pid/solver/contracts/result.hpp"
 
 namespace ctl::pid {
@@ -9,6 +10,7 @@ namespace ctl::pid {
 class PID {
 public:
     explicit PID(const Config &configuration);
+    explicit PID(const Config &configuration, const PeriodPolicy &period_policy);
 
     [[nodiscard]] Result solve(float command, float measure, float dt,
                               const Ports *ports = nullptr);
@@ -29,6 +31,7 @@ private:
     Result reject_tick(Error error);
 
     Config configuration_;
+    PeriodPolicy period_policy_;
     History history_;
     State state_;
     Status status_;

@@ -354,3 +354,17 @@ check 层仅头后，数值检查变异在真实包含路径覆盖 hpp，使每�
 
 `test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红，CI 在 GCC/Clang C++17 下运行。
 另用 `test_trapezoid_rounding_checkpoint_mutation.py` 在支持 FMA 的 x86 GCC/LTO 配置中验证移除舍入检查点会被检出；这项硬件相关实验不是通用构建前提。
+
+### PID 周期策略验证
+
+2026-10-09：tests/pid_period_test.cpp 验证项目范围、配置默认值、基础范围约束、替代值与枚举校验、两种决策方式，以及端点和相邻 binary32 值。
+周期选择的期望来自 [PID 契约](../docs/public/spec/pid.md#周期策略) 的区间成员关系与字段恒等式；固定基础边界来自契约，不读取被测常量生成输入。
+三个非有限类别由 IEEE 分类构造；这些分类与配置检查不比较近似数学输出，不使用容差。
+
+控制器性质验证默认构造与显式默认策略相同、替换与显式输入替代周期的轨迹相同、拒绝与省略该拍的等历史对象继续轨迹相同。
+这些比较只证明调度与状态保持的等价性，不拿另一 PID 实例当数值 oracle；算法数值继续由既有 PID 黄金 CSV 独立验证，未改生成器、期望值或预算。
+固定输入不依赖被测输出；恢复时保留非零 I/D 和滤波历史，并比较完整 State 与五个 Status 字段。
+另验证拒绝保持已有非零标志、initialize 保留故障锁存、reset 清故障且保留策略、非法策略无法通过注入/改增益修复，以及替换后 P 运算溢出不提前提交。
+
+周期变异纳入 tests/test_pid_numeric_mutations.py；定位检查指向实际的 solver 实现、check/period.hpp 与 contracts/period.hpp。
+独立头包含、不安全数学模式拒绝、单模块消费的新构造重载与双编译器 CTest 同时纳入现有 CI；编译失败不算变异检出。

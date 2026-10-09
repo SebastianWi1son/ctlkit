@@ -10,12 +10,14 @@ CONFIGURATION = 'pid/solver/check/configuration.hpp'
 INPUT = 'pid/solver/check/input.hpp'
 MATH = 'pid/core/math/limits.hpp'
 TYPES = 'pid/core/contracts/configuration.hpp'
+PERIOD = 'pid/solver/check/period.hpp'
+PERIOD_TYPES = 'pid/solver/contracts/period.hpp'
 HEADERS = [
     TYPES, 'pid/core/pid.hpp', 'pid/solver/pid_solver.hpp',
     'pid/solver/contracts/error.hpp', 'pid/core/contracts/history.hpp',
     'pid/core/contracts/step.hpp', 'pid/solver/contracts/result.hpp',
     'pid/solver/contracts/input.hpp',
-    CONFIGURATION, INPUT, MATH, DERIVATIVE, INTEGRAL,
+    CONFIGURATION, INPUT, MATH, DERIVATIVE, INTEGRAL, PERIOD, PERIOD_TYPES,
 ]
 SOURCES = [CORE, SOLVER, CONFIGURATION, INPUT, MATH, TYPES, DERIVATIVE, INTEGRAL]
 DIAGNOSTIC = 'ctlkit predicates require finite-value checks'
@@ -24,8 +26,8 @@ CANDIDATE_REJECTION = 'if (candidate.error_ != CoreError::none) { return reject_
 
 MUTATIONS = [
     ('constructor fault', SOLVER,
-     'PID::PID(const Config &configuration) : configuration_(configuration) {\n    input_fault_ = configuration_error() != Error::none;',
-     'PID::PID(const Config &configuration) : configuration_(configuration) {\n    input_fault_ = false;'),
+     ': configuration_(configuration), period_policy_(period_policy) {\n    input_fault_ = configuration_error() != Error::none;',
+     ': configuration_(configuration), period_policy_(period_policy) {\n    input_fault_ = false;'),
     ('solve configuration', SOLVER,
      'if (error_configuration != Error::none)', 'if (error_configuration != Error::none && false)'),
     ('reset configuration fault', SOLVER,
@@ -66,8 +68,8 @@ MUTATIONS = [
     ('reject output changed', SOLVER,
      'return {history_.output_previous_, error};', 'return {0.0f, error};'),
     ('early dt status write', SOLVER,
-     'if (dt_rejected) { input.dt_ = 0.001f; }',
-     'if (dt_rejected) { input.dt_ = 0.001f; status_.dt_rejected_ = true; }'),
+     'input.dt_ = period.dt_;',
+     'input.dt_ = period.dt_; status_.dt_rejected_ = period.substituted_;'),
     ('disabled ramp bypass', CORE,
      'output = output_limited;',
      'signal::ramp::Ramp disabled_ramp(tunings.max_rate_out_); disabled_ramp.set_state(previous.output_previous_); output = disabled_ramp.calc(output_limited, input.dt_);'),
@@ -150,9 +152,26 @@ GOLDEN_MUTATIONS = [
     ('positive CI assumes symmetry', INTEGRAL, 'base_output >= limits.out_range_.upper_', 'base_output >= -limits.out_range_.lower_'),
 ]
 
+PERIOD_MUTATIONS = [
+    ('minimum foundation omitted', PERIOD, 'policy.dt_min_ >= PeriodPolicy::dt_min_supported', 'true'),
+    ('maximum foundation omitted', PERIOD, 'policy.dt_max_ <= PeriodPolicy::dt_max_supported', 'true'),
+    ('fallback lower omitted', PERIOD, 'policy.dt_fallback_ >= policy.dt_min_', 'true'),
+    ('fallback upper omitted', PERIOD, 'policy.dt_fallback_ <= policy.dt_max_', 'true'),
+    ('invalid action accepted', PERIOD, 'range_valid && fallback_valid && action_valid', 'range_valid && fallback_valid && (static_cast<void>(action_valid), true)'),
+    ('minimum excluded', PERIOD, 'dt >= policy.dt_min_', 'dt > policy.dt_min_'),
+    ('maximum excluded', PERIOD, 'dt <= policy.dt_max_', 'dt < policy.dt_max_'),
+    ('reject mode ignored', PERIOD, 'policy.action_ == PeriodAction::substitute) { return', 'true) { return'),
+    ('fallback fixed again', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {0.001f, Error::none, true};'),
+    ('substitution flag omitted', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {policy.dt_fallback_, Error::none, false};'),
+    ('policy validation ignored', SOLVER, 'return check::validate_period_policy(period_policy_);', 'return Error::none;'),
+    ('period error ignored', SOLVER, 'period.error_ != Error::none) { return', 'false) { return'),
+    ('effective dt not applied', SOLVER, 'input.dt_ = period.dt_;', '(void)period.dt_;'),
+    ('substitution not reported', SOLVER, 'period.substituted_, candidate.status_.i_blocked_', 'false, candidate.status_.i_blocked_'),
+]
+
 if __name__ == '__main__':
     # Validate every anchor before beginning the expensive compilation work.
-    for name, path, before, _ in [*MUTATIONS, *GOLDEN_MUTATIONS]:
+    for name, path, before, _ in [*MUTATIONS, *GOLDEN_MUTATIONS, *PERIOD_MUTATIONS]:
         if (ROOT / path).read_text().count(before) != 1:
             raise RuntimeError('stale or ambiguous mutation anchor: ' + name)
     verify_suite('pid_numeric', SOURCES, ['tests/pid_numeric_test.cpp'], HEADERS,
@@ -175,3 +194,7 @@ if __name__ == '__main__':
         'planning/trapezoid/core/plan/profile_construction.cpp',
         'planning/trapezoid/core/evaluate/phase_reference.cpp',
     ], ['tests/golden_test.cpp'], [], GOLDEN_MUTATIONS, [], DIAGNOSTIC, vectors)
+
+    verify_suite('pid_period', [CORE, SOLVER, PERIOD, PERIOD_TYPES],
+                 ['tests/pid_period_test.cpp'], [PERIOD, PERIOD_TYPES],
+                 PERIOD_MUTATIONS, [PERIOD, SOLVER], DIAGNOSTIC)
