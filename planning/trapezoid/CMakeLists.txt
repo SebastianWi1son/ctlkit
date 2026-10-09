@@ -8,9 +8,6 @@ add_library(ctl_trapezoid STATIC
     core/evaluate/phase_reference.cpp
     solver/trapezoid_solver.cpp
     solver/solve/plan.cpp
-    solver/check/evaluate_numerics.cpp
-    solver/check/plan_timing.cpp
-    solver/check/plan_numerics.cpp
 )
 add_library(ctlkit::trapezoid ALIAS ctl_trapezoid)
 # Register headers with the IDE project model, including new draft headers.

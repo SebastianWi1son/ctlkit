@@ -162,9 +162,6 @@ COMPONENT_SOURCES = {
     "trapezoid": {"planning/trapezoid/core/planner.cpp",
         "planning/trapezoid/core/plan/profile_construction.cpp",
         "planning/trapezoid/core/evaluate/phase_reference.cpp",
-        "planning/trapezoid/solver/check/evaluate_numerics.cpp",
-        "planning/trapezoid/solver/check/plan_timing.cpp",
-        "planning/trapezoid/solver/check/plan_numerics.cpp",
         "planning/trapezoid/solver/trapezoid_solver.cpp",
         "planning/trapezoid/solver/solve/plan.cpp"},
 }

@@ -335,6 +335,10 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
 
 
+check 层仅头后，数值检查变异在真实包含路径覆盖 hpp，使每个调用翻译单元使用同一变异定义；
+在线 Solver 的受检求值故障也通过测试目录中的头覆盖注入，保留实际数值计算，再交付固定故障结果。
+生产头不设置测试开关；原故障分类、拒绝保持与恢复等价验证继续保留。
+
 ### 普通非 dyadic 舍入与严格限幅回归
 
 `oracle/gen_trapezoid_rounding.py` 独立选择固定输入，以已有 Fraction 停止点分类、Decimal 能量模型及 gamma 运算预算生成

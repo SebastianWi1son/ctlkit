@@ -11,9 +11,6 @@ UNITS = [
     'planning/trapezoid/core/evaluate/phase_reference.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',
     'planning/trapezoid/solver/solve/plan.cpp',
-    'planning/trapezoid/solver/check/evaluate_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_timing.cpp',
 ]
 original = (ROOT/MATH).read_text()
 assert original.count('volatile float') == 4

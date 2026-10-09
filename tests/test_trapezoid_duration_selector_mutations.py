@@ -12,9 +12,6 @@ OTHER_UNITS = [
     'planning/trapezoid/core/planner.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',
     'planning/trapezoid/solver/solve/plan.cpp',
-    'planning/trapezoid/solver/check/evaluate_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_numerics.cpp',
-    'planning/trapezoid/solver/check/plan_timing.cpp',
 ]
 MUTANTS = [
     ('insufficient search rounds', 'step < 31', 'step < 15'),
