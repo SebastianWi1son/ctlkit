@@ -30,7 +30,7 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 
 | 编号 / 性质 | 源码证据与使用影响 | 收敛条件 |
 |---|---|---|
-| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；梯形在线 Solver 持有轨迹/时钟，提供 initialize/get_state/reset/initialized/finished 与受检 solve；SignalError 与梯形 SolverError、PID Error/Result 和既有 bool/状态位并存；PID 对有限但越界 dt 置标志并替换为 1ms，独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
+| N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；梯形在线 Solver 持有轨迹/时钟，提供 initialize/get_state/reset/initialized/finished 与受检 solve；SignalError 与梯形 SolverError、PID Error/Result 和既有 bool/状态位并存；PID 周期策略已按 [PID 契约](../public/spec/pid.md#周期策略) 实现；独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
 
 N17 已于 2026-10-09 完成严格限幅与阶段衔接修复，普通非 dyadic 逐拍完成、连续重规划、拒绝恢复及编译器/优化回归已验收；实现与表示范围见 [算法与基础公式](../public/spec/README.md#算法与基础公式)，独立夹具、搜索边界及变异依据见 [oracle 说明](../../oracle/README.md)。不将有限测试解释为所有 float 输入的全域证明。
 

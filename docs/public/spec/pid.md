@@ -12,7 +12,8 @@ generated: false
 
 | 成员 | 说明 |
 |---|---|
-| `PID(const Config &)` | 配置一次注入并校验；构造后只有增益可通过 `set_gains` 改变 |
+| `PID(const Config &)` | 算法配置一次注入，使用默认周期策略；构造后只有增益可通过 `set_gains` 改变 |
+| `PID(const Config &, const PeriodPolicy &)` | 注入算法配置与独立周期策略；策略构造后固定，见「周期策略」 |
 | `[[nodiscard]] float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
 | `[[nodiscard]] Result solve(command, measure, dt, const Ports *ports = nullptr)` | 与 calc 使用同一条计算路径；返回本拍错误和输出，见「受检结果与单拍内核」 |
 | `[[nodiscard]] Error configuration_error() const` | 检查当前配置，不改状态；set_gains 可修复构造时无效的增益，配置错误不永久缓存 |
@@ -33,9 +34,9 @@ Result 的默认值为 value_=NaN、error_=numerical_failure，表示尚无可�
 | Error | 触发条件 |
 |---|---|
 | none | 本拍完整候选已提交；input_fault 仍可能保留之前的故障 |
-| invalid_configuration | 当前配置不满足配置契约，优先于输入检查 |
+| invalid_configuration | 当前算法配置或周期策略非法，优先于输入检查 |
 | invalid_input | command/measure 或启用的外部微分、前馈非有限 |
-| invalid_dt | 输入 dt 非有限；有限但越界的 dt 仍按既有策略替换为 1ms，并成功返回 none 与 dt_rejected 标志 |
+| invalid_dt | 非有限 dt，或周期策略拒绝有限的越界 dt；替换后成功的拍仍返回 none，并报告 dt_rejected，见「周期策略」 |
 | numerical_failure | 已执行的数学中间量或候选结果无法有限表示 |
 
 Core::calc(configuration, previous, input) 是无持久状态的完整单拍内核。
@@ -45,7 +46,7 @@ History 保存下一拍需要的五项运行记忆，State 保持既有观测含
 core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
 StepStatus 只含四个算法标志；CoreError 只定义 none 与 numerical_failure。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
-solver/contracts 的 input.hpp 保存 Ports 与 InitialState，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError::numerical_failure 映射为 Error::numerical_failure，Core 不包含 solver 的契约头。
+solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，error.hpp 保存对外 Error；PID 将 CoreError::numerical_failure 映射为 Error::numerical_failure，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅、斜坡及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与候选提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并四个算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
 Core::calc 按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值与变化率限制。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
@@ -98,8 +99,8 @@ calc、Ports、State、Status、InitialState 接口及原运算顺序保持；�
 ⓪ 配置/输入守卫：配置非法或 cmd / measure / dt 任一非有限 → 本拍**不更新任何状态**（含 D 滤波与输出斜坡的内部状态），
                  直接返回上一拍输出（`history_.output_previous_`；有限性判断统一使用 `std::isfinite`）
      ⚠ 这一拍 `state()` / `status()` 也**保持上一拍内容不变**（含 `dt_rejected_`）——早退发生在写状态之前
-① dt 守卫：dt < 1e-9 或 dt > 0.5（含 dt <= 0）→ dt := 0.001，并置 status().dt_rejected_
-     （下界防 1/dt 溢出污染 D 状态；上界防垃圾 dt）
+① 周期策略：check::resolve_period 交付实际采用的 dt 或 invalid_dt，按下节配置替换/拒绝；
+     替换标志仅在完整候选成功后交付，拒绝或后段运算失败均保持上一拍状态
 ② error = cmd - measure;  p_term = kp · error
 ③ D 项（微分先行 + LPF 候选副本）：微分来源二选一
      if ports 提供了 measure_dot:                          # A1 外部微分（观测器）
@@ -124,6 +125,40 @@ calc、Ports、State、Status、InitialState 接口及原运算顺序保持；�
 ⑥ 全部候选通过数值校验后一起写回：积分、滤波、斜坡、error_prev、measure_prev、state/status
 ⑦ 记录输出：history.output_previous = output（供 ⓪ 的非法输入路径回退；与 ⑥ 同属“状态写回”）
 ```
+
+## 周期策略
+
+周期配置由 solver 独立持有；不进入 core 的 Config、History 或 StepStatus，不改变 calc/solve 的参数和既有公开字段。
+新增构造重载保存 PeriodPolicy 副本；单参数构造委托默认策略，旧数值与故障路径保持。
+
+| 字段 | 默认 | 契约 |
+|---|---|---|
+| dt_min_ | 1e-9 秒 | 项目允许的最小周期，含端点 |
+| dt_max_ | 0.5 秒 | 项目允许的最大周期，含端点 |
+| dt_fallback_ | 0.001 秒 | 原周期越界且选择替换时采用的周期 |
+| action_ | PeriodAction::substitute | substitute 为替换，reject 为拒绝整拍 |
+
+PeriodPolicy::dt_min_supported 与 dt_max_supported 固定基础范围为 [1e-9, 0.5] 秒。
+项目范围必须包含于基础范围内且 dt_min_<=dt_max_；允许两个端点相等。
+三个浮点字段必须有限，dt_fallback_ 必须落在项目范围内，action_ 必须是已定义枚举值。
+拒绝模式也校验替代值，不忽略非法字段。非法策略报告 invalid_configuration，不交换端点、不钳位或改用默认策略；修复固定策略需要重建对象。
+configuration_error 同时检查算法配置与周期策略；构造、reset、initialize 和积分注入沿用现有配置拒绝与故障生命周期。
+
+check::validate_period_policy 校验策略；check::resolve_period 要求策略已校验，交付内部 PeriodDecision：
+成功才提供可采用的 dt_，失败默认 dt_=NaN、error_=invalid_dt。决策对象放在 check/period.hpp，不属于运行快照。
+
+- 非有限原始 dt 始终拒绝；有限且在项目范围内时直接采用，substituted_=false。
+- 有限越界 dt 在 substitute 模式采用 dt_fallback_，成功拍返回 none 并置 dt_rejected_；该替换本身不置 input_fault。
+- reject 模式拒绝有限越界 dt，返回上一已接受输出与 invalid_dt，置粘滞故障；全部历史、观测与 Status 保持。
+- 替换后若数学运算失败，返回 numerical_failure，并沿用整拍拒绝规则；不提前写入替换标志。
+- 错误优先级保持：配置、command/measure、非有限 dt、端口输入、有限周期范围、数学计算。
+  因此同时有非法端口与有限越界 dt 时，先返回 invalid_input；非有限 dt 在读取端口之前拒绝。
+
+PID 不读取时钟，也不补算被拒绝的拍。使用内部测量差分时，后续 dt 须对应当前测量与上一已接受测量之间的时间；
+恢复后无法满足该约定或项目范围时，由调用者通过已有 initialize/reset 建立新的历史起点。
+替代周期是显式应急计算规则，不声称恢复真实经过的时间或遗漏的采样。
+
+独立数值期望继续来自既有黄金 CSV；新增周期选择、拒绝与生命周期性质及变异验证见 [oracle 说明](../../../oracle/README.md#pid-周期策略验证)。
 
 ## 条件积分（默认关闭）
 
@@ -160,7 +195,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `status().out_saturated_` | 本拍输出**真被** `limits_.out_range_` 钳位（限幅前取未钳位量比较；区间关闭 → 恒 false） | 本拍瞬态 |
 | `status().i_saturated_` | **被采纳的积分值真被** `limits_.i_range_` 削过（区间关闭 → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
 | `status().i_frozen_` | 本拍因**积分分离**而冻结（`\|error\| > thresh_i_sep_`）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
-| `status().dt_rejected_` | 本拍 `dt` 非法（`< 1e-9` 或 `> 0.5`，含 `<= 0`）已被替换为 `1ms`；用来区分"正常周期"与"守卫兜底" | 本拍瞬态 |
+| `status().dt_rejected_` | 最近成功拍的原始 dt 未采用，而使用配置的替代周期；拒绝拍通过 Result 上报错误，不覆盖此缓存 | 成功拍覆盖；失败保持 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
 | `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，只有 `reset()` 清 |
 
@@ -277,7 +312,7 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
   合法输入恢复后可继续；若既有合法历史仍导致溢出，可通过完整初始化或 reset 修复运行历史。
 - `reset` 清运行历史与瞬态状态，然后按配置有效性设置故障：有效配置清故障，非法配置仍置位。
   构造配置非法时尚无成功拍，保持输出 0；该值由初始状态定义，故障同时可见。
-- 有限但越界的 dt 保留原有显式 1ms 替代与 `dt_rejected_`；若该拍随后运算失败，瞬态标志也不写回。
+- 有限越界 dt 按「周期策略」替换或拒绝；若替换后的运算失败，瞬态标志也不写回。
 - 编译 PID 时禁止 `-ffast-math` / `-ffinite-math-only`，编译期报错；这些假设会删除非有限检查，不能承诺本契约。
 
 性质回归见 `tests/pid_numeric_test.cpp`：配置各字段、非法注入、限幅前溢出、冻结/阻止候选溢出、隐藏历史保持与恢复。

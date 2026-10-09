@@ -89,7 +89,11 @@ int main() {
         ctl::pid::History{}, ctl::pid::StepInput{0.5f, 0.0f, 0.125f});
     (void)initialized;
     (void)output;
-    return result.error_ == ctl::pid::Error::none && candidate.error_ == ctl::pid::CoreError::none ? 0 : 1;
+    const ctl::pid::PeriodPolicy policy{0.0625f, 0.25f, 0.125f, ctl::pid::PeriodAction::reject};
+    ctl::pid::PID checked(ctl::pid::Config{}.kp(1.0f), policy);
+    const auto rejected = checked.solve(0.5f, 0.0f, 0.5f);
+    return result.error_ == ctl::pid::Error::none && candidate.error_ == ctl::pid::CoreError::none
+        && rejected.error_ == ctl::pid::Error::invalid_dt ? 0 : 1;
 }
 """,
     "planning": """
