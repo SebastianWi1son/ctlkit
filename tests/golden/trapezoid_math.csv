@@ -2,7 +2,7 @@
 # case: trapezoid_math
 # component: kinematic_math
 # oracle: oracle/refctl.py
-# oracle-sha256: f256bc7d6548
+# oracle-sha256: 7321bdb95970
 # params:
 # tol: 0.0
 # dev: 0.0

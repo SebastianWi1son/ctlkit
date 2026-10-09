@@ -142,7 +142,7 @@ bool parse_file(const std::string &path, Case &c) {
                 : "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg "
                   "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked";
         allowed = {"kp", "ki", "kd", "out_enabled", "out_lower", "out_upper", "i_enabled", "i_lower", "i_upper", "thresh_i_sep",
-                   "max_rate_out", "d_filter_Tf", "conditional_integration"};
+                   "max_rate_out", "d_filter_Tf", "conditional_integration", "thresh_i_resume", "i_sep_hysteresis"};
         if (c.component == "pid_feedforward") {
             expected_columns = "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
                                "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked";
@@ -196,7 +196,8 @@ bool parse_file(const std::string &path, Case &c) {
     if (columns != expected_columns) return invalid("columns 与组件契约不符");
     for (const auto &kv : c.params) {
         if (!allowed.count(kv.first)) return invalid("未知参数名");
-        if (kv.first == "conditional_integration" && kv.second != 0.0f && kv.second != 1.0f)
+        if ((kv.first == "conditional_integration" || kv.first == "i_sep_hysteresis")
+            && kv.second != 0.0f && kv.second != 1.0f)
             return invalid("条件积分开关必须是 0 或 1");
     }
     for (const auto &key : required) {
@@ -263,6 +264,8 @@ ctl::pid::PID make_pid(const Case &c) {
     cfg.limits_.i_range_ = {param(c, "i_enabled") != 0.0f,
                            param(c, "i_lower"), param(c, "i_upper")};
     cfg.tunings_.thresh_i_sep_ = param(c, "thresh_i_sep");
+    cfg.tunings_.thresh_i_resume_ = param(c, "thresh_i_resume");
+    cfg.tunings_.i_sep_hysteresis_ = param(c, "i_sep_hysteresis") != 0.0f;
     cfg.tunings_.max_rate_out_ = param(c, "max_rate_out");
     cfg.tunings_.d_filter_Tf_ = param(c, "d_filter_Tf");
     cfg.tunings_.conditional_integration_ = param(c, "conditional_integration") != 0.0f;

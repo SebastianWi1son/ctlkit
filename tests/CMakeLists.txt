@@ -14,6 +14,10 @@ add_executable(pid_solver_test pid_solver_test.cpp)
 target_link_libraries(pid_solver_test PRIVATE ctlkit::pid)
 add_test(NAME pid_solver COMMAND pid_solver_test)
 
+add_executable(pid_hysteresis_test pid_hysteresis_test.cpp)
+target_link_libraries(pid_hysteresis_test PRIVATE ctlkit::pid)
+add_test(NAME pid_hysteresis COMMAND pid_hysteresis_test)
+
 add_executable(pid_period_test pid_period_test.cpp)
 target_link_libraries(pid_period_test PRIVATE ctlkit::pid)
 add_test(NAME pid_period COMMAND pid_period_test)

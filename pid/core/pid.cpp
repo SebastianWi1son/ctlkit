@@ -62,7 +62,7 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
     if (!calc_output(configuration, previous, input, non_integral + integral.value_,
                      output, candidate.status_.out_saturated_)) { return candidate; }
 
-    candidate.history_ = {integral.value_, error, input.measure_, term_derivative, output};
+    candidate.history_ = {integral.value_, error, input.measure_, term_derivative, output, integral.is_frozen_};
     candidate.observation_ = {
         error, term_proportional, term_derivative, integral.value_, output, input.feedforward_
     };

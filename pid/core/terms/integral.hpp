@@ -15,6 +15,14 @@ struct IntegralResult {
     bool is_blocked_ = false;
 };
 
+// Requires checked tuning and finite error.
+[[nodiscard]] inline bool integral_allowed(const Tunings &tunings, const History &previous, float error) {
+    if (tunings.thresh_i_sep_ <= 0.0f) { return true; }
+    const float threshold = tunings.i_sep_hysteresis_ && previous.integral_frozen_
+        ? tunings.thresh_i_resume_ : tunings.thresh_i_sep_;
+    return detail::absolute_value(error) <= threshold;
+}
+
 inline bool calc_integral(const Config &configuration, const History &previous,
                           const StepInput &input, float error, float non_integral,
                           IntegralResult &result) {
@@ -29,8 +37,7 @@ inline bool calc_integral(const Config &configuration, const History &previous,
         || !std::isfinite(integral_requested)) { return false; }
 
     const float integral_limited = detail::clamp_value(integral_requested, limits.i_range_);
-    const bool accept_integral = tunings.thresh_i_sep_ <= 0.0f
-        || detail::absolute_value(error) <= tunings.thresh_i_sep_;
+    const bool accept_integral = integral_allowed(tunings, previous, error);
 
     // Integral separation takes precedence over conditional integration.
     bool blocked = false;
