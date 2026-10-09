@@ -59,6 +59,14 @@ int main() {
         std::memcpy(before, &phase, sizeof(phase));
         expect(entry.name, tp::check::validate_phase_evaluation_numerics(phase,
             entry.elapsed), entry.expected);
+        tp::ReferenceState output{3, 4, 5};
+        const auto output_before = output;
+        expect(entry.name, tp::check::validate_phase_evaluation_numerics(phase,
+            entry.elapsed, &output), entry.expected);
+        if (entry.expected != Error::none
+            && std::memcmp(&output, &output_before, sizeof(output)) != 0) { ++failures; }
+        if (entry.expected == Error::none && entry.elapsed == 0.0f
+            && std::memcmp(&output, &entry.reference, sizeof(output)) != 0) { ++failures; }
         if (std::memcmp(before, &phase, sizeof(phase)) != 0) { ++failures; }
     }
     // Deliberately structural-only profiles: check selection, unused phases,
@@ -93,5 +101,18 @@ int main() {
     skipped.duration_ = 1;
     skipped.phase_[2] = unsafe;
     expect("zero phases skipped", tp::check::validate_profile_evaluation_numerics(skipped, 0.5f), Error::numerical_failure);
+    // The zero-local-time query must deliver the stored bit pattern, including
+    // signed zeros. This is an identity from the query contract, not a tolerance.
+    tp::RateTrapezoidProfile signed_zero{};
+    signed_zero.duration_ = 1;
+    signed_zero.phase_[0] = {{-0.0f, -0.0f, 0.0f}, 1};
+    tp::ReferenceState output{3, 4, 5};
+    expect("signed zero output", tp::check::validate_profile_evaluation_numerics(signed_zero,
+        0, &output), Error::none);
+    if (std::memcmp(&output, &signed_zero.phase_[0].phase_start_, sizeof(output)) != 0) { ++failures; }
+    signed_zero.target_ = 7;
+    expect("terminal checked output", tp::check::validate_profile_evaluation_numerics(signed_zero,
+        1, &output), Error::none);
+    if (output.value_ != signed_zero.target_ || output.rate_ != 0 || output.accel_ != 0) { ++failures; }
     return failures == 0 ? 0 : 1;
 }

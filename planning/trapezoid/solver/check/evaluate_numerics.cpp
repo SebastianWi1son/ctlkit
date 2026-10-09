@@ -1,6 +1,7 @@
 #include "planning/shared/numeric_predicates.hpp"
 #include "evaluate_numerics.hpp"
 #include "evaluate.hpp"
+#include "planning/trapezoid/core/math/math.hpp"
 
 #include <cmath>
 
@@ -11,39 +12,36 @@
 
 namespace ctl::planning::trapezoid::check {
 
-SolverError validate_phase_evaluation_numerics(const Phase &phase, float elapsed) {
+SolverError validate_phase_evaluation_numerics(const Phase &phase, float elapsed,
+    ReferenceState *output) {
     if (validate_elapsed(elapsed) != SolverError::none
         || validate_reference(phase.phase_start_) != SolverError::none) { return SolverError::numerical_failure; }
     const auto &reference = phase.phase_start_;
-    // Preserve the core's left-to-right products; avoid an unused elapsed^2.
-    const float span_rate = reference.rate_ * elapsed;
-    const float accel_half = 0.5f * reference.accel_;
-    const float rate_half_change = accel_half * elapsed;
-    const float span_accel = rate_half_change * elapsed;
-    const float span_total = span_rate + span_accel;
-    const float value_final = reference.value_ + span_total;
-    const float rate_change = reference.accel_ * elapsed;
-    const float rate_final = reference.rate_ + rate_change;
-    if (!std::isfinite(span_rate) || !std::isfinite(rate_half_change)
-        || !std::isfinite(span_accel) || !std::isfinite(span_total)
-        || !std::isfinite(value_final) || !std::isfinite(rate_change)
-        || !std::isfinite(rate_final)) { return SolverError::numerical_failure; }
+    const float value_final = reference.value_ + math::span(reference.rate_, reference.accel_, elapsed);
+    const float rate_final = math::rate_at(reference.rate_, reference.accel_, elapsed);
+    // Finite inputs: a nonfinite intermediate propagates to these sums.
+    // Opposite infinities add to NaN; they cannot become a finite result.
+    if (!std::isfinite(value_final) || !std::isfinite(rate_final)) { return SolverError::numerical_failure; }
+    if (output) { *output = elapsed == 0.0f ? reference
+        : ReferenceState{value_final, rate_final, reference.accel_}; }
     return SolverError::none;
 }
 
 SolverError validate_profile_evaluation_numerics(const RateTrapezoidProfile &profile,
-    float elapsed) {
+    float elapsed, ReferenceState *output) {
     if (validate_elapsed(elapsed) != SolverError::none) { return SolverError::numerical_failure; }
     if (elapsed >= profile.duration_) {
-        // The core returns the finite stored target without evaluating a phase.
+        // Structure prerequisite guarantees a finite stored target.
+        if (output) { *output = {profile.target_, 0.0f, 0.0f}; }
         return SolverError::none;
     }
-    for (unsigned int index = 0; index < 2; ++index) {
+    unsigned int index = 0;
+    for (; index < 2; ++index) {
         const auto &phase = profile.phase_[index];
-        if (elapsed < phase.duration_) { return validate_phase_evaluation_numerics(phase, elapsed); }
+        if (elapsed < phase.duration_) { break; }
         elapsed -= phase.duration_;
     }
-    return validate_phase_evaluation_numerics(profile.phase_[2], elapsed);
+    return validate_phase_evaluation_numerics(profile.phase_[index], elapsed, output);
 }
 
 } // namespace ctl::planning::trapezoid::check

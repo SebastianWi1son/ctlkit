@@ -1,5 +1,4 @@
 #include "planning/trapezoid/solver/solve/plan.hpp"
-#include "planning/trapezoid/core/planner.hpp"
 #include "planning/trapezoid/core/plan/profile_construction.hpp"
 #include "planning/trapezoid/solver/check/plan_numerics.hpp"
 #include "planning/trapezoid/solver/check/profile.hpp"
@@ -34,11 +33,11 @@ PlanCandidate make_plan_candidate(float value_start, float value_target,
     if (check::validate_plan_base_numerics(value_start, value_target, constraints,
         rate_start) != SolverError::none) { return candidate; }
 
-    if (check::validate_plan_timing_numerics(value_start, value_target, constraints,
-        rate_start) != SolverError::none) { return candidate; }
+    const auto solution = calculate_plan(value_start, value_target, rate_start, constraints);
+    if (!solution.numerics_valid_) { return candidate; }
 
-    candidate.profile_ = RateTrapezoidPlanner::plan_trajectory(value_start, value_target,
-                                                             constraints, rate_start);
+    candidate.profile_ = construct_profile(value_target,
+        {value_start, rate_start, solution.direction_ * constraints.max_accel_}, solution.timing_);
 
     if (check::validate_profile_structure(candidate.profile_)
         != SolverError::none) { return candidate; }

@@ -39,6 +39,8 @@ private:
         TargetIssue issue_ = TargetIssue::none;
     };
 
+    // Query commits only after all checks pass.
+    [[nodiscard]] SolverError advance_runtime(Runtime &candidate, float dt) const;
     SolverResult reject_tick(SolverError error) const;
 
     RateTrapezoidConstrains constraints_;

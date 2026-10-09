@@ -158,8 +158,8 @@ core 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口�
 | core/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/trapezoid_solver.hpp` | RateTrapezoidSolver 的受检在线入口；trapezoid_solver.cpp 保存 solve 主流程与运行状态编排 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及 SolverResult |
-| solver/check | configuration.hpp 保存 validate_constraints 与 validate_policy；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed、validate_reference 与 validate_reference_limits；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次求值中间量检查；在线 Solver 串联这些检查 |
-| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 与 validate_plan_timing_numerics 检查规划基础及阶段时长中间量，由在线 Solver 调用，纯算法 Planner 保持原前提 |
+| solver/check | configuration.hpp 保存 validate_constraints 与 validate_policy；input.hpp 保存 validate_initial_state、validate_target 与 validate_dt；profile.hpp 保存 validate_profile_structure；evaluate.hpp 保存 validate_elapsed、validate_reference 与 validate_reference_limits；evaluate_numerics.hpp/.cpp 保存阶段/轨迹单次受检求值，可同时交付已检查的参考值；在线 Solver 串联这些检查 |
+| solver/check/plan_numerics.hpp；plan_numerics.cpp 与 plan_timing.cpp | validate_plan_base_numerics 检查规划基础量；validate_plan_timing_numerics 保留独立时长检查入口，在线候选直接复用 calculate_plan 的有效性与时长，纯算法 Planner 保持原前提 |
 
 Planner 不依赖 Solver。Solver 的制动判断位于 `planning/trapezoid/solver/check/braking_span.hpp`；
 decide_target 的编排位于 `planning/trapezoid/solver/solve/target_decision.hpp`，两者为 inline 头文件定义。
@@ -212,20 +212,21 @@ elapsed 是轨迹起点以来的运行时间，错误与调用方 dt 的 invalid
 `check::validate_reference(reference)` 接受 value_、rate_、accel_ 全部有限的参考，
 允许有限负值和零；任何字段非有限均返回 numerical_failure，否则返回 none。
 两者不改变输入，不推进时钟，不进行钳位或默认值回退；实现拒绝 fast-math 与 finite-math-only 模式。
-在线 Solver 在 reference_at 前校验实际查询中间量，并以 validate_reference_limits 检查输出；纯算法 Planner 保持原前提。
-输出有限性不证明公式中间量可表示、运算精度、导数限幅或阶段连续性。
+在线 Solver 复用受检求值交付的参考，再以 validate_reference_limits 检查输出；纯算法 Planner 保持原前提。
+单独输出有限性不证明任意公式中间量可表示；本组件固定公式的等价检查前提见下节，精度、导数限幅与阶段连续性仍需分别验证。
 
 ### 参考求值中间量检查
 
 `check::validate_phase_evaluation_numerics(phase, elapsed)` 自行检查 phase_start_ 三字段有限及 elapsed 有限非负；
 elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数不验证或限制阶段时长。
-按 core 乘法次序检查 rate·elapsed、半 accel·elapsed、再乘 elapsed、两项跨度之和、最终 value、accel·elapsed 及最终 rate 全部有限。
+与 core 共用 math::span 和 math::rate_at，保留 binary32 舍入检查点。输入有限后，乘积或和中的 Inf/NaN 必然传播到最终 value 或 rate：有限起点无法抵消 Inf，正负 Inf 相加成为 NaN；因此检查最终两项有限与检查全部上述中间量有限等价。该等价关系只适用于这里的固定公式及严格浮点运算，不能推广到带钳位、分支替换或任意 FMA 融合的公式。
 不先算 elapsed²，避免零 accel 路径因无用平方溢出被拒绝；普通舍入与下溢允许，不承诺精度或导数限幅。
 用于阶段构造时可检查前两阶段的终点；用于查询时检查本次实际阶段与局部时间。
 
 `check::validate_profile_evaluation_numerics(profile, elapsed)` 要求 profile 已通过结构检查，自行校验 elapsed，
 按 reference_at 同样的严格阶段边界及时间减法选段，再调用单段检查；到达/超过总时长只使用已通过结构检查的 target，不检查未求值阶段。
 两者返回 none 或 numerical_failure，不改输入，拒绝不安全数学模式；声明和实现位于 solver/check/evaluate_numerics.hpp/.cpp。
+内部检查入口增加可选 ReferenceState *output，原两参数用法继续可用。非空 output 仅在成功时写入与 reference_at 相同的参考；阶段局部时间为零时保留起点位模式，终点交付 target 与零导数。失败不写 output；在线 Solver 使用该交付，避免检查后重复求值。
 在线 Solver 检查构造阶段实际使用的前两段终点和本次查询；Planner、decide_target 保持原前提。单次查询通过不证明全时域精度或所有未来调用均可表示。
 
 ### 规划基础数值检查
@@ -251,7 +252,8 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 不另算一套方向或时长。残差、峰值平方及相关分母必须可可靠表示；
 三个阶段时长均有限非负，按 core 顺序相加的总时长有限且严格为正。
 允许恰好自然停止时的零峰值或零加速时长，不做钳位、容差修正或默认回退；拒绝不安全数学编译模式。
-实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，由在线 Solver 的规划候选调用。
+实现位于 solver/check/plan_timing.cpp，声明复用 plan_numerics.hpp，作为独立检查入口保留。
+在线 Solver 的规划候选直接复用共同求解的结果，不重复调用此入口。
 通过不保证阶段构造/求值中间量安全或轨迹精度；原 N10 输入现在通过并生成合法时长。
 
 ### 算法与基础公式
@@ -265,6 +267,8 @@ elapsed 从该阶段起点计时，公式不使用 duration_，因此本函数�
 按非负 IEEE binary32 的整数编码二分，最多 31 轮，另有固定的边界和候选确认；
 已经安全的时长直接保留，不进行二分。无安全正峰值时明确交付无效解。
 搜索只调用与阶段求值相同的 math::rate_at，不计算未使用的位移；
+在线 Solver 每次重规划复用一次 calculate_plan 的结果进行数值判定和轨迹构造，
+独立 validate_plan_timing_numerics 入口继续保留原行为。
 搜索谓词随时长单调：实际有向终点速度递增；正速度的巡航余量递减。
 跨零之前仅作为搜索前缀接受，最终峰值必须严格为正，不将零速度当成巡航默认值。
 需要重新分配巡航时，以停止点残差及稳定的平方差计算余量，避免从舍入后的绝对位置反推距离；
@@ -376,9 +380,9 @@ bypassed 模式的 issue_ 为 insufficient_braking_span，调用方直接使用 
 `solve(target, dt)` 的主流程在 solver/trapezoid_solver.cpp，顺序为：
 
 1. 检查配置、初始化、有限目标、有限且严格正的 dt；dt 不使用 PID 的替代策略。
-2. 复制完整运行状态。首次目标或 target 与已接受目标精确不等时，从上一拍已接受的 value/rate 规划，候选 elapsed 清零；正负零是同一目标，不设置 epsilon。
-3. 同目标沿旧轨迹继续。规划模式将本拍 dt 加入候选时钟，查询当前参考；完成后的同目标保持终点。
-4. 检查实际求值中间量与参考三字段有限，且 abs(rate) ≤ max_rate、abs(accel) ≤ max_accel；无钳位或误差容差。失败返回 numerical_failure。
+2. 首次目标或 target 与已接受目标精确不等时，复制完整运行状态并从上一拍已接受的 value/rate 规划，候选 elapsed 清零；正负零是同一目标，不设置 epsilon。
+3. 同目标沿旧轨迹继续，不复制完整运行状态。advance_runtime 在局部计算新 elapsed 和参考并完成全部检查后，才更新运行状态的 elapsed、reference 与 finished；换目标时对候选状态复用相同推进过程。完成后的同目标保持终点。
+4. 受检求值同时交付已检查的参考，随后独立检查参考三字段有限，且 abs(rate) ≤ max_rate、abs(accel) ≤ max_accel；无钳位或误差容差。失败返回 numerical_failure。
 5. 全部通过才同时提交参考、目标、轨迹、时钟、模式、原因与完成标志。
 
 新目标的第一拍已经推进 dt，不返回零时刻样本。时钟到达终点时直接封顶，避免无用的 elapsed+dt 溢出；

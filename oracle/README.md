@@ -237,7 +237,7 @@ test_trapezoid_plan_timing_mutations 验证 9 个实际编译成功的共享求�
 参考求值中间量检查见 [对应契约](../docs/public/spec/README.md#参考求值中间量检查)。
 trapezoid_evaluate_numerics_test 使用固定参考与时间，以零恒等式、二进制指数范围判定各运算是否可表示，无近似数值容差。
 独立结构夹具覆盖三段选择、边界/局部时间、跳过零阶段、未使用阶段和终点保持；极值测试覆盖输入异常、乘法/最终值/最终 rate 溢出、相消与允许的次正规数舍入，并比较输入字节不变性。
-test_trapezoid_evaluate_numerics_mutations 验证 11 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
+test_trapezoid_evaluate_numerics_mutations 验证 14 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择，新增 output 成功交付、终点交付及 signed zero 保持；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
 
 Signal 独立检查见 [对应契约](../docs/public/spec/README.md#signal-独立检查)。
 signal_checks_test 使用 13 个独立 IEEE-754 分类输入，逐项检查配置/输入/状态/dt/输出的精确错误类别，不比较近似数值，无容差。
@@ -328,9 +328,9 @@ test_smoke_mutations 编译 10 个单处缺陷，验证积分系数、微分符�
 终点保持、巨大 dt 封顶、时钟停滞、有限目标的残差溢出，以及拒绝后的参考和隐藏轨迹历史保持。
 输出上限以 nextafter 邻接值独立分类；不使用经验容差或被测输出生成后续输入。
 
-CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另以八组预定错误 core 输出/轨迹验证：
-非有限三通道、rate/accel 越限、轨迹总时长不一致、构造阶段溢出、本次查询溢出均拒绝且可继续原轨迹。
-各故障再忽略对应检查结果，必须编译成功并由回归检出；链接替身仅用于错误分类和原子性，不作为数值 oracle。
+CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另以 11 类预定错误规划解/轨迹/参考验证：
+非有限三通道、rate/accel 越限、轨迹总时长不一致、构造阶段溢出、本次查询溢出、复用解无效及同目标求值错误均拒绝且可继续原轨迹。
+各故障再忽略对应检查结果，必须编译成功并由回归检出；同目标算术失败和输出越限另验证提前提交 live clock 的两个变异。链接替身仅用于错误分类和原子性，不作为数值 oracle。
 同时检查新增头独立包含及 unsafe math 模式拒绝；GCC/Clang C++17 均运行。
 验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
 
@@ -348,3 +348,4 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 `trapezoid_duration_selector_test` 在内部实现接缝上验证 196 组边界对的精确最大安全值、最多 33 次谓词求值、空集/非法输入拒绝及拒绝后恢复；不增加公开接口。
 
 `test_trapezoid_rounding_mutations.py` 的四类构造缺陷和 `test_trapezoid_duration_selector_mutations.py` 的六类搜索缺陷必须编译成功后运行变红。
+另用 `test_trapezoid_rounding_checkpoint_mutation.py` 在支持 FMA 的 x86 GCC/LTO 配置中验证移除舍入检查点会被检出；这项硬件相关实验不是通用构建前提。
