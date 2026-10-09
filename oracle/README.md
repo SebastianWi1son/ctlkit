@@ -368,3 +368,13 @@ check 层仅头后，数值检查变异在真实包含路径覆盖 hpp，使每�
 
 周期变异纳入 tests/test_pid_numeric_mutations.py；定位检查指向实际的 solver 实现、check/period.hpp 与 contracts/period.hpp。
 独立头包含、不安全数学模式拒绝、单模块消费的新构造重载与双编译器 CTest 同时纳入现有 CI；编译失败不算变异检出。
+
+## PID 积分分离迟滞验证
+
+`pid_hysteresis_*` 黄金轨迹使用预定的 dyadic 输入，覆盖正负误差、两个阈值端点、
+区间内记忆、零恢复阈值、默认关闭、条件积分/积分钳位及滤波/斜坡组合。
+`validate_conditional_integration` 用独立的 Fraction 状态转移表和有理数算术
+核对完整数值快照与五个瞬态标志；全部运算精确可表示，容差为零。
+`pid_hysteresis_test` 验证相邻可表示值、配置拒绝、初始化/reset、注入与增益修改、
+输入拒绝和后段运算失败后的历史保持；恢复轨迹等价比较是性质，不作为数值 oracle。
+`test_pid_hysteresis_mutations.py` 要求 13 项错误变体成功编译后被测试拒绝。

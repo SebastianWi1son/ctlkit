@@ -176,17 +176,18 @@ class PID:
 
     def __init__(self, kp, ki, kd, out_range=None, i_range=None, thresh_i_sep=0.0,
                  max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64,
-                 conditional_integration=False):
+                 conditional_integration=False, thresh_i_resume=0.0, i_sep_hysteresis=False):
         self.dtype = dtype
         for name, value in zip(
-                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out"),
-                (kp, ki, kd, thresh_i_sep, max_rate_out)):
+                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out", "thresh_i_resume"),
+                (kp, ki, kd, thresh_i_sep, max_rate_out, thresh_i_resume)):
             setattr(self, name, dtype(value))
         def interval(value):
             enabled, lower, upper = value if value is not None else (False, 0, 0)
             return bool(enabled), dtype(lower), dtype(upper)
         self.out_range, self.i_range = interval(out_range), interval(i_range)
         self.conditional_integration = bool(conditional_integration)
+        self.i_sep_hysteresis = bool(i_sep_hysteresis)
         self.d_filter = LPF(d_filter_Tf, dtype)
         self.ramp_out = Ramp(max_rate_out, dtype)
         self.reset()
@@ -197,7 +198,8 @@ class PID:
                            for enabled, low, high in (self.out_range, self.i_range))
         return ranges_valid and all(is_finite(v) for v in (
             self.kp, self.ki, self.kd, self.thresh_i_sep,
-            self.max_rate_out, self.d_filter.Tf)) and self.d_filter.Tf >= 0
+            self.max_rate_out, self.d_filter.Tf, self.thresh_i_resume)) and self.d_filter.Tf >= 0 \
+            and self.thresh_i_resume >= 0 and (not self.i_sep_hysteresis or self.thresh_i_resume < self.thresh_i_sep)
 
     def reset(self):
         d = self.dtype
@@ -207,6 +209,7 @@ class PID:
         self.ramp_out.reset()
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
+        self.integral_frozen = False
         self.input_fault = not self.config_valid()
 
     def set_gains(self, kp, ki, kd):
@@ -243,6 +246,7 @@ class PID:
         self.ff_term = d(0)
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
+        self.integral_frozen = False
         return True
 
     @staticmethod
@@ -297,7 +301,8 @@ class PID:
         increment = d(d(d(self.ki * dt) * d(0.5)) * error_sum)
         candidate = d(self.integral + increment)
         self._require_finite(error_sum, increment, candidate)
-        frozen = bool(self.thresh_i_sep > 0 and abs(error) > self.thresh_i_sep)
+        threshold = self.thresh_i_resume if self.i_sep_hysteresis and self.integral_frozen else self.thresh_i_sep
+        frozen = bool(self.thresh_i_sep > 0 and abs(error) > threshold)
         blocked = False
         if not frozen and self.conditional_integration:
             base = d(contribution + self.integral)
@@ -328,6 +333,7 @@ class PID:
         self.out_saturated = bool(limited != request)
         self.i_saturated = bool(not frozen and not blocked and integral != candidate)
         self.i_frozen, self.dt_rejected, self.i_blocked = frozen, rejected, blocked
+        self.integral_frozen = frozen
         return output
 
 class SmoothPlanner:

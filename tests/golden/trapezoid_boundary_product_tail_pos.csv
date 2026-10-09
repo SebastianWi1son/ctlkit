@@ -2,7 +2,7 @@
 # case: trapezoid_boundary_product_tail_pos
 # component: trapezoid_boundary
 # oracle: oracle/refctl.py
-# oracle-sha256: f256bc7d6548
+# oracle-sha256: 7321bdb95970
 # params: start=0.0 target=0.5000001192092896 start_rate=1.0000001192092896 max_rate=2 max_accel=1
 # tol: 0.0
 # dev: 0.0

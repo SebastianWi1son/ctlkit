@@ -42,7 +42,7 @@ Result 的默认值为 value_=NaN、error_=numerical_failure，表示尚无可�
 Core::calc(configuration, previous, input) 是无持久状态的完整单拍内核。
 调用前提是配置已通过 check::validate_configuration，历史有限且符合相应限幅范围，输入有限、dt 为处理后的合法 PID 周期（1e-9 到 0.5，含端点）。
 StepInput 保存端口值的副本，外部微分在 solver 读取一次；core 不读取外部指针或替换 dt。
-History 保存下一拍需要的五项运行记忆，State 保持既有观测含义，InitialState 保持既有初始化用途。
+History 保存下一拍需要的五项数值记忆及上一已接受拍的分离冻结状态，State 保持既有观测含义，InitialState 保持既有初始化用途。
 core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
 StepStatus 只含四个算法标志；CoreError 只定义 none 与 numerical_failure。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
@@ -65,12 +65,15 @@ C++17 下保持聚合；本次 Limits 布局变更使旧位置初始化必须迁
 | `gains_.kp_` / `gains_.ki_` / `gains_.kd_` | 0 | 增益（`ki_` 的量纲 = 输出/误差/秒；`limits_.i_range_` 的端点直接是输出单位的 I 贡献边界） |
 | `limits_.out_range_` | disabled，端点 0 | 总输出的独立带符号区间 |
 | `limits_.i_range_` | disabled，端点 0 | 积分贡献的独立带符号区间 |
-| `tunings_.thresh_i_sep_` | 0 | 积分分离阈值；`<= 0` = 关闭分离（恒积分） |
+| `tunings_.thresh_i_sep_` | 0 | 冻结阈值；迟滞关闭时 `<= 0` 关闭分离；迟滞开启时见「积分分离迟滞」 |
 | `tunings_.max_rate_out_` | 0 | 输出斜坡（输出单位/秒）；`> 0` 启用，`<= 0` = 关闭并直接旁路，不依赖 `Ramp` 的 `0=冻结` |
 | `tunings_.d_filter_Tf_` | 0 | D 项一阶 LPF 时间常数；`0` = 直通；负数拒绝 |
 | `tunings_.conditional_integration_` | false | 启用按输出限制方向判断的条件积分；false 时忽略该策略及方向反馈，保留旧路径 |
+| `tunings_.thresh_i_resume_` | 0 | 有限非负的恢复阈值；迟滞关闭时不参与运行判断 |
+| `tunings_.i_sep_hysteresis_` | false | 启用积分分离迟滞，默认关闭 |
 
-具名设置器 `Config::conditional_integration(bool)` 设置上述开关。
+Config::thresh_i_resume 与 Config::i_sep_hysteresis 为对应具名设置器；Config::conditional_integration 设置条件积分开关。
+Tunings 仅尾部追加字段，旧聚合初值可省略新增项；Config、History 和 PID 布局有变化，需重新编译，不承诺二进制兼容。
 
 ## 限幅区间与迁移
 
@@ -160,6 +163,31 @@ PID 不读取时钟，也不补算被拒绝的拍。使用内部测量差分时�
 
 独立数值期望继续来自既有黄金 CSV；新增周期选择、拒绝与生命周期性质及变异验证见 [oracle 说明](../../../oracle/README.md#pid-周期策略验证)。
 
+## 积分分离迟滞（默认关闭）
+
+迟滞只控制是否采用本拍积分候选，不改变梯形公式、微分或输出整形。
+恢复阈值直接配置，不通过冻结阈值减宽度计算。所有阈值必须有限，恢复阈值必须非负；关闭时也校验。
+开启时要求 `0 <= thresh_i_resume_ < thresh_i_sep_`，相等或反向区间报告 invalid_configuration，不修复配置。
+
+| 上一已接受拍的状态 | 本拍误差绝对值 | 本拍分离状态 |
+|---|---|---|
+| 未冻结 | <= 冻结阈值 | 未冻结 |
+| 未冻结 | > 冻结阈值 | 冻结 |
+| 已冻结 | <= 恢复阈值 | 未冻结 |
+| 已冻结 | > 恢复阈值 | 冻结 |
+
+中间区域保留前一状态；恰好等于冻结阈值时保留前一状态，等于恢复阈值时解除冻结。
+关闭时沿用单阈值规则：非正冻结阈值关闭分离，正阈值下仅绝对误差严格超过它时冻结。
+History::integral_frozen_ 保存上一成功拍的分离状态，完整候选成功后与全部历史一起提交；失败拍不改变它。
+分离优先于条件积分，条件阻止不是分离冻结；冻结时仍检查未采用的积分候选，不能掩盖溢出。
+构造、reset、成功 initialize 从未冻结开始；set_integral、set_gains 和失败 initialize 保留分离记忆。
+数值、生命周期及变异验收见 [迟滞验证](../../../oracle/README.md#pid-积分分离迟滞验证)。
+
+```cpp
+const auto configuration = ctl::pid::Config{}.ki(8.0f)
+    .thresh_i_sep(1.0f).thresh_i_resume(0.75f).i_sep_hysteresis(true);
+```
+
 ## 条件积分（默认关闭）
 
 开关关闭时，积分仍只受积分分离与 i_range_ 控制；包括方向反馈在内的新判断都不生效。
@@ -194,7 +222,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `get_state()` | 最近一次合法 `calc` 的分量快照，或成功 `initialize` 写入的初始缓存；构造/reset 后归零 | 每拍或成功初始化覆盖；失败保持 |
 | `status().out_saturated_` | 本拍输出**真被** `limits_.out_range_` 钳位（限幅前取未钳位量比较；区间关闭 → 恒 false） | 本拍瞬态 |
 | `status().i_saturated_` | **被采纳的积分值真被** `limits_.i_range_` 削过（区间关闭 → 恒 false）。积分分离冻结时候选值虽被削但**不生效** → 不算饱和（与 D-3"只报生效的钳位"一致） | 本拍瞬态 |
-| `status().i_frozen_` | 本拍因**积分分离**而冻结（`\|error\| > thresh_i_sep_`）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
+| `status().i_frozen_` | 本拍因**积分分离**而冻结（包括迟滞区间内保持冻结）：候选值被丢弃、`integral_` 未更新。与 `i_saturated_` 互斥（冻结那拍饱和恒 false）；分离关闭时恒 false | 本拍瞬态 |
 | `status().dt_rejected_` | 最近成功拍的原始 dt 未采用，而使用配置的替代周期；拒绝拍通过 Result 上报错误，不覆盖此缓存 | 成功拍覆盖；失败保持 |
 | `status().i_blocked_` | 本拍积分分离允许，但非零积分增量被条件积分拒绝；仅开关启用时可能为 true，与 i_frozen_ / i_saturated_ 互斥 | 本拍瞬态 |
 | `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，只有 `reset()` 清 |
@@ -204,7 +232,7 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 
 ## 状态与复位
 
-- PID 持有私有 `history_`，集中保存积分、上一误差、上一测量、D 滤波输出及上一输出；`state_` / `status_` 为观测缓存，`input_fault_` 为故障锁存。Core 按历史构造本拍局部 LPF/Ramp，不持有跨拍状态。
+- PID 持有私有 `history_`，集中保存积分、上一误差、上一测量、D 滤波输出、上一输出及分离冻结记忆；`state_` / `status_` 为观测缓存，`input_fault_` 为故障锁存。Core 按历史构造本拍局部 LPF/Ramp，不持有跨拍状态。
 - `reset()`：运行历史与观测缓存清零，故障由配置有效性重设；等价于相同配置的新对象；**不触碰**配置。
 - 注意：`reset()` 后测量历史为零，若首拍 measure 非 0，D 项会出现一拍脉冲
   （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时初始化测量历史或使用外部微分端口）。
@@ -227,7 +255,7 @@ I/output 初值不得超出对应启用区间，等于任一端点允许；区�
 
 成功时一次写入全部历史、I、D 滤波状态、斜坡状态与 last_output；
 观测缓存为 error=error_prev、P=kp × error_prev、I=integral、D=d_filter_output、output=output 初值。
-status 全清，已有 input_fault 保留；配置保持不变。
+status 全清，分离冻结记忆清除，已有 input_fault 保留；配置保持不变。
 不要求 P+I+D 等于 output，因为斜坡输出可以不同于当前请求。
 初始化的 ff_term_ 缓存为零，下一次合法 calc 才记录本拍前馈；它不作为下一拍的输入或控制历史。
 这是初始缓存，不代表执行过一次 calc，也不是跨实例精确恢复协议。
@@ -297,7 +325,7 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
 本策略覆盖 PID，包括内部 LPF/Ramp 候选；独立使用的信号/规划组件仍遵循各自契约。
 保持公开签名及字段不变，`input_fault()` 统一表示输入、配置、注入或内部运算故障。
 
-- 配置所有浮点字段必须有限，`d_filter_Tf_ >= 0`；负增益允许，有限的非正分离阈值/斜坡速率沿用关闭语义；区间有效性见「限幅区间与迁移」。
+- 配置所有浮点字段必须有限，`d_filter_Tf_ >= 0`；负增益允许，迟滞关闭时非正分离阈值沿用关闭语义，恢复阈值及开启条件见「积分分离迟滞」；非正斜坡速率沿用关闭语义；区间有效性见「限幅区间与迁移」。
   构造发现非法配置立即置故障；不会使用替代配置，`calc`、`initialize`、`set_integral` 在配置非法时拒绝更新。
 - `set_gains` 先校验三个增益，非有限时整组拒绝，旧增益和运行历史保持；有效组可以修复构造期非法增益。
   不可在线更改的非法配置需要重建对象。有效注入不会清除已置位的故障。

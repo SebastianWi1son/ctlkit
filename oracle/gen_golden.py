@@ -393,6 +393,21 @@ def build_cases():
         add("trapezoid_" + name, "trapezoid_core", params,
             [(k / 4,) for k in range(int(4 * sum(durations)) + 2)])
 
+    # Hysteresis inputs are prescribed dyadic probes; Fraction independently
+    # validates the two-state transition table and complete numerical trajectory.
+    errors = [0.5, 1, 1.25, 0.875, 1, 0.75, 0.875, 1.25, -0.875, -0.75,
+              1.25, 0, 0.875, 1, 1.25, 1, 0.875, 0.75]
+    base = dict(ki=8, thresh_i_sep=1, thresh_i_resume=0.75, i_sep_hysteresis=1)
+    for name, config, sign in (
+            ("positive", base, 1), ("negative", base, -1),
+            ("disabled", {**base, "i_sep_hysteresis": 0}, 1),
+            ("zero_resume", {**base, "thresh_i_resume": 0}, 1),
+            ("conditional", {**base, "conditional_integration": 1, "limit_i": 0.5}, 1),
+            ("filter", {**base, "kp": 1, "kd": 0.5, "d_filter_Tf": 0.125, "max_rate_out": 2}, 1)):
+        rows = [(sign*error, 0, 0.125, 0, 0, int(name == "conditional" and index % 2 == 0), 0, 0)
+                for index, error in enumerate(errors)]
+        feedforward("pid_hysteresis_" + name, config, rows)
+
     for case in cases:
         if not case["component"].startswith("pid"):
             continue
@@ -410,7 +425,8 @@ def make_pid(p, dtype):
                i_range=(p["i_enabled"], p["i_lower"], p["i_upper"]),
                thresh_i_sep=p.get("thresh_i_sep", 0), max_rate_out=p.get("max_rate_out", 0),
                d_filter_Tf=p.get("d_filter_Tf", 0), dtype=dtype,
-               conditional_integration=bool(p.get("conditional_integration", 0)))
+               conditional_integration=bool(p.get("conditional_integration", 0)),
+               thresh_i_resume=p.get("thresh_i_resume", 0), i_sep_hysteresis=bool(p.get("i_sep_hysteresis", 0)))
 
 
 def run_case(case, dtype):

@@ -262,6 +262,7 @@ def validate_conditional_integration():
              ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
               "max_rate_out", "d_filter_Tf")}
         integral = previous_error = previous_measure = filtered_d = ramp = Fr(0)
+        separation_frozen = False
         if "initial_output" in config:
             previous_error, previous_measure, integral, filtered_d, ramp = (
                 Fr(str(config["initial_" + name])) for name in
@@ -280,7 +281,14 @@ def validate_conditional_integration():
             filtered_d = alpha * raw_derivative + (1 - alpha) * filtered_d
             increment = p["ki"] * period * (error + previous_error) / 2
             raw_integral = integral + increment
-            frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
+            if config.get("i_sep_hysteresis", False):
+                if separation_frozen:
+                    separation_frozen = abs(error) > Fr(str(config["thresh_i_resume"]))
+                else:
+                    separation_frozen = abs(error) > p["thresh_i_sep"]
+                frozen = separation_frozen
+            else:
+                frozen = p["thresh_i_sep"] > 0 and abs(error) > p["thresh_i_sep"]
             blocked = False
             if config["conditional_integration"] and not frozen:
                 request = proportional + filtered_d + ff + integral

@@ -105,7 +105,7 @@ bool PID::initialize(const InitialState &initial) {
 
     history_ = {
         initial.integral_, initial.error_prev_, initial.measure_prev_,
-        initial.d_filter_output_, initial.output_
+        initial.d_filter_output_, initial.output_, false
     };
     state_ = {
         initial.error_prev_, term_proportional, initial.d_filter_output_,
