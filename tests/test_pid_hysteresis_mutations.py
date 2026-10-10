@@ -8,6 +8,22 @@ K='pid/solver/check/configuration.hpp'
 P='pid/core/pid.cpp'
 S='pid/solver/pid_solver.cpp'
 MUTATIONS=[
+('single keeps hysteresis',C,'return integral_separation(threshold, 0.0f).i_sep_hysteresis(false);',
+ 'return integral_separation(threshold, 0.0f);'),
+('single keeps previous resume',C,'integral_separation(threshold, 0.0f)',
+ 'integral_separation(threshold, tunings_.thresh_i_resume_)'),
+('single takes absolute threshold',C,'integral_separation(threshold, 0.0f)',
+ 'integral_separation(threshold >= 0.0f ? threshold : -threshold, 0.0f)'),
+('combined ignores freeze',C,'thresh_i_sep(threshold_freeze)',
+ 'thresh_i_sep((static_cast<void>(threshold_freeze), tunings_.thresh_i_sep_))'),
+('combined ignores resume',C,'thresh_i_resume(threshold_resume)',
+ 'thresh_i_resume((static_cast<void>(threshold_resume), tunings_.thresh_i_resume_))'),
+('combined disables hysteresis',C,'thresh_i_resume(threshold_resume).i_sep_hysteresis(true)',
+ 'thresh_i_resume(threshold_resume).i_sep_hysteresis(false)'),
+('combined swaps thresholds',C,'thresh_i_sep(threshold_freeze).thresh_i_resume(threshold_resume)',
+ 'thresh_i_sep(threshold_resume).thresh_i_resume(threshold_freeze)'),
+('combined silently repairs invalid pair',C,'thresh_i_resume(threshold_resume)',
+ 'thresh_i_resume(threshold_resume < threshold_freeze ? threshold_resume : 0.0f)'),
 ('default enabled',C,'bool i_sep_hysteresis_ = false','bool i_sep_hysteresis_ = true'),
 ('history initially frozen',H,'bool integral_frozen_ = false','bool integral_frozen_ = true'),
 ('ignore history',I,'tunings.i_sep_hysteresis_ && previous.integral_frozen_', 'tunings.i_sep_hysteresis_ && (previous.integral_frozen_ && false)'),
