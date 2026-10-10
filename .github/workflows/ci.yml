@@ -62,6 +62,10 @@ jobs:
         run: python3 tests/test_pid_back_calculation_mutations.py --cxx ${{ matrix.cxx }}
       - name: PID 积分分离迟滞变异
         run: python3 tests/test_pid_hysteresis_mutations.py --cxx ${{ matrix.cxx }}
+      - name: PID 按需运行诊断与精确期望验证
+        run: |
+          python3 tests/test_pid_diagnostics_fraction.py
+          python3 tests/test_pid_diagnostics_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形核心与目标策略变异
         run: python3 tests/test_trapezoid_mutations.py --cxx ${{ matrix.cxx }}
       - name: 梯形输入检查变异与编译模式反例

@@ -64,6 +64,8 @@ static_assert(std::is_same_v<decltype(&ctl::signal::deadzone::Solver::solve),
 #include <pid/solver/pid_solver.hpp>
 static_assert(std::is_same_v<decltype(&ctl::pid::PID::solve),
     ctl::pid::Result (ctl::pid::PID::*)(float, float, float, const ctl::pid::Ports *)>);
+static_assert(std::is_same_v<decltype(&ctl::pid::PID::solve_with_diagnostics),
+    ctl::pid::Result (ctl::pid::PID::*)(float, float, float, ctl::pid::Diagnostics &, const ctl::pid::Ports *)>);
 static_assert(std::is_same_v<decltype(&ctl::pid::Core::calc),
     ctl::pid::Candidate (*)(const ctl::pid::Config &, const ctl::pid::History &,
                            const ctl::pid::StepInput &)>);

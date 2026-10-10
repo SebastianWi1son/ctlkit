@@ -24,6 +24,17 @@ Error PID::configuration_error() const {
 }
 
 Result PID::solve(float command, float measure, float dt, const Ports *ports) {
+    return solve_tick(command, measure, dt, ports, nullptr);
+}
+
+Result PID::solve_with_diagnostics(float command, float measure, float dt,
+                                   Diagnostics &diagnostics, const Ports *ports) {
+    diagnostics = {};
+    return solve_tick(command, measure, dt, ports, &diagnostics);
+}
+
+Result PID::solve_tick(float command, float measure, float dt, const Ports *ports,
+                       Diagnostics *diagnostics) {
     const auto error_configuration = configuration_error();
     if (error_configuration != Error::none) { return reject_tick(error_configuration); }
 
@@ -39,7 +50,9 @@ Result PID::solve(float command, float measure, float dt, const Ports *ports) {
     if (period.error_ != Error::none) { return reject_tick(period.error_); }
     input.dt_ = period.dt_;
 
-    auto candidate = Core::calc(configuration_, history_, input);
+    auto candidate = diagnostics != nullptr
+        ? Core::calc_with_diagnostics(configuration_, history_, input, *diagnostics)
+        : Core::calc(configuration_, history_, input);
     if (candidate.error_ == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
     if (candidate.error_ != CoreError::none) { return reject_tick(Error::numerical_failure); }
 

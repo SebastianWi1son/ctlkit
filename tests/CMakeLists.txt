@@ -155,3 +155,7 @@ file(GLOB CTLKIT_PID_SNAPSHOT_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/
 add_executable(pid_snapshot_test pid_snapshot_test.cpp)
 target_link_libraries(pid_snapshot_test PRIVATE ctlkit::pid)
 add_test(NAME pid_snapshot COMMAND pid_snapshot_test ${CTLKIT_PID_SNAPSHOT_CSV})
+
+add_executable(pid_diagnostics_test pid_diagnostics_test.cpp)
+target_link_libraries(pid_diagnostics_test PRIVATE ctlkit::pid)
+add_test(NAME pid_diagnostics COMMAND pid_diagnostics_test ${CTLKIT_PID_SNAPSHOT_CSV})

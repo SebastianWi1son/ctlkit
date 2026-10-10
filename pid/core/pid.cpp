@@ -12,7 +12,7 @@ namespace {
 
 bool calc_output(const Config &configuration, const History &previous,
                  const StepInput &input, float output_requested, float &output,
-                 bool &saturated) {
+                 bool &saturated, Diagnostics *diagnostics) {
     const auto &limits = configuration.limits_;
     const auto &tunings = configuration.tunings_;
 
@@ -32,12 +32,16 @@ bool calc_output(const Config &configuration, const History &previous,
     }
     if (!std::isfinite(output)) { return false; }
     saturated = output_limited != output_requested;
+    if (diagnostics != nullptr) {
+        diagnostics->output_requested_ = output_requested;
+        diagnostics->output_limited_ = output_limited;
+        diagnostics->ramp_limited_ = output != output_limited;
+    }
     return true;
 }
 
-}  // namespace
-
-Candidate Core::calc(const Config &configuration, const History &previous, const StepInput &input) {
+Candidate calc_step(const Config &configuration, const History &previous,
+                    const StepInput &input, Diagnostics *diagnostics) {
     const auto &gains = configuration.gains_;
     Candidate candidate;
 
@@ -65,13 +69,14 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
         output = input.tracking_output_;
         integral_next = integral.value_;
         integral.is_frozen_ = previous.integral_frozen_;
+        if (diagnostics != nullptr) { diagnostics->integral_feedback_ = 0.0f; }
     } else {
         if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) { return candidate; }
         const float output_requested = non_integral + integral.value_;
         if (!calc_output(configuration, previous, input, output_requested,
-                         output, candidate.status_.out_saturated_)) { return candidate; }
+                         output, candidate.status_.out_saturated_, diagnostics)) { return candidate; }
         if (!detail::calc_integral_feedback(configuration, input, output_requested,
-                                           output, integral.value_, integral_next)) { return candidate; }
+                                           output, integral.value_, integral_next, diagnostics)) { return candidate; }
     }
     candidate.history_ = {integral_next, error, input.measure_, term_derivative, output, integral.is_frozen_};
     candidate.observation_ = {
@@ -82,6 +87,25 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
     candidate.status_.i_saturated_ = integral.is_saturated_;
     candidate.status_.i_blocked_ = integral.is_blocked_;
     candidate.error_ = CoreError::none;
+    if (diagnostics != nullptr) {
+        diagnostics->dt_used_ = input.dt_;
+        diagnostics->integral_next_ = integral_next;
+    }
+    return candidate;
+}
+
+}  // namespace
+
+Candidate Core::calc(const Config &configuration, const History &previous, const StepInput &input) {
+    return calc_step(configuration, previous, input, nullptr);
+}
+
+Candidate Core::calc_with_diagnostics(const Config &configuration, const History &previous,
+                                      const StepInput &input, Diagnostics &diagnostics) {
+    diagnostics = {};
+    Diagnostics pending;
+    const auto candidate = calc_step(configuration, previous, input, &pending);
+    if (candidate.error_ == CoreError::none) { diagnostics = pending; }
     return candidate;
 }
 

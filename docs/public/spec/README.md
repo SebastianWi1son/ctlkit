@@ -30,7 +30,7 @@ generated: false
 
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
-| pid / ctl::pid | PID、Core、History、StepInput、Candidate、StepStatus、CoreError、Result、Error；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/solver/pid_solver.hpp>`；`<pid/core/pid.hpp>`；配置 `<pid/core/contracts/configuration.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
+| pid / ctl::pid | PID、Core、History、StepInput、Candidate、Diagnostics、StepStatus、CoreError、Result、Error；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState | `<pid/solver/pid_solver.hpp>`；`<pid/core/pid.hpp>`；配置 `<pid/core/contracts/configuration.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
 | signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
 | signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
 | signal/deadzone / ctl::signal::deadzone | Deadzone；受检入口 Solver、Result | `<signal/deadzone/core/deadzone.hpp>`；`<signal/deadzone/solver/deadzone_solver.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
@@ -72,9 +72,9 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 ## 组织与声明约定
 
 PID 的两个真实入口为 pid/core/pid.hpp 与 pid/solver/pid_solver.hpp；旧 pid/pid.hpp 与 pid/pid_types.hpp 已按用户要求移除，调用方直接包含实际入口或所属契约头。
-Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留主流程及匿名 namespace 的 calc_output，不增加公开契约或额外计算流程。
+Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留匿名 namespace 中的 calc_step 主流程及 calc_output；Core 两种入口共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
 PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提交完整候选、保持拒绝拍状态并管理生命周期；既有 calc 与新增 solve 的交付区别见 [PID 契约](pid.md)。
-契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 只报告单拍成功或数值失败，由 PID 映射为受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
+契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 只报告单拍成功或数值失败，由 PID 映射为受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
 本次保留既有调用签名、配置/端口/观测字段和控制序列；内部运行历史改由 History 集中持有，不承诺旧私有对象布局或 ABI。
 
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。

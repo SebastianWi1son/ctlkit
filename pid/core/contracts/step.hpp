@@ -3,6 +3,8 @@
 #include "pid/core/contracts/configuration.hpp"
 #include "pid/core/contracts/history.hpp"
 
+#include <limits>
+
 namespace ctl::pid {
 
 
@@ -13,6 +15,17 @@ struct State {
     float integral_ = 0.0f;
     float output_ = 0.0f;
     float ff_term_ = 0.0f;
+};
+
+// Per-call observations; unavailable stages remain NaN. No persistent history.
+struct Diagnostics {
+    float dt_used_ = std::numeric_limits<float>::quiet_NaN();
+    float output_requested_ = std::numeric_limits<float>::quiet_NaN();
+    float output_limited_ = std::numeric_limits<float>::quiet_NaN();
+    float integral_feedback_ = std::numeric_limits<float>::quiet_NaN();
+    float integral_next_ = std::numeric_limits<float>::quiet_NaN();
+    bool ramp_limited_ = false;
+    bool feedback_saturated_ = false;
 };
 
 // Algorithm flags; dt policy and sticky faults belong to the controller.

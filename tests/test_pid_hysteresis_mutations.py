@@ -36,8 +36,8 @@ MUTATIONS=[
 ('negative resume valid',K,'|| tunings.thresh_i_resume_ < 0.0f', '|| false'),
 ('nonfinite resume valid',K,'!std::isfinite(tunings.thresh_i_resume_)', 'false'),
 ('initialize keeps gate',S,'initial.d_filter_output_, initial.output_, false', 'initial.d_filter_output_, initial.output_, history_.integral_frozen_'),
-('premature gate commit',S,'auto candidate = Core::calc(configuration_, history_, input);',
- 'history_.integral_frozen_ = (input.command_ - input.measure_) > configuration_.tunings_.thresh_i_sep_;\n    auto candidate = Core::calc(configuration_, history_, input);'),
+('premature gate commit',S,'auto candidate = diagnostics != nullptr',
+ 'history_.integral_frozen_ = (input.command_ - input.measure_) > configuration_.tunings_.thresh_i_sep_;\n    auto candidate = diagnostics != nullptr'),
 ]
 if __name__=='__main__':
     verify_suite('pid_hysteresis',[C,H,I,K,P,S],
