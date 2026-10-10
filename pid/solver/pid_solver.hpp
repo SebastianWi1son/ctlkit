@@ -15,6 +15,8 @@ public:
 
     [[nodiscard]] Result solve(float command, float measure, float dt,
                               const Ports *ports = nullptr);
+    [[nodiscard]] Result solve_with_diagnostics(float command, float measure, float dt,
+                                               Diagnostics &diagnostics, const Ports *ports = nullptr);
     [[nodiscard]] float calc(float command, float measure, float dt,
                             const Ports *ports = nullptr);
 
@@ -31,6 +33,8 @@ public:
     [[nodiscard]] Error configuration_error() const;
 
 private:
+    Result solve_tick(float command, float measure, float dt, const Ports *ports,
+                      Diagnostics *diagnostics);
     Result reject_tick(Error error);
 
     Config configuration_;

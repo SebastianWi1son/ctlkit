@@ -16,6 +16,7 @@ generated: false
 | `PID(const Config &, const PeriodPolicy &)` | 注入算法配置与独立周期策略；策略构造后固定，见「周期策略」 |
 | `[[nodiscard]] float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
 | `[[nodiscard]] Result solve(command, measure, dt, const Ports *ports = nullptr)` | 与 calc 使用同一条计算路径；返回本拍错误和输出，见「受检结果与单拍内核」 |
+| `[[nodiscard]] Result solve_with_diagnostics(command, measure, dt, Diagnostics &, const Ports *ports = nullptr)` | 同一次受检计算附带运行诊断，见「按需运行诊断」 |
 | `[[nodiscard]] Error configuration_error() const` | 检查当前配置，不改状态；set_gains 可修复构造时无效的增益，配置错误不永久缓存 |
 | `void reset()` | 清全部运行时状态（含上一输出）；不动配置；配置仍非法时故障保持置位 |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值钳位到 `i_range_`；非有限值或非法配置拒绝并置故障；区间关闭时不钳位 |
@@ -46,7 +47,7 @@ Core::calc(configuration, previous, input) 是无持久状态的完整单拍内�
 调用前提是配置已通过 check::validate_configuration，历史有限且符合相应限幅范围，输入有限、dt 为处理后的合法 PID 周期（1e-9 到 0.5，含端点）。
 StepInput 保存端口值的副本，外部微分在 solver 读取一次；core 不读取外部指针或替换 dt。
 History 保存下一拍需要的五项数值记忆及上一已接受拍的分离冻结状态，State 保持既有观测含义，InitialState 保持既有初始化用途。
-core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、StepStatus、StepInput、Candidate 和 CoreError。
+core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError。
 StepStatus 包含原四个算法标志与 tracking_；CoreError 定义 none、numerical_failure、tracking_unreachable。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
 solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
@@ -272,7 +273,46 @@ struct Status { bool out_saturated_, i_saturated_, i_frozen_, dt_rejected_, i_bl
 | `input_fault()` | 输入、配置、注入或运算异常时置位；见完整数值异常保护 | **粘滞**，`reset()` 按配置重设；`restore()` 采用快照锁存 |
 
 - 报告限幅钳位（`out_saturated_` / `i_saturated_`）、分离冻结（`i_frozen_`）、dt 兜底（`dt_rejected_`）与条件积分拒绝（`i_blocked_`）；
-  **不报**输出斜坡（`tunings_.max_rate_out_`）—— 斜坡限的是变化率，是设计意图（roadmap D-3 的延伸：只报客观发生的事，不报设计意图）。
+  原 Status 不报输出斜坡；按需运行诊断独立报告 ramp_limited_，既有标志含义保持。
+
+## 按需运行诊断
+
+PID::solve_with_diagnostics(command, measure, dt, diagnostics, ports) 与 solve 使用同一受检路径，
+每次调用只推进一个控制拍；不要为取得诊断再调用一次 solve/calc。
+Diagnostics 位于 core/contracts/step.hpp，保存本拍数学过程的观测，不是控制历史或错误记录。
+选择独立函数名保留已有 solve 与 Core::calc 的函数取址兼容；Core::calc_with_diagnostics 提供同样的数学观测，调用前提与 Core::calc 相同。
+
+| 字段 | 成功拍语义 |
+|---|---|
+| dt_used_ | 本拍实际采用的周期；是否替换仍由 Status::dt_rejected_ 报告 |
+| output_requested_ | 正常控制时实际算出的 P+D+FF+I_used，总输出限幅与斜坡之前 |
+| output_limited_ | 正常控制时幅值限幅后的输出，斜坡之前 |
+| ramp_limited_ | 正常控制时最终输出与 output_limited_ 不同；关闭斜坡或未改变输出时为 false |
+| integral_feedback_ | 本拍反算公式实际算出的修正量，反馈积分范围钳位之前；未执行反算时为零 |
+| integral_next_ | 成功提交的下一拍积分历史；可与 State::integral_ 的本拍 I_used 不同 |
+| feedback_saturated_ | 反算候选被积分范围钳位时为 true；独立于原有 i_saturated_ |
+
+integral_feedback_ 不是钳位后的实际积分变化量；观察反馈最终效果时结合 integral_next_ 与 State::integral_。
+诊断仅复制已计算的值及比较阶段结果，不为诊断执行额外差值、求和或除法，避免产生仅诊断路径才有的数值故障。
+跟踪拍跳过正常请求、幅值限幅、斜坡与反算：output_requested_/output_limited_ 为 NaN，两个诊断标志为 false，
+integral_feedback_ 为零，dt_used_/integral_next_ 有效；已执行输出仍从 State 或 Result 获取。
+
+默认 Diagnostics 的全部浮点字段为 NaN、标志为 false。
+每次调用先清空交付对象；成功后交付完整诊断，任何配置、输入、周期、不可接管或后段数学失败都保持这个空值，
+不得把部分候选或上一拍诊断当成本拍结果。调用方先检查 Result::error_，再读诊断；故障锁存和拒绝拍历史保持规则不变。
+诊断按调用方提供的对象交付，不在 PID 中缓存，不进入 State、Status、History 或 Snapshot；
+reset/initialize/restore 不修改调用方已保存的诊断。接口不增加线程/ISR 原子性。
+普通 solve/calc 不构造诊断交付对象；诊断入口没有堆分配、日志 IO 或迭代搜索。
+
+```cpp
+ctl::pid::Diagnostics diagnostics;
+const auto result = controller.solve_with_diagnostics(command, measure, dt, diagnostics, &ports);
+if (result.error_ == ctl::pid::Error::none) {
+    // 同拍读取 controller.get_state()/status() 与 diagnostics，供调用方记录或显示。
+}
+```
+
+独立黄金夹具、精确推导与变异验收见 [oracle 说明](../../../oracle/README.md#pid-按需运行诊断验证)。
 
 ## 状态与复位
 

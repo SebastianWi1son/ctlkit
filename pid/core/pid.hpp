@@ -11,6 +11,9 @@ public:
     [[nodiscard]] static Candidate calc(const Config &configuration,
                                        const History &previous,
                                        const StepInput &input);
+    [[nodiscard]] static Candidate calc_with_diagnostics(const Config &configuration,
+                                                        const History &previous,
+                                                        const StepInput &input, Diagnostics &diagnostics);
 };
 
 }

@@ -76,7 +76,7 @@ ctlkit/
 ├── pid/                     # 两个真实入口；契约分别归入 core 与 solver
 │   ├── core/                # pid.hpp/pid.cpp 单拍候选计算及输出限制；math/ 小型数学
 │   │   ├── terms/           # derivative.hpp、integral.hpp 内部微分与积分实现
-│   │   └── contracts/       # configuration、history、step：算法配置、历史与单拍契约
+│   │   └── contracts/       # configuration、history、step：算法配置、历史与单拍契约（含按需 Diagnostics）
 │   └── solver/              # pid_solver.hpp、pid_solver.cpp 控制器编排；check/ 配置、输入、周期与快照检查（仅头）
 │       └── contracts/       # input、period、error、result、snapshot：端口/初始化、周期策略、受检错误、公开交付与完整运行快照
 ├── signal/                  # 按工具组件组织；保留模块构建

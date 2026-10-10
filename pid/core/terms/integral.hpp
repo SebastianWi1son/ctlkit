@@ -65,8 +65,9 @@ inline bool calc_integral(const Config &configuration, const History &previous,
 // It affects next-step history; the current observation retains the I used for output.
 inline bool calc_integral_feedback(const Config &configuration, const StepInput &input,
                                    float output_requested, float output, float integral,
-                                   float &integral_next) {
+                                   float &integral_next, Diagnostics *diagnostics = nullptr) {
     integral_next = integral;
+    if (diagnostics != nullptr) { diagnostics->integral_feedback_ = 0.0f; }
     const float time_constant = configuration.tunings_.back_calculation_Tt_;
     if (time_constant <= 0.0f || output == output_requested) { return true; }
     const float difference = output - output_requested;
@@ -77,6 +78,10 @@ inline bool calc_integral_feedback(const Config &configuration, const StepInput 
     if (!std::isfinite(difference) || !std::isfinite(denominator) || !std::isfinite(alpha)
         || !std::isfinite(correction) || !std::isfinite(candidate)) { return false; }
     integral_next = detail::clamp_value(candidate, configuration.limits_.i_range_);
+    if (diagnostics != nullptr) {
+        diagnostics->integral_feedback_ = correction;
+        diagnostics->feedback_saturated_ = integral_next != candidate;
+    }
     return true;
 }
 
