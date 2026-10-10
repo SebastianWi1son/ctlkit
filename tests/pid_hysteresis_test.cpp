@@ -24,7 +24,61 @@ bool same_state(const State &a, const State &b) {
 bool same_status(const Status &a, const Status &b) {
     return a.out_saturated_ == b.out_saturated_ && a.i_saturated_ == b.i_saturated_
         && a.i_frozen_ == b.i_frozen_ && a.i_blocked_ == b.i_blocked_
-        && a.dt_rejected_ == b.dt_rejected_;
+        && a.dt_rejected_ == b.dt_rejected_ && a.tracking_ == b.tracking_;
+}
+
+void normalized_configuration() {
+    // Configuration reuse is the regression surface: a previous mode must not
+    // leak into the next one. Numeric trajectories are checked by golden CSVs.
+    const Config seed = Config{}.kp(1.0f).ki(8.0f).kd(0.5f).d_filter_Tf(0.125f)
+        .out_range(-2.0f, 3.0f).i_range(-1.0f, 2.0f)
+        .conditional_integration(true).back_calculation_Tt(0.125f).max_rate_out(1.0f);
+    for (bool hysteresis : {false, true}) {
+        for (float threshold : {1.0f, 0.0f, -1.0f}) {
+            if (hysteresis && threshold <= 0.0f) { continue; }
+            Config cfg = seed;
+            cfg.integral_separation(2.0f, std::numeric_limits<float>::quiet_NaN());
+            if (hysteresis) {
+                cfg.integral_separation(threshold, 0.75f).kp(1.0f);
+            } else {
+                cfg.integral_separation(threshold).kp(1.0f);
+            }
+            Config legacy = seed;
+            legacy.thresh_i_sep(threshold).thresh_i_resume(hysteresis ? 0.75f : 0.0f)
+                .i_sep_hysteresis(hysteresis);
+            PID actual(cfg), equivalent(legacy);
+            CHECK(actual.configuration_error() == Error::none);
+            for (float command : {1.25f, 0.875f, 0.75f, -1.25f, -0.875f, -0.75f}) {
+                const auto a = actual.solve(command, 0.0f, 0.125f);
+                const auto b = equivalent.solve(command, 0.0f, 0.125f);
+                CHECK(a.error_ == Error::none && a.error_ == b.error_ && a.value_ == b.value_);
+                CHECK(same_state(actual.get_state(), equivalent.get_state()));
+                CHECK(same_status(actual.status(), equivalent.status()));
+            }
+        }
+    }
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    for (float bad : {nan, infinity, -infinity}) {
+        CHECK(PID(Config{}.integral_separation(bad)).configuration_error() == Error::invalid_configuration);
+    }
+    for (float resume : {-0.125f, 1.0f, 1.125f, nan, infinity, -infinity}) {
+        CHECK(PID(Config{}.integral_separation(1.0f, resume)).configuration_error() == Error::invalid_configuration);
+    }
+    for (float freeze : {0.0f, -1.0f, nan, infinity, -infinity}) {
+        CHECK(PID(Config{}.integral_separation(freeze, 0.0f)).configuration_error() == Error::invalid_configuration);
+    }
+    CHECK(PID(Config{}.integral_separation(1.0f, 0.0f)).configuration_error() == Error::none);
+    // Existing setters still affect only their named field, including after a
+    // combined call. They must not acquire implicit mode changes.
+    PID frozen(Config{}.ki(8.0f).integral_separation(2.0f, 0.75f).thresh_i_sep(1.0f));
+    CHECK(frozen.solve(1.25f, 0.0f, 0.125f).error_ == Error::none && frozen.status().i_frozen_);
+    CHECK(frozen.solve(0.875f, 0.0f, 0.125f).error_ == Error::none && frozen.status().i_frozen_);
+    CHECK(PID(Config{}.integral_separation(1.0f, 0.75f).thresh_i_resume(1.0f))
+        .configuration_error() == Error::invalid_configuration);
+    PID single(Config{}.ki(8.0f).integral_separation(1.0f, 0.75f).i_sep_hysteresis(false));
+    CHECK(single.solve(1.25f, 0.0f, 0.125f).error_ == Error::none && single.status().i_frozen_);
+    CHECK(single.solve(0.875f, 0.0f, 0.125f).error_ == Error::none && !single.status().i_frozen_);
 }
 
 void invalid_configuration() {
@@ -138,6 +192,7 @@ void failed_ticks() {
 }
 
 int main() {
+    normalized_configuration();
     invalid_configuration();
     adjacent_boundaries();
     precedence_and_lifecycle();

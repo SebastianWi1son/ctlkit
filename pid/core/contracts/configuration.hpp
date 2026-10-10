@@ -85,6 +85,12 @@ struct Config {
     Config &thresh_i_resume(float v) { tunings_.thresh_i_resume_ = v; return *this; }
     Config &i_sep_hysteresis(bool enabled) { tunings_.i_sep_hysteresis_ = enabled; return *this; }
     Config &back_calculation_Tt(float v) { tunings_.back_calculation_Tt_ = v; return *this; }
+    Config &integral_separation(float threshold) {
+        return integral_separation(threshold, 0.0f).i_sep_hysteresis(false);
+    }
+    Config &integral_separation(float threshold_freeze, float threshold_resume) {
+        return thresh_i_sep(threshold_freeze).thresh_i_resume(threshold_resume).i_sep_hysteresis(true);
+    }
 };
 
 }

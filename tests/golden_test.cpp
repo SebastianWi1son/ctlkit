@@ -263,7 +263,7 @@ float param(const Case &c, const std::string &k, float dflt = 0.0f) {
     return it == c.params.end() ? dflt : it->second;
 }
 
-ctl::pid::PID make_pid(const Case &c) {
+ctl::pid::PID make_pid(const Case &c, bool normalized_separation) {
     ctl::pid::Config cfg;
     cfg.gains_.kp_ = param(c, "kp");
     cfg.gains_.ki_ = param(c, "ki");
@@ -272,9 +272,17 @@ ctl::pid::PID make_pid(const Case &c) {
                              param(c, "out_lower"), param(c, "out_upper")};
     cfg.limits_.i_range_ = {param(c, "i_enabled") != 0.0f,
                            param(c, "i_lower"), param(c, "i_upper")};
-    cfg.tunings_.thresh_i_sep_ = param(c, "thresh_i_sep");
-    cfg.tunings_.thresh_i_resume_ = param(c, "thresh_i_resume");
-    cfg.tunings_.i_sep_hysteresis_ = param(c, "i_sep_hysteresis") != 0.0f;
+    if (normalized_separation) {
+        if (param(c, "i_sep_hysteresis") != 0.0f) {
+            cfg.integral_separation(param(c, "thresh_i_sep"), param(c, "thresh_i_resume"));
+        } else {
+            cfg.integral_separation(param(c, "thresh_i_sep"));
+        }
+    } else {
+        cfg.tunings_.thresh_i_sep_ = param(c, "thresh_i_sep");
+        cfg.tunings_.thresh_i_resume_ = param(c, "thresh_i_resume");
+        cfg.tunings_.i_sep_hysteresis_ = param(c, "i_sep_hysteresis") != 0.0f;
+    }
     cfg.tunings_.back_calculation_Tt_ = param(c, "back_calculation_Tt");
     cfg.tunings_.max_rate_out_ = param(c, "max_rate_out");
     cfg.tunings_.d_filter_Tf_ = param(c, "d_filter_Tf");
@@ -301,10 +309,10 @@ void check_row(float got, float expected, double tol, Outcome &o) {
     }
 }
 
-bool run_case(const Case &c, Outcome &o) {
+bool run_case(const Case &c, Outcome &o, bool normalized_separation = false) {
     std::size_t i;
     if (c.component == "pid") {
-        ctl::pid::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c, normalized_separation);
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 4) return false;
             check_row(inst.calc(c.rows[i][0], c.rows[i][1], c.rows[i][2]), c.rows[i][3], c.tol, o);
@@ -312,7 +320,7 @@ bool run_case(const Case &c, Outcome &o) {
         }
     } else if (c.component == "pid_flags") {
         // 观测用例：末两列是本拍饱和标志（0/1），精确比对（不进容差）；粘滞的 input_fault 不在黄金向量里（见 smoke）
-        ctl::pid::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c, normalized_separation);
         for (i = 0; i < c.rows.size(); ++i) {
             const std::vector<float> &r = c.rows[i];
             if (r.size() != 6) return false;
@@ -333,7 +341,7 @@ bool run_case(const Case &c, Outcome &o) {
         }
     } else if (c.component == "pid_ports") {
         // 端口用例：第 4 列是外部微分（喂给 PIDPorts.meas_dot_），末列是期望输出
-        ctl::pid::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c, normalized_separation);
         for (i = 0; i < c.rows.size(); ++i) {
             const std::vector<float> &r = c.rows[i];
             if (r.size() != 5) return false;
@@ -344,7 +352,7 @@ bool run_case(const Case &c, Outcome &o) {
         }
     } else if (c.component == "pid_conditional" || c.component == "pid_initialized"
                || c.component == "pid_feedforward" || c.component == "pid_tracking") {
-        ctl::pid::PID inst = make_pid(c);
+        ctl::pid::PID inst = make_pid(c, normalized_separation);
         const bool tracking = c.component == "pid_tracking";
         const bool ff = c.component == "pid_feedforward" || tracking;
         if (c.component == "pid_initialized" || c.params.count("initial_output")) {
@@ -485,6 +493,12 @@ int main(int argc, char **argv) {
         if (!parse_file(argv[k], c)) return 2;
         if (!run_case(c, o)) {
             std::printf("FAIL 用例无法执行（component 未知或列数不符）：%s\n", argv[k]);
+            return 2;
+        }
+        // Both configuration paths use external CSV expectations; neither
+        // derives numerical truth or subsequent inputs from the other PID.
+        if (c.component.rfind("pid", 0) == 0 && !run_case(c, o, true)) {
+            std::printf("FAIL 组合分离配置无法执行：%s\n", argv[k]);
             return 2;
         }
         const bool ok = (o.bad == 0);

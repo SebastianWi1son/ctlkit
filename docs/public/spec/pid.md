@@ -77,6 +77,7 @@ C++17 下保持聚合；本次 Limits 布局变更使旧位置初始化必须迁
 | `tunings_.back_calculation_Tt_` | 0 | 反算反馈时间常数（秒）；0 关闭，正值启用，负值拒绝 |
 
 Config::thresh_i_resume 与 Config::i_sep_hysteresis 为对应具名设置器；Config::conditional_integration 设置条件积分开关。
+Config::integral_separation 提供完整的单阈值/迟滞组合配置，写入规则见「积分分离迟滞」；原设置器仍各自只修改对应字段。
 Tunings 仅尾部追加字段，旧聚合初值可省略新增项；Config、History 和 PID 布局有变化，需重新编译，不承诺二进制兼容。
 
 ## 限幅区间与迁移
@@ -175,6 +176,15 @@ PID 不读取时钟，也不补算被拒绝的拍。使用内部测量差分时�
 恢复阈值直接配置，不通过冻结阈值减宽度计算。所有阈值必须有限，恢复阈值必须非负；关闭时也校验。
 开启时要求 `0 <= thresh_i_resume_ < thresh_i_sep_`，相等或反向区间报告 invalid_configuration，不修复配置。
 
+Config::integral_separation 返回 Config &，按参数数量归一化为既有三个字段：
+
+- 单参数 threshold 写入 thresh_i_sep_=threshold、thresh_i_resume_=0、i_sep_hysteresis_=false；有限非正 threshold 沿用关闭分离的语义。
+- 双参数 threshold_freeze,threshold_resume 原样写入两个阈值并设置 i_sep_hysteresis_=true；不交换、不截断、不取绝对值，相等、反向或非有限值由同一配置检查拒绝。
+- 每次组合调用完整替换分离配置，支持从双阈值切回单阈值，清除旧恢复阈值和迟滞开关；其他配置字段保持。
+- 原 thresh_i_sep/thresh_i_resume/i_sep_hysteresis 设置器和直接字段仍有效，之后对相应字段的写入生效；不改变其既有含义。
+
+组合入口不新增运行字段或配置转换层，校验、core 阈值选择及状态提交沿用同一链路。
+
 | 上一已接受拍的状态 | 本拍误差绝对值 | 本拍分离状态 |
 |---|---|---|
 | 未冻结 | <= 冻结阈值 | 未冻结 |
@@ -191,7 +201,8 @@ History::integral_frozen_ 保存分离的跨拍记忆；正常控制的完整候
 
 ```cpp
 const auto configuration = ctl::pid::Config{}.ki(8.0f)
-    .thresh_i_sep(1.0f).thresh_i_resume(0.75f).i_sep_hysteresis(true);
+    .integral_separation(1.0f, 0.75f);
+const auto single_threshold = ctl::pid::Config{}.ki(8.0f).integral_separation(1.0f);
 ```
 
 ## 条件积分（默认关闭）
