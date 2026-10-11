@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "planning/trapezoid/core/planner.cpp"
+CORE = ROOT / "planning/trapezoid/core/trapezoid.cpp"
 HELPERS = ROOT / "planning/trapezoid/core/plan/profile_construction.cpp"
 PHASE = ROOT / "planning/trapezoid/core/evaluate/phase_reference.cpp"
 NUMERICS = ROOT / "planning/trapezoid/core/math/numerics.hpp"

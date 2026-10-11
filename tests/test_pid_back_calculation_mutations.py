@@ -25,6 +25,6 @@ if __name__=='__main__':
     verify_suite('pid_back_calculation',SOURCES,['tests/pid_back_calculation_test.cpp'],[],MUTATIONS,[],
                  'ctlkit predicates require finite-value checks')
     verify_suite('pid_back_calculation_golden',SOURCES+[
-        'planning/trapezoid/core/planner.cpp','planning/trapezoid/core/plan/profile_construction.cpp',
+        'planning/trapezoid/core/trapezoid.cpp','planning/trapezoid/core/plan/profile_construction.cpp',
         'planning/trapezoid/core/evaluate/phase_reference.cpp'],['tests/golden_test.cpp'],[],GOLDEN,[],
         'ctlkit predicates require finite-value checks', sorted(str(p) for p in (ROOT/'tests/golden').glob('pid_back_calculation_*.csv')))

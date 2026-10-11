@@ -1,5 +1,5 @@
 #include <planning/trapezoid/core/plan/profile_construction.hpp>
-#include <planning/trapezoid/core/planner.hpp>
+#include <planning/trapezoid/core/trapezoid.hpp>
 
 #include <cmath>
 #include <cstdio>

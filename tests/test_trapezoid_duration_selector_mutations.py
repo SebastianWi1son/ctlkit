@@ -9,7 +9,7 @@ SOURCE = 'planning/trapezoid/core/math/numerics.hpp'
 OTHER_UNITS = [
     'planning/trapezoid/core/plan/profile_construction.cpp',
     'planning/trapezoid/core/evaluate/phase_reference.cpp',
-    'planning/trapezoid/core/planner.cpp',
+    'planning/trapezoid/core/trapezoid.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',
     'planning/trapezoid/solver/solve/plan.cpp',
 ]

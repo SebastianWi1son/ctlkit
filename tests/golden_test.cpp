@@ -14,7 +14,7 @@
 #include <signal/ramp/core/ramp.hpp>
 #include <planning/smooth_planner/core/smooth_planner.hpp>
 #include <planning/trapezoid/core/math/math.hpp>
-#include <planning/trapezoid/core/planner.hpp>
+#include <planning/trapezoid/core/trapezoid.hpp>
 
 #include <cmath>
 #include <cerrno>

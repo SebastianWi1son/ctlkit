@@ -163,7 +163,7 @@ COMPONENT_SOURCES = {
     "common": set(), "shared": set(), "lpf": set(), "ramp": set(),
     "deadzone": set(), "signal_shared": set(), "smooth_planner": set(),
     "pid": {"pid/core/pid.cpp", "pid/solver/pid_solver.cpp"},
-    "trapezoid": {"planning/trapezoid/core/planner.cpp",
+    "trapezoid": {"planning/trapezoid/core/trapezoid.cpp",
         "planning/trapezoid/core/plan/profile_construction.cpp",
         "planning/trapezoid/core/evaluate/phase_reference.cpp",
         "planning/trapezoid/solver/trapezoid_solver.cpp",

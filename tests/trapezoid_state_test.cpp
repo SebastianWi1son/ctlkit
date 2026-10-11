@@ -1,6 +1,6 @@
 #include <planning/trapezoid/solver/trapezoid_solver.hpp>
 #include <planning/trapezoid/solver/solve/target_decision.hpp>
-#include <planning/trapezoid/core/planner.hpp>
+#include <planning/trapezoid/core/trapezoid.hpp>
 
 #include <cstdio>
 #include <initializer_list>

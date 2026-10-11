@@ -1,4 +1,4 @@
-#include "planning/trapezoid/core/planner.hpp"
+#include "planning/trapezoid/core/trapezoid.hpp"
 #include "planning/trapezoid/core/evaluate/phase_reference.hpp"
 #include "planning/trapezoid/solver/trapezoid_solver.hpp"
 #include "planning/trapezoid/solver/check/profile.hpp"

@@ -7,7 +7,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 CORE = 'planning/trapezoid/core/plan/profile_construction.cpp'
 UNITS = [
-    'planning/trapezoid/core/planner.cpp', CORE,
+    'planning/trapezoid/core/trapezoid.cpp', CORE,
     'planning/trapezoid/core/evaluate/phase_reference.cpp',
     'planning/trapezoid/solver/trapezoid_solver.cpp',
     'planning/trapezoid/solver/solve/plan.cpp',
