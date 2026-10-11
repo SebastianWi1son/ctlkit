@@ -190,7 +190,7 @@ if __name__ == '__main__':
     if not vectors:
         raise RuntimeError('missing PID golden vectors')
     verify_suite('pid_golden', SOURCES + [
-        'planning/trapezoid/core/planner.cpp',
+        'planning/trapezoid/core/trapezoid.cpp',
         'planning/trapezoid/core/plan/profile_construction.cpp',
         'planning/trapezoid/core/evaluate/phase_reference.cpp',
     ], ['tests/golden_test.cpp'], [], GOLDEN_MUTATIONS, [], DIAGNOSTIC, vectors)

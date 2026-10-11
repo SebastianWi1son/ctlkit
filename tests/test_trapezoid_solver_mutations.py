@@ -12,7 +12,7 @@ TIME = 'planning/trapezoid/solver/solve/time.hpp'
 CONFIG = 'planning/trapezoid/solver/check/configuration.hpp'
 EVALUATE = 'planning/trapezoid/solver/check/evaluate.hpp'
 RESULT = 'planning/trapezoid/solver/contracts/result.hpp'
-CORE = 'planning/trapezoid/core/planner.cpp'
+CORE = 'planning/trapezoid/core/trapezoid.cpp'
 UNITS = [CORE, 'planning/trapezoid/core/plan/profile_construction.cpp',
          'planning/trapezoid/core/evaluate/phase_reference.cpp', SOLVER, PLAN]
 HEADERS = ['planning/trapezoid/solver/trapezoid_solver.hpp',

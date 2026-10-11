@@ -45,7 +45,7 @@ include 路径统一相对仓库根；各模块与可独立消费的组件维护
 版本唯一来源在根 version.hpp。早先迁移模块公开路径和实际类型身份属于 1.0.0 的破坏性改动，
 下游必须更新包含路径、调用类型和构建输入并重新编译；该次目录迁移的算法行为保持；同一未发布 1.0.0 中的限幅配置变更及迁移统一见 PID 契约。
 本次经用户批准将组件目录直接放在 signal/planning 下，移除模块根纯转发头、旧 models 路径及 inc/src 分离；它属于同一未发布 1.0.0 的公开头路径迁移。
-根共享目录命名为 common，模块共享目录仍为 shared；梯形算法目录统一为 core，算法入口文件仍为 planner.hpp。
+根共享目录命名为 common，模块共享目录仍为 shared；梯形算法目录统一为 core，算法入口文件为 trapezoid.hpp。
 调用方须使用上表的真实定义头；检查入口见下文，旧包含路径不再提供兼容转发。本轮继续在未发布 1.0.0 内迁移 LPF/Ramp/Deadzone/SmoothPlanner 的实际类型作用域及专属检查作用域；原语字段、函数签名、数值公式和状态更新顺序保持。
 既有公开 CMake 目标保持可链接；signal/planning 为聚合目标，实际生成的静态归档见下方按需构建。手动构建统一添加 ctlkit 根包含路径，并更新实现文件列表。
 
@@ -74,7 +74,7 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 PID 的两个真实入口为 pid/core/pid.hpp 与 pid/solver/pid_solver.hpp；旧 pid/pid.hpp 与 pid/pid_types.hpp 已按用户要求移除，调用方直接包含实际入口或所属契约头。
 Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留匿名 namespace 中的 calc_step 主流程及 calc_output；Core 两种入口共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
 PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提交完整候选、保持拒绝拍状态并管理生命周期；既有 calc 与新增 solve 的交付区别见 [PID 契约](pid.md)。
-契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 只报告单拍成功或数值失败，由 PID 映射为受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
+契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 报告单拍成功、数值失败或跟踪配平不可达，由 PID 映射为对应的受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
 本次保留既有调用签名、配置/端口/观测字段和控制序列；内部运行历史改由 History 集中持有，不承诺旧私有对象布局或 ABI。
 
 目录表达职责，命名空间表达组件及检查归属，不增加 core 命名空间。组件专属检查位于成员作用域的 check 下；Signal 共享标量检查仍位于 ctl::signal::check。
@@ -149,12 +149,12 @@ Deadzone 的无状态受检调用见 [受检入口](deadzone.md#受检入口)，
 
 纯算法 Planner 提供静态规划与查询；在线 RateTrapezoidSolver 管理初始化、目标变化、时钟和候选提交，并串联配置、输入、规划、结构与本次参考求值检查。纯算法入口仍由调用者满足其前提。
 这部分不属于上表已冻结组件。公开类型位于 `ctl::planning::trapezoid`，内部计算使用 detail，条件判断使用 check。
-core 根层唯一调用入口为 planner.hpp；solver 根层唯一调用入口为 trapezoid_solver.hpp。
+core 根层唯一调用入口为 trapezoid.hpp；solver 根层唯一调用入口为 trapezoid_solver.hpp。
 算法契约位于 contracts，轨迹构造位于 plan，阶段求值位于 evaluate，基础公式位于 math。
 
 | 职责 / 入口 | 内容 |
 |---|---|
-| core / `planning/trapezoid/core/planner.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
+| core / `planning/trapezoid/core/trapezoid.hpp` | RateTrapezoidPlanner::plan_trajectory 与 reference_at，引用纯算法契约 |
 | core/contracts | reference_state.hpp 保存 ReferenceState；constraints.hpp 保存 RateTrapezoidConstrains；profile.hpp 保存 Phase 与 RateTrapezoidProfile |
 | solver / `planning/trapezoid/solver/trapezoid_solver.hpp` | RateTrapezoidSolver 的受检在线入口；trapezoid_solver.cpp 保存 solve 主流程与运行状态编排 |
 | solver/contracts | policy.hpp 保存 BrakingPolicy；error.hpp 保存 SolverError；result.hpp 保存 TargetMode、TargetIssue、TargetDecision 及 SolverResult |
@@ -320,7 +320,7 @@ Planner 不代替独立输入检查；NaN/Inf、非法约束、越限初始 rate
 
 math 调用方保证输入及中间结果有限、可表示，除法分母非零。
 带符号输入允许得到负 span 或负代数时长；用于真实阶段时长时由调用方保证非负。
-math 不做钳位或默认值回退。planner.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
+math 不做钳位或默认值回退。trapezoid.cpp 只保留 plan_trajectory 与 reference_at 两条主流程；
 plan_trajectory 保留静止处理与轨迹组织，reference_at 保留终点保持、阶段定位与参考输出。
 plan/profile_construction.hpp/.cpp 保存 calculate_plan 与 construct_profile；
 construct_next_phase 在该实现的匿名 namespace 内衔接相邻阶段。

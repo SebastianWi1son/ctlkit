@@ -6,7 +6,7 @@
 #include <planning/trapezoid/core/math/math.hpp>
 #include <planning/trapezoid/core/math/numerics.hpp>
 #include <planning/trapezoid/core/plan/profile_construction.hpp>
-#include <planning/trapezoid/core/planner.hpp>
+#include <planning/trapezoid/core/trapezoid.hpp>
 #include <planning/trapezoid/solver/check/braking_span.hpp>
 #include <planning/trapezoid/solver/check/configuration.hpp>
 #include <planning/trapezoid/solver/check/evaluate.hpp>

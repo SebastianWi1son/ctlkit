@@ -3,7 +3,7 @@ if(NOT TARGET ctlkit::common)
 endif()
 
 add_library(ctl_trapezoid STATIC
-    core/planner.cpp
+    core/trapezoid.cpp
     core/plan/profile_construction.cpp
     core/evaluate/phase_reference.cpp
     solver/trapezoid_solver.cpp
