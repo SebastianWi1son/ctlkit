@@ -177,7 +177,7 @@ CI 的 `test_golden_cli.py` 使用已提交向量及其损坏变体看守格式�
 - 黄金向量**提交进仓库**：CI（无 Python 环境假设）只跑 ctest，不重新生成。
 
 梯形组件的基础公式由 trapezoid_math 黄金向量覆盖六个标量重载，共 89 个固定输入。
-公式契约见 [契约索引](../docs/public/spec/README.md#算法与基础公式)。
+公式契约见 [契约索引](../docs/public/spec/trapezoid.md#算法与基础公式)。
 validate_kinematic_math 借 Fraction 逐项核对 float32/float64；固定输入、所有中间量及结果
 均为精确可表示的二进制有理数，dev=0，使用 tol=0。输入不由 C++ 或 oracle 输出生成。
 黄金读取器拒绝未知/非整数操作编号和零分母；该向量只验证公式；在线验收另见下方“梯形在线 Solver”。
@@ -202,39 +202,39 @@ test_trapezoid_mutations 先验证正常回归，再编译 21 个单处缺陷，
 停止点方向、有符号 rate、旁路相等/反向/舍入边界、策略选择、残差补偿及初态保持；编译失败不算检出。
 脚本的源码锚点失效时明确报错；GCC/Clang C++17 的 CI 均运行它。
 
-梯形输入检查的契约见 [独立输入检查](../docs/public/spec/README.md#独立输入检查)。
+梯形输入检查的契约见 [独立输入检查](../docs/public/spec/trapezoid.md#独立输入检查)。
 trapezoid_checks_test 使用独立分类的 IEEE-754 固定值、标准浮点极值与 nextafter 邻接值，
 验证错误类别、包含等号的边界和配置输入不变性；期望来自契约谓词的解析分类，不比较近似数值，不使用容差。
 test_trapezoid_check_mutations 验证 17 个实际编译成功的单处缺陷均由该回归检出，
 另检查三个头的独立包含以及两个实现各自对 fast-math/finite-math-only 的编译拒绝；CI 在 GCC/Clang C++17 下运行。
 这些验证不需要改动数值 oracle，也不代表完整公式/结果检查或在线 Solver 已验收。
 
-轨迹结构检查的条件与限制见 [轨迹结构检查](../docs/public/spec/README.md#轨迹结构检查)。
+轨迹结构检查的条件与限制见 [轨迹结构检查](../docs/public/spec/trapezoid.md#轨迹结构检查)。
 trapezoid_profile_test 独立指定解析轨迹与字段损坏输入，不调用 Planner 或辅助实现生成输入；
 验证每个阶段/字段、零和负时长、次正规数、浮点极值、总时长邻接差异、累加溢出、加法顺序与输入不变性。
 错误期望来自契约谓词，解析夹具的阶段值由 rate 面积推导，加法舍入例由 float32 的 24 位有效精度推导，无近似数值容差。
 test_trapezoid_profile_mutations 在 GCC/Clang C++17 下验证 12 个实际编译成功的单处缺陷均由该回归检出，
 另检查头文件独立包含和 fast-math/finite-math-only 模式拒绝；结构验收不替代完整数值保护或在线 Solver 验收。
 
-参考求值检查的条件与限制见 [参考求值检查](../docs/public/spec/README.md#参考求值检查)。
+参考求值检查的条件与限制见 [参考求值检查](../docs/public/spec/trapezoid.md#参考求值检查)。
 trapezoid_evaluate_test 使用独立分类的 12 个 IEEE-754 输入检查 elapsed，并以三字段全部 1,728 种组合检查参考及输入不变性。
 期望来自契约谓词的解析分类，不由 Planner、求值器或被测输出生成，不使用近似数值容差。
 test_trapezoid_evaluate_mutations 在 GCC/Clang C++17 下验证 8 个实际编译成功的单处缺陷均由回归检出，
 另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；有限性验收不替代完整数值保护或在线 Solver 验收。
 
-规划基础数值检查的条件与限制见 [规划基础数值检查](../docs/public/spec/README.md#规划基础数值检查)。
+规划基础数值检查的条件与限制见 [规划基础数值检查](../docs/public/spec/trapezoid.md#规划基础数值检查)。
 trapezoid_plan_numerics_test 使用独立选定的二进制幂及 IEEE-754 极值/邻接值；错误期望由平方、除法与加法的解析指数范围及 ties-to-even 舍入推导，注释逐组说明，无近似数值容差。
 覆盖静止旁路、移动同值目标、跨度/平方/分母/商/累加的异常、次正规数边界、正负初始 rate 和输入不变性；不调用 Planner 或被测输出生成输入。
 test_trapezoid_plan_numerics_mutations 在 GCC/Clang C++17 下验证 14 个实际编译成功的单处缺陷均由回归检出，
 另检查头文件独立包含及 fast-math/finite-math-only 模式拒绝；本批未修改数值 oracle，基础验收不替代完整公式或在线 Solver 验收。
 
-规划时长检查见 [规划时长数值检查](../docs/public/spec/README.md#规划时长数值检查)。
+规划时长检查见 [规划时长数值检查](../docs/public/spec/trapezoid.md#规划时长数值检查)。
 trapezoid_plan_timing_test 的固定输入借二进制有理数与指数范围分类，无数值容差；
 覆盖双向三角形/巡航、等号、静止、非零初态/反向/同值/自然停止、被开方量下溢、阶段和总时长溢出及 N10/镜像/跨度尾项修复后的接受。
 测试先确认基础前提，输入不由 core 或检查器生成。
 test_trapezoid_plan_timing_mutations 验证 9 个实际编译成功的共享求解/检查委托缺陷均被检出，另验独立包含和不安全数学模式拒绝；CI 在 GCC/Clang C++17 下运行。
 
-参考求值中间量检查见 [对应契约](../docs/public/spec/README.md#参考求值中间量检查)。
+参考求值中间量检查见 [对应契约](../docs/public/spec/trapezoid.md#参考求值中间量检查)。
 trapezoid_evaluate_numerics_test 使用固定参考与时间，以零恒等式、二进制指数范围判定各运算是否可表示，无近似数值容差。
 独立结构夹具覆盖三段选择、边界/局部时间、跳过零阶段、未使用阶段和终点保持；极值测试覆盖输入异常、乘法/最终值/最终 rate 溢出、相消与允许的次正规数舍入，并比较输入字节不变性。
 test_trapezoid_evaluate_numerics_mutations 验证 14 个实际编译成功的单处缺陷，覆盖时间校验、最终值/rate 检查、运算符、乘法顺序与阶段选择，新增 output 成功交付、终点交付及 signed zero 保持；另验独立包含和不安全数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
@@ -256,7 +256,7 @@ smooth_checks_test 使用 11×11 配置组合与 11³ 三层值组合核对精�
 极值候选有意只用于分类，不作为真实 core 状态轨迹或候选来源一致性的证据。
 test_smooth_check_mutations 验证 14 个实际编译成功的缺陷，覆盖各层字段/类别、错误优先级、共享 Ramp/LPF 数值保护；另验公开头独立包含和底层数学模式拒绝，CI 在 GCC/Clang C++17 下运行。
 
-停止点残差与共同求解的范围见 [契约](../docs/public/spec/README.md#停止点残差与共同求解)。
+停止点残差与共同求解的范围见 [契约](../docs/public/spec/trapezoid.md#停止点残差与共同求解)。
 trapezoid_stop_residual_test 使用 17 个固定二进制输入；期望值是精确 dyadic 解析常量，
 按 D = a·(target−start) − rate·abs(rate)/2 用 fractions.Fraction 独立复算，各组注释给出推导。
 例如 N10 的 D 为 −5·2⁻²⁸，跨度尾项用例为 ±2⁻²⁷；rate=1+2⁻²³ 的停止项含 2⁻⁴⁷，组合跨度尾项得到 −3·2⁻⁴⁸。
@@ -332,7 +332,7 @@ CI 的 test_trapezoid_solver_mutations 编译并检出 25 处单独变异，另�
 非有限三通道、rate/accel 越限、轨迹总时长不一致、构造阶段溢出、本次查询溢出、复用解无效及同目标求值错误均拒绝且可继续原轨迹。
 各故障再忽略对应检查结果，必须编译成功并由回归检出；同目标算术失败和输出越限另验证提前提交 live clock 的两个变异。链接替身仅用于错误分类和原子性，不作为数值 oracle。
 同时检查新增头独立包含及 unsafe math 模式拒绝；GCC/Clang C++17 均运行。
-验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/README.md#在线受检-solver)。
+验收边界与旁路参考重置语义统一见 [在线受检 Solver 契约](../docs/public/spec/trapezoid.md#在线受检-solver)。
 
 
 check 层仅头后，数值检查变异在真实包含路径覆盖 hpp，使每个调用翻译单元使用同一变异定义；

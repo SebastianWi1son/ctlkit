@@ -5,7 +5,7 @@ generated: false
 # Deadzone — 行为契约
 
 > 源码：`signal/deadzone/core/deadzone.hpp`（纯头文件）
-> 血缘：cyclotron `foc::algo::Deadzone` → ctlkit `ctl::Deadzone`（行为未变）
+> 血缘：cyclotron `foc::algo::Deadzone` → ctlkit `ctl::signal::deadzone::Deadzone`（行为未变）
 > 血缘：与 cyclotron 侧 `soft_deadzone` 一致（`FOC_MATH_SPEC.md` §7，已退役）；精确定义**以本文为准**
 
 ## Core 接口
@@ -24,7 +24,7 @@ private:
 };
 ```
 
-- 库内**唯一无状态**组件：没有 `reset()` / `set_state()`（没有状态需要注入）。
+- 不保存运行历史：没有 `reset()` / `set_state()`（没有状态需要注入）。
 
 ## 受检入口
 

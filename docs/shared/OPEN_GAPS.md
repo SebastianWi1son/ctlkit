@@ -21,7 +21,7 @@ generated: false
 N4 的旧冒烟测试债已于 2026-10-08 收敛：经验容差与实测反推阈值已移除，闭环反馈测试改为独立解析轨迹回放，被测输出不再生成后续输入。解析恒等式、精确算术和性质依据及变异验证统一见 [oracle 说明](../../oracle/README.md)。
 旧 pid_flags 用例保留原有两种饱和位覆盖；条件积分、初始化与前馈黄金序列已核对完整观测和五个瞬态标志，状态生命周期另由性质回归验证，不把旧用例的局部覆盖视为全部覆盖。
 
-N10 已于 2026-10-07 修复并纳入完整边界轨迹回归，范围与限制见 [停止点残差与共同求解](../public/spec/README.md#停止点残差与共同求解)。
+N10 已于 2026-10-07 修复并纳入完整边界轨迹回归，范围与限制见 [停止点残差与共同求解](../public/spec/trapezoid.md#停止点残差与共同求解)。
 
 N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid.md) 落地；下游故障处置仍由调用方负责。
 
@@ -34,9 +34,9 @@ N3 的配置、注入与中间运算保护已按 [PID 契约](../public/spec/pid
 |---|---|---|
 | N14 / 状态与错误交付方式不同 | PID 有 initialize/get_state/status/input_fault 与拒绝拍状态保护；LPF/Ramp/SmoothPlanner 已有实际状态 getter 与受检注入；SmoothPlanner 的 State 覆盖完整三层历史；Deadzone 的受检 solve 为 const 无状态调用；梯形在线 Solver 持有轨迹/时钟，提供 initialize/get_state/reset/initialized/finished 与受检 solve；SignalError 与梯形 SolverError、PID Error/Result 和既有 bool/状态位并存；PID 周期策略已按 [PID 契约](../public/spec/pid.md#周期策略) 实现；独立 validate_dt 则拒绝非正 dt，core 原语没有内置 dt 守卫 | 根据下游接管、观测或受检调用需求定义各组件接口；不为了对称给无状态 Deadzone 增加 reset，也不把 PID State 当成完整运行快照 |
 
-N17 已于 2026-10-09 完成严格限幅与阶段衔接修复，普通非 dyadic 逐拍完成、连续重规划、拒绝恢复及编译器/优化回归已验收；实现与表示范围见 [算法与基础公式](../public/spec/README.md#算法与基础公式)，独立夹具、搜索边界及变异依据见 [oracle 说明](../../oracle/README.md)。不将有限测试解释为所有 float 输入的全域证明。
+N17 已于 2026-10-09 完成严格限幅与阶段衔接修复，普通非 dyadic 逐拍完成、连续重规划、拒绝恢复及编译器/优化回归已验收；实现与表示范围见 [算法与基础公式](../public/spec/trapezoid.md#算法与基础公式)，独立夹具、搜索边界及变异依据见 [oracle 说明](../../oracle/README.md)。不将有限测试解释为所有 float 输入的全域证明。
 
-N12 已于 2026-10-08 完成梯形在线 Solver：实现、运行契约与数值边界见 [在线受检 Solver](../public/spec/README.md#在线受检-solver)，独立黄金重放、生命周期与故障/变异验证见 [oracle 说明](../../oracle/README.md)。开发声明 clac 已改为 solve，参数使用 value/rate；既有算法契约类型 RateTrapezoidConstrains 的拼写保留。
+N12 已于 2026-10-08 完成梯形在线 Solver：实现、运行契约与数值边界见 [在线受检 Solver](../public/spec/trapezoid.md#在线受检-solver)，独立黄金重放、生命周期与故障/变异验证见 [oracle 说明](../../oracle/README.md)。开发声明 clac 已改为 solve，参数使用 value/rate；既有算法契约类型 RateTrapezoidConstrains 的拼写保留。
 
 N11/N13 在本轮 LPF、Ramp、SmoothPlanner、Deadzone 范围内已完成：四个组件均有自动受检 Solver 和完整组件配置检查，契约与验证分别见 [契约索引](../public/spec/README.md) 与 [oracle 说明](../../oracle/README.md)。共享有限性检查和 SmoothPlanner 原有 StageValues 检查按原接口保留，其有限性语义与调用前提不扩展为新的受检调用保证。
 
