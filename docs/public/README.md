@@ -10,7 +10,7 @@ generated: false
 
 | 需求 | 组件与现有能力 | 推荐受检入口 | 契约 |
 |---|---|---|---|
-| 根据目标与测量产生控制输出 | PID：P/I/D、测量微分、滤波、输出整形、积分策略、前馈、接管与诊断；具体可选能力见下表 | `ctl::pid::PID` 的 `solve` / `solve_with_diagnostics` | [PID](spec/pid.md) |
+| 根据目标与测量产生控制输出 | PID：P/I/D、测量微分、滤波、输出限幅、积分策略、前馈、接管与诊断；具体可选能力见下表 | `ctl::pid::PID` 的 `solve` / `solve_with_diagnostics` | [PID](spec/pid.md) |
 | 平滑一个采样信号 | LPF：一阶低通、读取状态、受检状态注入与复位 | `ctl::signal::lpf::Solver` | [LPF](spec/lpf.md) |
 | 限制信号逐拍变化率 | Ramp：追随目标、读取状态、受检状态注入与复位 | `ctl::signal::ramp::Solver` | [Ramp](spec/ramp.md) |
 | 让目标变化更平滑 | SmoothPlanner：Ramp 加两级 LPF，支持统一注入或完整三层状态恢复 | `ctl::planning::smooth_planner::Solver` | [SmoothPlanner](spec/smooth_planner.md) |
