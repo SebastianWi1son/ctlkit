@@ -121,6 +121,8 @@ jobs:
         run: python3 -c "import numpy, scipy" || python3 -m pip install -r oracle/requirements.txt
       - name: oracle 自验（外借尺子）
         run: python3 oracle/validate_oracle.py
+      - name: 抗饱和证据表与重新计算一致
+        run: python3 scripts/anti_windup_study.py --check
       - name: 非 dyadic 轨迹夹具独立重生成比对
         run: python3 oracle/gen_trapezoid_rounding.py --check
       - name: 重生成黄金向量

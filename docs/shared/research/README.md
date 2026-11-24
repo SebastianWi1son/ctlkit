@@ -20,7 +20,8 @@ generated: false
 docs/shared/research/
 ├── README.md                      # 本文件（归档索引）
 ├── comparison_report.md           # 对比报告（架构 / 公式 / 行为逐项对照 + 结论）
-└── optimization_considerations.md # 优化考量（可落地的改进点 + 伪码 + 风险 + 优先级）
+├── optimization_considerations.md # 优化考量（可落地的改进点 + 伪码 + 风险 + 优先级）
+└── anti_windup.md                 # 抗饱和策略的文献依据与仿真对比
 ```
 
 > 活代码在 各模块的公开头与实现。源码快照（第三方 `Liu-Curiousity/pid` 与历史 `cyclotron_foc` 副本）**不随仓库分发**：

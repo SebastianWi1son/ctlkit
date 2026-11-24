@@ -96,17 +96,18 @@ ctlkit/
 ├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
-├── scripts/                 # 文档门禁、本地 CI、下游副本比对
+├── scripts/                 # 文档门禁、本地 CI、下游副本比对、抗饱和仿真
 ├── docs/
 │   ├── README.md            # 分类与阅读路由
 │   ├── public/
 │   │   ├── README.md        # 全部能力、组件选择与下游接入
+│   │   ├── anti_windup.md   # PID 抗饱和组合选用指引
 │   │   └── spec/            # 全库索引与六个组件的独立行为契约
 │   ├── shared/
 │   │   ├── README.md        # 接手入口
 │   │   ├── OPEN_GAPS.md     # 有证据的开放问题
 │   │   ├── roadmap.md       # 工况触发的能力候选
-│   │   └── research/        # 调研证据
+│   │   └── research/        # 调研证据；anti_windup.md 为抗饱和文献与仿真证据
 │   ├── user/                # 用户学习笔记；不纳入自动门禁
 │   ├── agent/               # Git 忽略；任务验收后清理
 │   └── research/reference/  # 原址保留的只读第三方快照
