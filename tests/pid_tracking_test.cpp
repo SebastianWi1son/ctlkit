@@ -24,7 +24,7 @@ bool same_status(const Status &a, const Status &b) {
 
 void balance_and_resume() {
     const Config cfg = Config{}.kp(2.0f).ki(4.0f).kd(0.5f).d_filter_Tf(0.125f)
-        .thresh_i_sep(0.125f).conditional_integration(true).max_rate_out(0.125f)
+        .thresh_i_sep(0.125f).conditional_integration(true)
         .out_range(2.0f).i_range(4.0f).back_calculation_Tt(0.125f);
     PID pid(cfg);
     Ports ports;
@@ -53,15 +53,9 @@ void balance_and_resume() {
     pid.reset();
     CHECK(!pid.status().tracking_ && !pid.input_fault());
 
-    // Actual applied output is already executed; tracking bypasses the
-    // controller's ramp and aligns its output history for the next control tick.
-    PID ramp(Config{}.max_rate_out(1.0f));
     Ports applied;
     applied.tracking_ = true;
     applied.tracking_output_ = 0.75f;
-    CHECK(ramp.solve(0.0f, 0.0f, 0.125f, &applied).value_ == applied.tracking_output_);
-    CHECK(ramp.solve(0.0f, 0.0f, 0.125f).value_ == applied.tracking_output_);
-    CHECK(!ramp.status().tracking_);
 
     // Tracking has no error-integral step, even when the unused normal
     // integral increment would overflow. Active P/D/FF/balance still checked.

@@ -2,12 +2,12 @@
 # case: pid_ff_filter_init
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 768202b3a1c3
-# params: conditional_integration=1 kp=1 ki=2 kd=0.25 d_filter_Tf=0.125 max_rate_out=1 initial_error_prev=0.25 initial_measure_prev=0.25 initial_integral=0.125 initial_d_filter_output=0.5 initial_output=0.5 out_enabled=1 out_lower=-2 out_upper=2 i_enabled=0 i_lower=0 i_upper=0
+# oracle-sha256: 1a5133be17f1
+# params: conditional_integration=1 kp=1 ki=2 kd=0.25 d_filter_Tf=0.125 initial_error_prev=0.25 initial_measure_prev=0.25 initial_integral=0.125 initial_d_filter_output=0.5 initial_output=0.5 out_enabled=1 out_lower=-2 out_upper=2 i_enabled=0 i_lower=0 i_upper=0
 # tol: 0.0
 # dev: 0.0
-# scale: 1.0
+# scale: 1.875
 # columns: cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked
-0.5 0.25 0.125 0.0 0.0 0.0 0.0 0.5 0.625 0.25 0.25 0.1875 0.25 0.5 0.0 0.0 0.0 0.0 0.0
-0.75 0.5 0.125 -2.0 1.0 0.0 0.0 1.0 0.75 0.25 0.25 0.25 0.375 1.0 0.0 0.0 0.0 0.0 0.0
-0.5 0.5 0.125 0.0 0.0 0.0 0.0 -0.5 0.625 0.0 0.0 0.28125 0.1875 -0.5 0.0 0.0 0.0 0.0 0.0
+0.5 0.25 0.125 0.0 0.0 0.0 0.0 0.5 1.1875 0.25 0.25 0.1875 0.25 0.5 0.0 0.0 0.0 0.0 0.0
+0.75 0.5 0.125 -2.0 1.0 0.0 0.0 1.0 1.875 0.25 0.25 0.25 0.375 1.0 0.0 0.0 0.0 0.0 0.0
+0.5 0.5 0.125 0.0 0.0 0.0 0.0 -0.5 -0.03125 0.0 0.0 0.28125 0.1875 -0.5 0.0 0.0 0.0 0.0 0.0

@@ -32,7 +32,7 @@ void normalized_configuration() {
     // leak into the next one. Numeric trajectories are checked by golden CSVs.
     const Config seed = Config{}.kp(1.0f).ki(8.0f).kd(0.5f).d_filter_Tf(0.125f)
         .out_range(-2.0f, 3.0f).i_range(-1.0f, 2.0f)
-        .conditional_integration(true).back_calculation_Tt(0.125f).max_rate_out(1.0f);
+        .conditional_integration(true).back_calculation_Tt(0.125f);
     for (bool hysteresis : {false, true}) {
         for (float threshold : {1.0f, 0.0f, -1.0f}) {
             if (hysteresis && threshold <= 0.0f) { continue; }

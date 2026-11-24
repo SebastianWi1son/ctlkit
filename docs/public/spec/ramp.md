@@ -28,25 +28,25 @@ private:
 step = max_rate · dt
 out  = cmd
 if cmd > prev + step:  out = prev + step
-if cmd < prev - step:  out = prev - step
+else if cmd < prev - step:  out = prev - step
 prev = out                       # 关键：每帧都写回（含直通帧）
 return out
 ```
 
 - ⚠ **`max_rate = 0` → `step = 0` → 输出被拉回 `prev_`（初始 0）→ 冻结输出**，**不是直通**。
-  这是 wheel 的历史语义；与 LPF 的 0=直通 冲突，属 D-1（`0` 语义统一）定案的输入之一。
+  与 LPF 的零时间常数直通含义不同，调用方按组件选择。
 - 无 dt 守卫（与 LPF 同）：调用方保证 `dt > 0`；`dt = NaN` 时两个比较均为假 → **原样透传 cmd**（静默）。
 
 ## 状态与复位
 
 - 唯一状态 `prev_`（初始 0，`reset()` 清零，`set_state(x)` 注入）。
-- 端点语义：比较为严格不等号（`cmd == prev ± step` 时走直通分支，`out = cmd`）——浮点下等价，无需关心。
+- 端点语义：比较为严格不等号（`cmd == prev ± step` 时走直通分支，`out = cmd`）。
 
 ## 用法约定
 
-- PID 输出斜坡（`max_rate_out_ > 0` 时启用；PID 的 `0` = 关闭，**与 `Ramp(0)` = 冻结不同层**：PID 在计算时直接旁路，所以本原语自己的 0 语义始终是“冻结”）。
+- 参考值整形：调用方在 PID 等控制器之前限制命令变化率（PID 自 1.0.0 起不内置输出斜坡，见 [PID 契约](pid.md#输出变化率整形迁移)）。
 - SmoothPlanner 的限速级（`max_rate = 0` 时同样冻结，与 Ramp 一致）。
-- 上层若要"0 = 不限速"的直通语义，应在调用点跳过 Ramp（cyclotron 的 P1 决策即此方案），
+- 上层若要"0 = 不限速"的直通语义，应在调用点跳过 Ramp，
   而不是依赖 Ramp 内部行为。
 
 ## 可选独立检查

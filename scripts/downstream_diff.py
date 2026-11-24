@@ -7,7 +7,7 @@
     python3 scripts/downstream_diff.py <下游仓库路径> --selftest       # 跑工具自测（不碰下游）
     python3 scripts/downstream_diff.py <下游仓库路径> --lib <上游路径>
 
-两种下游布局（对应 migration_WORK.md §2.1）：
+两种下游布局（接入与升级方法见 docs/public/README.md）：
 
   ① **vendor 整目录（推荐）**：`<下游>/third_party/ctlkit/{pid,signal,planning,common} 和 version.hpp` 逐字拷上游。
      比对**只在该目录**内按相对路径逐个文件进行；下游其它地方的**同名文件**必须二选一：

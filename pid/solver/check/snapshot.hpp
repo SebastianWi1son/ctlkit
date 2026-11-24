@@ -22,7 +22,6 @@ namespace ctl::pid::check {
 
 [[nodiscard]] inline bool same_tunings(const Tunings &first, const Tunings &second) {
     return same_float(first.thresh_i_sep_, second.thresh_i_sep_)
-        && same_float(first.max_rate_out_, second.max_rate_out_)
         && same_float(first.d_filter_Tf_, second.d_filter_Tf_)
         && first.conditional_integration_ == second.conditional_integration_
         && same_float(first.thresh_i_resume_, second.thresh_i_resume_)

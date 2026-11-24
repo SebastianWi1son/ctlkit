@@ -19,7 +19,7 @@ ENTRIES = (
     "docs/shared/OPEN_GAPS.md",
     "oracle/README.md", "docs/public/spec/README.md", "docs/public/spec/pid.md",
     "docs/public/spec/lpf.md", "docs/public/spec/ramp.md", "docs/public/spec/smooth_planner.md",
-    "docs/public/spec/deadzone.md",
+    "docs/public/spec/deadzone.md", "docs/public/spec/trapezoid.md",
 )
 
 

@@ -33,7 +33,6 @@ namespace ctl::pid::check {
         && range_valid(limits.out_range_)
         && range_valid(limits.i_range_)
         && separation_valid(tunings)
-        && std::isfinite(tunings.max_rate_out_)
         && std::isfinite(tunings.d_filter_Tf_)
         && tunings.d_filter_Tf_ >= 0.0f
         && std::isfinite(tunings.back_calculation_Tt_)

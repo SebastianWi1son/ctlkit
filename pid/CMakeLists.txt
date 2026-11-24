@@ -1,4 +1,4 @@
-foreach(component lpf ramp)
+foreach(component lpf)
     if(NOT TARGET ctlkit::${component})
         add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../signal/${component}
                         ${CMAKE_CURRENT_BINARY_DIR}/ctlkit_${component})
@@ -16,4 +16,4 @@ file(GLOB_RECURSE ctl_pid_headers CONFIGURE_DEPENDS
 target_sources(ctl_pid PRIVATE ${ctl_pid_headers})
 target_include_directories(ctl_pid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_features(ctl_pid PUBLIC cxx_std_17)
-target_link_libraries(ctl_pid PUBLIC ctlkit::lpf ctlkit::ramp ctlkit::common)
+target_link_libraries(ctl_pid PUBLIC ctlkit::lpf ctlkit::common)

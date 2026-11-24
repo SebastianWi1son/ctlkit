@@ -26,6 +26,7 @@ generated: false
 
 旧施工单与混合历史保留在仓库根 trash/ 的带日期归档中，不再作为阅读入口或执行依据。
 归档保留至新流程通过三次实际任务、一次实际 push、一次零上下文恢复与用户认知负担检查；满足条件也不自动授权删除。
+本轮按用户指示清理旧回填/迁移施工草稿，其中决策与验收原文保留在日期归档的 log/；旧事实清单与设计原文继续保留。用户笔记与图示产物不在此次清理范围。
 第三方只读快照仍在原来的 docs/research/reference/，不移动、不修改、不入库。
 
 ## 3. 文档类型与文件头
@@ -52,7 +53,7 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 
 | 事实 | 来源 |
 |---|---|
-| 产品边界与消费方法 | [项目入口](../README.md) |
+| 产品边界、能力选择与消费方法 | [public 使用入口](public/README.md)；版本兼容见 [项目入口](../README.md) |
 | 组件行为、模块身份、兼容边界 | [契约索引](public/spec/README.md)及相关契约 |
 | 有证据的缺口、完成条件与阻塞 | [开放问题](shared/OPEN_GAPS.md) |
 | 能力候选与触发条件 | [路线图](shared/roadmap.md) |
@@ -95,17 +96,18 @@ ctlkit/
 ├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
-├── scripts/                 # 文档门禁、本地 CI、下游副本比对
+├── scripts/                 # 文档门禁、本地 CI、下游副本比对、抗饱和仿真
 ├── docs/
 │   ├── README.md            # 分类与阅读路由
 │   ├── public/
-│   │   ├── README.md        # 使用与贡献入口
-│   │   └── spec/            # 组件行为契约
+│   │   ├── README.md        # 全部能力、组件选择与下游接入
+│   │   ├── anti_windup.md   # PID 抗饱和组合选用指引
+│   │   └── spec/            # 全库索引与六个组件的独立行为契约
 │   ├── shared/
 │   │   ├── README.md        # 接手入口
 │   │   ├── OPEN_GAPS.md     # 有证据的开放问题
 │   │   ├── roadmap.md       # 工况触发的能力候选
-│   │   └── research/        # 调研证据
+│   │   └── research/        # 调研证据；anti_windup.md 为抗饱和文献与仿真证据
 │   ├── user/                # 用户学习笔记；不纳入自动门禁
 │   ├── agent/               # Git 忽略；任务验收后清理
 │   └── research/reference/  # 原址保留的只读第三方快照
@@ -120,7 +122,7 @@ LPF/Ramp/SmoothPlanner/Deadzone 的受检 Solver、专属检查与结果契约�
 common 保存全库基础设施，模块 shared 保存同领域共用设施；原数值谓词头保留为数学设施与编译模式约束的包含入口，标准函数使用约定见契约索引。
 
 模块类型、公开头、目标依赖与语言底线统一见契约索引。
-梯形轨迹的 Planner 与 Solver 实现范围见契约索引的开发中说明。
+梯形轨迹的 Planner 与 Solver 实现范围见 [梯形契约](public/spec/trapezoid.md)。
 PID 的各计算阶段、候选提交、数值拒绝与完整初始化保证统一见 PID 契约。
 数值异常、区间配置/注入/初始化与前馈生命周期性质回归位于 `tests/pid_numeric_test.cpp`，CI 运行 `tests/test_pid_numeric_mutations.py` 验证单处缺陷与编译模式拒绝。
 

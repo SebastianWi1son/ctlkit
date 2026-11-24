@@ -174,14 +174,14 @@ DIRECT_DEPENDENCIES = {
     "common": set(), "shared": set(),
     "lpf": {"common"}, "ramp": {"common"}, "deadzone": {"common"},
     "signal_shared": {"common"}, "smooth_planner": {"lpf", "ramp", "common"},
-    "pid": {"lpf", "ramp", "common"}, "trapezoid": {"common"},
+    "pid": {"lpf", "common"}, "trapezoid": {"common"},
     "signal": {"lpf", "ramp", "deadzone", "signal_shared"},
     "planning": {"smooth_planner", "trapezoid"},
     "all": {"pid", "signal", "planning"},
 }
 
 DEPENDENCIES = {
-    "pid": {"lpf", "ramp"}, "smooth_planner": {"lpf", "ramp"},
+    "pid": {"lpf"}, "smooth_planner": {"lpf", "ramp"},
     "signal": {"lpf", "ramp", "deadzone", "signal_shared"},
     "planning": {"smooth_planner", "trapezoid", "lpf", "ramp"},
     "all": {"pid", "lpf", "ramp", "deadzone", "signal_shared", "smooth_planner", "trapezoid"},
@@ -334,8 +334,8 @@ def main():
                 shutil.copytree(ROOT / directory, changed / directory)
             config = changed / "pid/CMakeLists.txt"
             config.write_text(config.read_text().replace(
-                "ctlkit::lpf ctlkit::ramp ctlkit::common)",
-                "ctlkit::lpf ctlkit::ramp ctlkit::common ctlkit::signal)"))
+                "ctlkit::lpf ctlkit::common)",
+                "ctlkit::lpf ctlkit::common ctlkit::signal)"))
             # Deliberately restore the former broad dependency while retaining
             # valid CMake configuration, linking and runtime behaviour.
             with config.open("a") as stream:

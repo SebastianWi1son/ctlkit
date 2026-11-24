@@ -24,7 +24,6 @@ struct Diagnostics {
     float output_limited_ = std::numeric_limits<float>::quiet_NaN();
     float integral_feedback_ = std::numeric_limits<float>::quiet_NaN();
     float integral_next_ = std::numeric_limits<float>::quiet_NaN();
-    bool ramp_limited_ = false;
     bool feedback_saturated_ = false;
 };
 

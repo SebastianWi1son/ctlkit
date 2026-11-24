@@ -18,13 +18,13 @@ int failures = 0;
     std::printf("FAIL line %d: %s\n", __LINE__, #condition); ++failures; \
 } } while (false)
 
-std::array<float, 34> fields(const Snapshot &s) {
+std::array<float, 33> fields(const Snapshot &s) {
     const auto &c = s.configuration_;
     const auto &h = s.history_;
     const auto &v = s.state_;
     const auto &b = s.status_;
     return {c.gains_.kp_, c.gains_.ki_, c.gains_.kd_, c.limits_.out_range_.lower_, c.limits_.out_range_.upper_,
-            c.limits_.i_range_.lower_, c.limits_.i_range_.upper_, c.tunings_.thresh_i_sep_, c.tunings_.max_rate_out_,
+            c.limits_.i_range_.lower_, c.limits_.i_range_.upper_, c.tunings_.thresh_i_sep_,
             c.tunings_.d_filter_Tf_, c.tunings_.thresh_i_resume_, c.tunings_.back_calculation_Tt_,
             s.period_policy_.dt_min_, s.period_policy_.dt_max_, s.period_policy_.dt_fallback_,
             h.integral_, h.error_previous_, h.measure_previous_, h.output_derivative_, h.output_previous_,
@@ -53,7 +53,6 @@ Config configuration(const std::map<std::string, float> &p) {
     c.limits_.out_range_ = {get("out_enabled") != 0.0f, get("out_lower"), get("out_upper")};
     c.limits_.i_range_ = {get("i_enabled") != 0.0f, get("i_lower"), get("i_upper")};
     c.tunings_.thresh_i_sep_ = get("thresh_i_sep");
-    c.tunings_.max_rate_out_ = get("max_rate_out");
     c.tunings_.d_filter_Tf_ = get("d_filter_Tf");
     c.tunings_.conditional_integration_ = get("conditional_integration") != 0.0f;
     c.tunings_.thresh_i_resume_ = get("thresh_i_resume");
@@ -125,7 +124,7 @@ void invalid_images(const Snapshot &good, const Snapshot &after, const std::vect
         bad.state_.*member += 0.125f;
         reject(bad);
     }
-    for (auto member : {&Tunings::thresh_i_sep_, &Tunings::max_rate_out_, &Tunings::d_filter_Tf_, &Tunings::back_calculation_Tt_}) {
+    for (auto member : {&Tunings::thresh_i_sep_, &Tunings::d_filter_Tf_, &Tunings::back_calculation_Tt_}) {
         bad = good;
         bad.configuration_.tunings_.*member += 0.125f;
         reject(bad);
@@ -175,9 +174,10 @@ void invalid_images(const Snapshot &good, const Snapshot &after, const std::vect
         reject(bad);
     }
     // A frozen immutable zero must retain its sign as part of checkpoint identity.
-    if (good.configuration_.tunings_.max_rate_out_ == 0.0f) {
+    for (auto member : {&Tunings::thresh_i_sep_, &Tunings::d_filter_Tf_, &Tunings::back_calculation_Tt_}) {
+        if (good.configuration_.tunings_.*member != 0.0f) { continue; }
         bad = good;
-        bad.configuration_.tunings_.max_rate_out_ = std::copysign(0.0f, -bad.configuration_.tunings_.max_rate_out_ - 1.0f);
+        bad.configuration_.tunings_.*member = std::copysign(0.0f, -1.0f);
         reject(bad);
     }
 }
