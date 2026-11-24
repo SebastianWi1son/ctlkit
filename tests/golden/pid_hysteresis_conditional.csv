@@ -2,7 +2,7 @@
 # case: pid_hysteresis_conditional
 # component: pid_feedforward
 # oracle: oracle/refctl.py
-# oracle-sha256: 768202b3a1c3
+# oracle-sha256: 1a5133be17f1
 # params: conditional_integration=1 ki=8 thresh_i_sep=1 thresh_i_resume=0.75 i_sep_hysteresis=1 out_enabled=0 out_lower=0 out_upper=0 i_enabled=1 i_lower=-0.5 i_upper=0.5
 # tol: 0.0
 # dev: 0.0

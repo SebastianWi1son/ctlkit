@@ -47,7 +47,7 @@ void test_configuration() {
     using Setter = Config &(Config::*)(float);
     const Setter fields[] = {&Config::kp, &Config::ki, &Config::kd,
         static_cast<Setter>(&Config::out_range), static_cast<Setter>(&Config::i_range), &Config::thresh_i_sep,
-        &Config::max_rate_out, &Config::d_filter_Tf};
+        &Config::d_filter_Tf};
     for (Setter field : fields) {
         for (float value : invalid) {
             Config cfg;
@@ -77,7 +77,7 @@ void test_configuration() {
     }
     // Existing finite negative gains/disabled limits and tunings remain valid.
     ctl::pid::PID negative(Config{}.kp(-1.0f).ki(-1.0f).kd(-1.0f)
-        .out_range(ctl::pid::LimitMode::unlimited).i_range(ctl::pid::LimitMode::unlimited).thresh_i_sep(-1.0f).max_rate_out(-1.0f));
+        .out_range(ctl::pid::LimitMode::unlimited).i_range(ctl::pid::LimitMode::unlimited).thresh_i_sep(-1.0f));
     CHECK(!negative.input_fault());
     CHECK(std::isfinite(negative.calc(0.5f, 0.25f, 0.125f)));
     CHECK(!negative.input_fault());
@@ -96,7 +96,7 @@ void test_injection() {
     for (float limit : {0.0f, -1.0f, 0.5f}) {
         for (float value : invalid) {
             ctl::pid::Config cfg = ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-                .d_filter_Tf(0.125f).max_rate_out(1.0f);
+                .d_filter_Tf(0.125f);
             if (limit > 0.0f) { cfg.i_range(limit); }
             else { cfg.i_range(ctl::pid::LimitMode::unlimited); }
             ctl::pid::PID pid(cfg);
@@ -112,7 +112,7 @@ void test_injection() {
     for (auto field : fields) {
         for (float value : invalid) {
             ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-                .d_filter_Tf(0.125f).max_rate_out(1.0f));
+                .d_filter_Tf(0.125f));
             (void)pid.calc(1.0f, 0.25f, 0.125f);
             ctl::pid::PID before = pid;
             Gains gains{4.0f, 8.0f, 2.0f}; // All differ: exposes partial group writes.
@@ -158,7 +158,7 @@ void test_limit_ranges() {
 
     // Equivalent configurations must have identical accepted histories.
     const Config base = Config{}.kp(1).ki(2).kd(0.25f).d_filter_Tf(0.125f)
-        .max_rate_out(1).conditional_integration(true);
+        .conditional_integration(true);
     const Config equivalent[][2] = {
         {Config(base).out_range(2).i_range(1), Config(base).out_range(-2, 2).i_range(-1, 1)},
         {Config(base).out_range(0).i_range(0),
@@ -278,7 +278,7 @@ void test_arithmetic() {
     using ctl::pid::InitialState;
     // Overflow fixtures follow IEEE binary32 bounds, not measured PID results:
     // FLT_MAX*2 and FLT_MAX+FLT_MAX exceed the largest representable finite value.
-    // The same principle covers derivative factor (dt=1/8) and ramp endpoints.
+    // The same principle covers the derivative factor (dt=1/8).
     const FaultCase cases[] = {
         {"error", Config{}.kp(1.0f), {}, largest, -largest, 0.125f},
         {"proportional before clamp", Config{}.kp(largest).out_range(1.0f), {}, 2.0f, 0.0f, 0.125f},
@@ -295,10 +295,8 @@ void test_arithmetic() {
         {"P plus D before clamp", Config{}.kp(largest).kd(largest).out_range(1.0f), {}, 1.0f, 0.0f, 0.125f, true, -1.0f},
         {"conditional base", Config{}.kp(1.0f).ki(-4.0f).conditional_integration(true), InitialState{0.0f, 0.0f, largest}, largest, 0.0f, 0.5f},
         {"final request before clamp", Config{}.kp(largest).out_range(1.0f), InitialState{0.0f, 0.0f, largest}, 1.0f, 0.0f, 0.125f},
-        {"positive ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, largest}, 0.0f, 0.0f, 0.5f},
-        {"negative ramp endpoint", Config{}.max_rate_out(largest), InitialState{0.0f, 0.0f, 0.0f, 0.0f, -largest}, 0.0f, 0.0f, 0.5f},
         // D filter advances locally before the later I/output fault is discovered.
-        {"late fault after filtering", Config{}.ki(largest).kd(0.5f).d_filter_Tf(0.125f).max_rate_out(1.0f), {}, 8.0f, 0.25f, 0.5f},
+        {"late fault after filtering", Config{}.ki(largest).kd(0.5f).d_filter_Tf(0.125f), {}, 8.0f, 0.25f, 0.5f},
     };
     for (const FaultCase &c : cases) {
         std::printf("arithmetic: %s\n", c.name);
@@ -312,12 +310,10 @@ void test_arithmetic() {
             == c.seed.output_);
         // Internal cases must actually use the difference path.
         check_unchanged(pid, before);
-        // Replace large gains on both histories, preserving the filter/ramp state.
+        // Replace large gains on both histories, preserving the filter state.
         pid.set_gains(ctl::pid::Gains{1.0f, 0.0f, 0.0f});
         before.set_gains(ctl::pid::Gains{1.0f, 0.0f, 0.0f});
-        if (c.config.tunings_.max_rate_out_ != largest) {
-            check_continuation(pid, before);
-        }
+        check_continuation(pid, before);
         CHECK(pid.input_fault());
         pid.reset();
         CHECK(!pid.input_fault());
@@ -333,7 +329,7 @@ void test_entry_fault_history() {
     for (float value : invalid) {
         for (int field = 0; field < 4; ++field) {
             ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-                .d_filter_Tf(0.125f).max_rate_out(1.0f));
+                .d_filter_Tf(0.125f));
             (void)pid.calc(1.0f, 0.25f, 0.125f);
             ctl::pid::PID before = pid;
             ctl::pid::Ports ports;
@@ -356,7 +352,7 @@ void test_late_fault_preserves_history() {
     for (int mode = 0; mode < 3; ++mode) {
         for (int stage = 0; stage < 2; ++stage) {
             ctl::pid::Config cfg = ctl::pid::Config{}.kp(4.0f).ki(512.0f).kd(0.5f)
-                .i_range(0.125f).out_range(1.0f).max_rate_out(1.0f)
+                .i_range(0.125f).out_range(1.0f)
                 .d_filter_Tf(0.125f).thresh_i_sep(mode == 1 ? 0.25f : 0.0f)
                 .conditional_integration(mode == 2);
             ctl::pid::PID pid(cfg);
@@ -385,28 +381,10 @@ void test_late_fault_preserves_history() {
             CHECK(pid.input_fault());
         }
     }
-
-    // A later ramp-boundary failure must preserve previously accepted flags
-    // and ramp/filter history too. FLT_MAX/2 + FLT_MAX*0.001 is finite, while
-    // adding the next half-range step exceeds the IEEE binary32 upper bound.
-    ctl::pid::PID pid(ctl::pid::Config{}.max_rate_out(largest).d_filter_Tf(0.125f));
-    ctl::pid::InitialState seed;
-    seed.integral_ = largest;
-    seed.output_ = largest * 0.5f;
-    CHECK(pid.initialize(seed));
-    (void)pid.calc(0.0f, 0.0f, 0.0f);
-    CHECK(pid.status().dt_rejected_ && !pid.input_fault());
-    ctl::pid::PID before = pid;
-    CHECK(pid.calc(0.5f, 0.25f, 0.5f) == before.get_state().output_);
-    check_unchanged(pid, before);
-    const ctl::pid::Gains continuation{1.0f, 2.0f, 0.25f};
-    pid.set_gains(continuation);
-    before.set_gains(continuation);
-    check_continuation(pid, before);
 }
 
 void test_finite_extremes_and_recovery() {
-    // A disabled ramp is a true bypass even for outputs above its old sentinel step.
+    // An unlimited output passes the finite P identity unchanged.
     ctl::pid::PID pid(ctl::pid::Config{}.kp(1.0f));
     CHECK(pid.calc(largest, 0.0f, 0.125f) == largest); // P identity, first error sum finite.
     CHECK(!pid.input_fault());
@@ -441,7 +419,7 @@ void test_feedforward_properties() {
     CHECK(direct.get_state().ff_term_ == 0.0f);
 
     const Config config = Config{}.kp(2).ki(2).kd(0.25f).d_filter_Tf(0.125f)
-        .max_rate_out(1).out_range(1).conditional_integration(true);
+        .out_range(1).conditional_integration(true);
     PID absent(config), zero(config);
     const float rows[][2] = {{0.75f, 0.25f}, {-0.5f, 0.5f}, {0.25f, 0.125f}};
     for (float ff : {0.0f, -0.0f}) {

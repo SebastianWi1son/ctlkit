@@ -57,14 +57,16 @@ class DiagnosticGoldenProof(unittest.TestCase):
                 self.assertTrue(all(exact(v) for v in intermediates), path.name)
                 if after != candidate:
                     covered.add('feedback_clamp')
-                if r[39] != limited:
-                    covered.add('ramp')
+                # The output stage applies only the amplitude range.
+                self.assertEqual(r[39], limited, path.name)
+                if limited != request:
+                    covered.add('output_clamp')
                 if r[43]:
                     covered.add('separation')
                 if r[45]:
                     covered.add('conditional')
         self.assertGreater(count, 0)
-        self.assertTrue({'feedback', 'feedback_clamp', 'ramp', 'tracking', 'separation'} <= covered)
+        self.assertTrue({'feedback', 'feedback_clamp', 'output_clamp', 'tracking', 'separation'} <= covered)
 
 
 if __name__ == '__main__':

@@ -175,12 +175,12 @@ class PID:
     """PID reference from the contract; numerical candidates commit atomically."""
 
     def __init__(self, kp, ki, kd, out_range=None, i_range=None, thresh_i_sep=0.0,
-                 max_rate_out=0.0, d_filter_Tf=0.0, dtype=F64,
+                 d_filter_Tf=0.0, dtype=F64,
                  conditional_integration=False, thresh_i_resume=0.0, i_sep_hysteresis=False, back_calculation_Tt=0.0):
         self.dtype = dtype
         for name, value in zip(
-                ("kp", "ki", "kd", "thresh_i_sep", "max_rate_out", "thresh_i_resume", "back_calculation_Tt"),
-                (kp, ki, kd, thresh_i_sep, max_rate_out, thresh_i_resume, back_calculation_Tt)):
+                ("kp", "ki", "kd", "thresh_i_sep", "thresh_i_resume", "back_calculation_Tt"),
+                (kp, ki, kd, thresh_i_sep, thresh_i_resume, back_calculation_Tt)):
             setattr(self, name, dtype(value))
         def interval(value):
             enabled, lower, upper = value if value is not None else (False, 0, 0)
@@ -189,7 +189,6 @@ class PID:
         self.conditional_integration = bool(conditional_integration)
         self.i_sep_hysteresis = bool(i_sep_hysteresis)
         self.d_filter = LPF(d_filter_Tf, dtype)
-        self.ramp_out = Ramp(max_rate_out, dtype)
         self.reset()
 
     def config_valid(self):
@@ -198,7 +197,7 @@ class PID:
                            for enabled, low, high in (self.out_range, self.i_range))
         return ranges_valid and all(is_finite(v) for v in (
             self.kp, self.ki, self.kd, self.thresh_i_sep,
-            self.max_rate_out, self.d_filter.Tf, self.thresh_i_resume, self.back_calculation_Tt)) and self.d_filter.Tf >= 0 \
+            self.d_filter.Tf, self.thresh_i_resume, self.back_calculation_Tt)) and self.d_filter.Tf >= 0 \
             and self.back_calculation_Tt >= 0 and self.thresh_i_resume >= 0 and (not self.i_sep_hysteresis or self.thresh_i_resume < self.thresh_i_sep)
 
     def reset(self):
@@ -206,7 +205,6 @@ class PID:
         self.integral = self.error_prev = self.measure_prev = self.last_output = d(0)
         self.error = self.p_term = self.d_term = self.ff_term = self.i_term = d(0)
         self.d_filter.reset()
-        self.ramp_out.reset()
         self.out_saturated = self.i_saturated = self.i_frozen = False
         self.dt_rejected = self.i_blocked = False
         self.integral_frozen = False
@@ -243,7 +241,6 @@ class PID:
         self.integral, self.last_output = i, out
         self.i_term = i
         self.d_filter.set_state(filtered)
-        self.ramp_out.set_state(out)
         self.error, self.p_term, self.d_term = error, proportional, filtered
         self.ff_term = d(0)
         self.out_saturated = self.i_saturated = self.i_frozen = False
@@ -333,12 +330,6 @@ class PID:
             self._require_finite(request)
             limited = d(clamp(request, self.out_range))
             output = limited
-            if self.max_rate_out > 0:
-                step = d(self.max_rate_out * dt)
-                low, high = d(self.last_output - step), d(self.last_output + step)
-                self._require_finite(step, low, high)
-                output = high if limited > high else low if limited < low else limited
-            self._require_finite(output)
 
             saturated_output = bool(limited != request)
             saturated_integral = bool(not frozen and not blocked and integral != candidate)
@@ -356,7 +347,7 @@ class PID:
         self.ff_term = feedforward
         self.integral, self.last_output = integral_next, output
         self.error_prev, self.measure_prev = error, measure
-        self.d_filter.prev, self.ramp_out.prev = filtered, output
+        self.d_filter.prev = filtered
         self.out_saturated = saturated_output
         self.i_saturated = saturated_integral
         self.i_frozen, self.dt_rejected, self.i_blocked = frozen, rejected, blocked

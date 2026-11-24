@@ -342,17 +342,15 @@ static void test_config_chain_setters() {
     const ctl::pid::Config full = ctl::pid::Config{}
             .kp(1.0f).ki(2.0f).kd(3.0f)
             .out_range(4.0f).i_range(5.0f)
-            .thresh_i_sep(6.0f).max_rate_out(7.0f).d_filter_Tf(8.0f);
+            .thresh_i_sep(6.0f).d_filter_Tf(7.0f);
     CHECK((full.gains_.kp_ == 1.0f) && (full.gains_.ki_ == 2.0f) && (full.gains_.kd_ == 3.0f));
     CHECK((full.limits_.out_range_.upper_ == 4.0f) && (full.limits_.i_range_.upper_ == 5.0f));
-    CHECK((full.tunings_.thresh_i_sep_ == 6.0f) && (full.tunings_.max_rate_out_ == 7.0f) &&
-          (full.tunings_.d_filter_Tf_ == 8.0f));
+    CHECK((full.tunings_.thresh_i_sep_ == 6.0f) && (full.tunings_.d_filter_Tf_ == 7.0f));
 
     const ctl::pid::Config part = ctl::pid::Config{}.kp(9.0f);        // 只设一个
     CHECK((part.gains_.kp_ == 9.0f) && (part.gains_.ki_ == 0.0f) && (part.gains_.kd_ == 0.0f));
     CHECK(!part.limits_.out_range_.enabled_ && !part.limits_.i_range_.enabled_);
-    CHECK((part.tunings_.thresh_i_sep_ == 0.0f) && (part.tunings_.max_rate_out_ == 0.0f) &&
-          (part.tunings_.d_filter_Tf_ == 0.0f));
+    CHECK((part.tunings_.thresh_i_sep_ == 0.0f) && (part.tunings_.d_filter_Tf_ == 0.0f));
     CHECK(!part.tunings_.conditional_integration_);
     ctl::pid::Config conditional;
     CHECK(&conditional.conditional_integration(true) == &conditional);

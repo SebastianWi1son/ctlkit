@@ -10,7 +10,7 @@ namespace ctl::pid {
 
 // In-memory checkpoint; not a binary wire or persistent storage format.
 struct Snapshot {
-    static constexpr std::uint32_t version_supported = 1;
+    static constexpr std::uint32_t version_supported = 2;
     std::uint32_t version_ = version_supported;
     Config configuration_;
     PeriodPolicy period_policy_;

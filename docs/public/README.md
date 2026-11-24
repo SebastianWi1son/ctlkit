@@ -25,11 +25,10 @@ SmoothPlanner 用于信号整形；完整的速度、加速度、jerk 约束不�
 |---|---|---|
 | 测量微分、D 项滤波 | `kd`、`d_filter_Tf`；可通过 `Ports::meas_dot_` 注入测量导数 | 设定值变化不直接进入 D；外部导数的符号与单位须符合 [每拍端口](spec/pid.md#每拍端口ports) |
 | 输出与积分独立限幅 | `out_range`、`i_range`，支持对称/非对称区间 | 限制总输出和积分贡献；零与关闭的区别见 [限幅迁移](spec/pid.md#限幅区间与迁移) |
-| 输出变化率限制 | `max_rate_out` | 限制最终控制输出的逐拍变化率 |
 | 积分分离及迟滞 | `integral_separation` | 大误差时冻结误差积分；迟滞减少阈值附近反复启停，见 [分离规则](spec/pid.md#积分分离迟滞默认关闭) |
 | 条件积分与方向反馈 | `conditional_integration`、`Ports::limit_pos_` / `limit_neg_` | 阻止继续向受限方向积累；接入下游最终限幅方向，见 [条件积分](spec/pid.md#条件积分默认关闭) |
 | 反算抗饱和 | `back_calculation_Tt` | 用内部最终输出修正下一拍积分；不是普通控制下的外部实际输出回灌，见 [反算反馈](spec/pid.md#反算抗饱和默认关闭) |
-| 前馈 | `Ports::feedforward_` | 将外部模型补偿纳入总输出限幅与整形，见 [前馈通道](spec/pid.md#前馈通道) |
+| 前馈 | `Ports::feedforward_` | 将外部模型补偿纳入总输出限幅，见 [前馈通道](spec/pid.md#前馈通道) |
 | 周期范围与异常处理 | 构造时传入 `PeriodPolicy` | 按项目周期范围替换或拒绝异常 dt，并交付结果，见 [周期策略](spec/pid.md#周期策略) |
 | 初始状态与持续实际输出跟踪 | `initialize`、`Ports::tracking_` / `tracking_output_` | 启停或手动控制期间同步历史；不承诺恢复自动控制后的首拍输出完全不变，见 [初始化](spec/pid.md#完整状态初始化)和 [持续跟踪](spec/pid.md#持续实际输出跟踪) |
 | 完整运行检查点 | `snapshot` / `restore` | 同配置对象的运行恢复；不是原始结构体持久化协议，见 [完整快照](spec/pid.md#完整运行快照) |

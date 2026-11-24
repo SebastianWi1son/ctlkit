@@ -1,6 +1,5 @@
 #include "pid/core/pid.hpp"
 #include "common/numeric_predicates.hpp"
-#include "signal/ramp/core/ramp.hpp"
 #include "pid/core/math/limits.hpp"
 #include "pid/core/terms/derivative.hpp"
 #include "pid/core/terms/integral.hpp"
@@ -10,32 +9,15 @@
 namespace ctl::pid {
 namespace {
 
-bool calc_output(const Config &configuration, const History &previous,
-                 const StepInput &input, float output_requested, float &output,
+bool calc_output(const Config &configuration, float output_requested, float &output,
                  bool &saturated, Diagnostics *diagnostics) {
-    const auto &limits = configuration.limits_;
-    const auto &tunings = configuration.tunings_;
-
     // Validate before clamping: saturation must not hide overflow.
     if (!std::isfinite(output_requested)) { return false; }
-    const float output_limited = detail::clamp_value(output_requested, limits.out_range_);
-    output = output_limited;
-
-    if (tunings.max_rate_out_ > 0.0f) {
-        const float span_step = tunings.max_rate_out_ * input.dt_;
-        // Preserve the existing check of both Ramp bounds.
-        if (!std::isfinite(span_step) || !std::isfinite(previous.output_previous_ + span_step)
-            || !std::isfinite(previous.output_previous_ - span_step)) { return false; }
-        signal::ramp::Ramp ramp(tunings.max_rate_out_);
-        ramp.set_state(previous.output_previous_);
-        output = ramp.calc(output_limited, input.dt_);
-    }
-    if (!std::isfinite(output)) { return false; }
-    saturated = output_limited != output_requested;
+    output = detail::clamp_value(output_requested, configuration.limits_.out_range_);
+    saturated = output != output_requested;
     if (diagnostics != nullptr) {
         diagnostics->output_requested_ = output_requested;
-        diagnostics->output_limited_ = output_limited;
-        diagnostics->ramp_limited_ = output != output_limited;
+        diagnostics->output_limited_ = output;
     }
     return true;
 }
@@ -73,8 +55,8 @@ Candidate calc_step(const Config &configuration, const History &previous,
     } else {
         if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) { return candidate; }
         const float output_requested = non_integral + integral.value_;
-        if (!calc_output(configuration, previous, input, output_requested,
-                         output, candidate.status_.out_saturated_, diagnostics)) { return candidate; }
+        if (!calc_output(configuration, output_requested, output,
+                         candidate.status_.out_saturated_, diagnostics)) { return candidate; }
         if (!detail::calc_integral_feedback(configuration, input, output_requested,
                                            output, integral.value_, integral_next, diagnostics)) { return candidate; }
     }

@@ -76,22 +76,25 @@ void unwind() {
 
 void rejection() {
     const float largest = std::numeric_limits<float>::max();
-    // Opposite finite requested/applied outputs overflow their difference;
-    // a finite output clamp must not conceal an invalid correction.
-    for (bool addition : {false, true}) {
-        const Config cfg = Config{}.kp(addition ? -largest : largest)
-            .max_rate_out(1.0f).back_calculation_Tt(0.125f);
+    // The feedback candidate can overflow by binary32 rounding alone. With
+    // I=s*(2^23+3)*2^103 and P=-s*FLT_MAX, request=-s*(3*2^23-5)*2^103 is an odd
+    // multiple of half an ulp; ties-to-even rounds it to -s*12582910*2^104.
+    // alpha=dt/(Tt+dt)=1 because 2^-30 is below half an ulp of 1/8, so the
+    // exact candidate is s*(2^25-1)*2^103 = s*(FLT_MAX+ulp/2), which rounds to
+    // infinity. A finite output clamp must not conceal that invalid correction.
+    for (float sign : {1.0f, -1.0f}) {
+        const Config cfg = Config{}.kp(1.0f).out_range(LimitMode::zero)
+            .back_calculation_Tt(std::ldexp(1.0f, -30));
         PID pid(cfg);
-        CHECK(pid.initialize(InitialState{0.0f, 0.0f, addition ? largest : 0.0f,
-                                         0.0f, addition ? largest : -largest}));
+        CHECK(pid.initialize(InitialState{0.0f, 0.0f, sign * std::ldexp(8388611.0f, 103), 0.0f, 0.0f}));
         PID reference = pid;
         const State state = pid.get_state();
         const Status status = pid.status();
-        const auto failed = pid.solve(1.0f, 0.0f, 0.125f);
+        const auto failed = pid.solve(-sign * largest, 0.0f, 0.125f);
         CHECK(failed.error_ == Error::numerical_failure && failed.value_ == state.output_);
         CHECK(pid.input_fault() && same_state(state, pid.get_state()) && same_status(status, pid.status()));
         // Repair only gains, so future equivalence also checks hidden history.
-        const Gains safe{addition ? -1.0f : 1.0f, 0.0f, 0.0f};
+        const Gains safe{1.0f, 0.0f, 0.0f};
         pid.set_gains(safe);
         reference.set_gains(safe);
         const auto a = pid.solve(0.5f, 0.0f, 0.125f);

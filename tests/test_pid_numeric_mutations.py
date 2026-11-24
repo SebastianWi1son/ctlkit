@@ -53,9 +53,6 @@ MUTATIONS = [
     ('P/D clamp masks overflow', CORE, 'term_proportional + term_derivative;',
      'detail::clamp_value(term_proportional + term_derivative, configuration.limits_.out_range_);'),
     ('output request before clamp', CORE, 'if (!std::isfinite(output_requested))', 'if (false)'),
-    ('ramp boundaries', CORE,
-     '!std::isfinite(span_step) || !std::isfinite(previous.output_previous_ + span_step)\n            || !std::isfinite(previous.output_previous_ - span_step)',
-     'span_step < 0.0f'),
     ('filter history partial write', SOLVER, CANDIDATE_REJECTION,
      'if (candidate.error_ != CoreError::none) { history_.output_derivative_ = candidate.history_.output_derivative_; return reject_tick(Error::numerical_failure); }'),
     ('integral fault accepted', INTEGRAL,
@@ -70,9 +67,6 @@ MUTATIONS = [
     ('early dt status write', SOLVER,
      'input.dt_ = period.dt_;',
      'input.dt_ = period.dt_; status_.dt_rejected_ = period.substituted_;'),
-    ('disabled ramp bypass', CORE,
-     'output = output_limited;',
-     'signal::ramp::Ramp disabled_ramp(tunings.max_rate_out_); disabled_ramp.set_state(previous.output_previous_); output = disabled_ramp.calc(output_limited, input.dt_);'),
     ('disabled range clamps', MATH, 'if (!range.enabled_) { return value; }', ''),
     ('output interval validation', CONFIGURATION, 'range_valid(limits.out_range_)', 'true'),
     ('integral interval validation', CONFIGURATION, 'range_valid(limits.i_range_)', 'true'),
@@ -100,7 +94,7 @@ MUTATIONS = [
      'initial.integral_, initial.output_, 0.0f', 'initial.integral_, initial.output_, state_.ff_term_'),
 ]
 for term in ('gains.kp_', 'gains.ki_', 'gains.kd_',
-             'tunings.thresh_i_sep_', 'tunings.max_rate_out_', 'tunings.d_filter_Tf_'):
+             'tunings.thresh_i_sep_', 'tunings.d_filter_Tf_'):
     MUTATIONS.append(('configuration ' + term, CONFIGURATION, f'std::isfinite({term})', 'true'))
 for name, write in (
     ('error history', 'history_.error_previous_ = candidate.history_.error_previous_;'),
@@ -144,8 +138,8 @@ GOLDEN_MUTATIONS = [
      'detail::clamp_value(integral_requested, limits.i_range_)',
      'detail::clamp_value(integral_requested, limits.out_range_)'),
     ('wrong output interval', CORE,
-     'detail::clamp_value(output_requested, limits.out_range_)',
-     'detail::clamp_value(output_requested, limits.i_range_)'),
+     'detail::clamp_value(output_requested, configuration.limits_.out_range_)',
+     'detail::clamp_value(output_requested, configuration.limits_.i_range_)'),
     ('positive CI boundary strict', INTEGRAL, 'base_output >= limits.out_range_.upper_', 'base_output > limits.out_range_.upper_'),
     ('negative CI boundary strict', INTEGRAL, 'base_output <= limits.out_range_.lower_', 'base_output < limits.out_range_.lower_'),
     ('negative CI assumes symmetry', INTEGRAL, 'base_output <= limits.out_range_.lower_', 'base_output <= -limits.out_range_.upper_'),

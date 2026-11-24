@@ -17,12 +17,12 @@ generated: false
 |---|---|
 | 语言/依赖 | C++17；算法使用 `float`；无堆分配与异常，使用标准数学设施 |
 | 时间单位 | 秒（`dt` 由调用方每拍传入） |
-| `0` 语义 | PID 区间启用与零端点分开表达，见 [PID 契约](pid.md#限幅区间与迁移)；分离阈值/斜坡速率零表示关闭，Tf 零直通，Deadzone.range 零直通 |
-| 原语层保留自己的语义 | Ramp(0) 冻结；PID 关闭斜坡时在计算阶段直接旁路，不改 Ramp 的语义 |
+| `0` 语义 | PID 区间启用与零端点分开表达，见 [PID 契约](pid.md#限幅区间与迁移)；分离阈值零表示关闭，Tf 零直通，Deadzone.range 零直通 |
+| 原语层保留自己的语义 | Ramp(0) 冻结；LPF 的 Tf 零直通 |
 | dt 守卫 | PID 使用 [周期策略](pid.md#周期策略)；LPF/Ramp/SmoothPlanner/梯形受检入口拒绝非有限或非正 dt；原语 calc 不自动受检，Deadzone 不接收 dt |
 | 限幅 | PID 输出与积分使用独立带符号区间；重载、默认值与有效范围见 [PID 契约](pid.md#限幅区间与迁移) |
 | 状态注入 | `LPF` / `Ramp` / `SmoothPlanner` 有 `set_state(x)`；PID 的积分/增益注入与完整初始化见 [PID 契约](pid.md)；`Deadzone` 无状态，不需要 |
-| 复位语义 | `reset()` 只清运行时状态，不动配置；`PID::reset()` 不清 ramp/LPF 配置（构造时固定） |
+| 复位语义 | `reset()` 只清运行时状态，不动配置；`PID::reset()` 不清 D 滤波等配置（构造时固定） |
 
 ## 命名空间与模块布局
 
@@ -30,7 +30,7 @@ generated: false
 
 | 模块 / 作用域 | 类型 | 包含头 | CMake 目标 / 依赖 |
 |---|---|---|---|
-| pid / ctl::pid | PID、Core、History、StepInput、Candidate、Diagnostics、StepStatus、CoreError、Result、Error；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState、PeriodPolicy、PeriodAction、Snapshot | `<pid/solver/pid_solver.hpp>`；`<pid/core/pid.hpp>`；配置 `<pid/core/contracts/configuration.hpp>` | ctlkit::pid，公开依赖 lpf、ramp、common |
+| pid / ctl::pid | PID、Core、History、StepInput、Candidate、Diagnostics、StepStatus、CoreError、Result、Error；Gains、LimitMode、LimitRange、Limits、Tunings、Config、Ports、State、Status、InitialState、PeriodPolicy、PeriodAction、Snapshot | `<pid/solver/pid_solver.hpp>`；`<pid/core/pid.hpp>`；配置 `<pid/core/contracts/configuration.hpp>` | ctlkit::pid，公开依赖 lpf、common |
 | signal/lpf / ctl::signal::lpf | LPF；受检入口 Solver、Result | `<signal/lpf/core/lpf.hpp>`；`<signal/lpf/solver/lpf_solver.hpp>` | ctlkit::lpf，依赖 common，纯头文件 |
 | signal/ramp / ctl::signal::ramp | Ramp；受检入口 Solver、Result | `<signal/ramp/core/ramp.hpp>`；`<signal/ramp/solver/ramp_solver.hpp>` | ctlkit::ramp，依赖 common，纯头文件 |
 | signal/deadzone / ctl::signal::deadzone | Deadzone；受检入口 Solver、Result | `<signal/deadzone/core/deadzone.hpp>`；`<signal/deadzone/solver/deadzone_solver.hpp>` | ctlkit::deadzone，依赖 common，纯头文件 |
@@ -89,7 +89,7 @@ PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅
 | ctlkit::ramp | common；Ramp core、Solver 与独立数值检查，INTERFACE 仅头 | signal/ramp |
 | ctlkit::deadzone | common；Deadzone core 与受检 Solver，INTERFACE 仅头 | signal/deadzone |
 | ctlkit::signal_shared | common；Signal 共享标量检查，INTERFACE 仅头 | signal/shared |
-| ctlkit::pid | lpf、ramp、common；PID 全部实现 | pid |
+| ctlkit::pid | lpf、common；PID 全部实现 | pid |
 | ctlkit::smooth_planner | lpf、ramp、common；SmoothPlanner core、Solver 与组合检查，INTERFACE 仅头 | planning/smooth_planner |
 | ctlkit::trapezoid | common；梯形 core、检查及在线 Solver | planning/trapezoid |
 | ctlkit::signal | lpf、ramp、deadzone、signal_shared；INTERFACE 聚合 | signal |

@@ -28,7 +28,6 @@ struct Limits {
 
 struct Tunings {
     float thresh_i_sep_ = 0.0f;
-    float max_rate_out_ = 0.0f; // Nonpositive disables the PID output ramp.
     float d_filter_Tf_ = 0.0f;
     bool conditional_integration_ = false; // Reject increments into a limited output direction.
     float thresh_i_resume_ = 0.0f;
@@ -79,7 +78,6 @@ struct Config {
         return i_range(1.0f, -1.0f);
     }
     Config &thresh_i_sep(float v) { tunings_.thresh_i_sep_ = v; return *this; }
-    Config &max_rate_out(float v) { tunings_.max_rate_out_ = v; return *this; }
     Config &d_filter_Tf(float v)  { tunings_.d_filter_Tf_ = v;  return *this; }
     Config &conditional_integration(bool v) { tunings_.conditional_integration_ = v; return *this; }
     Config &thresh_i_resume(float v) { tunings_.thresh_i_resume_ = v; return *this; }

@@ -32,7 +32,7 @@ std::array<float, 19> runtime(const Snapshot &s) {
 void empty(const Diagnostics &d) {
     CHECK(std::isnan(d.dt_used_) && std::isnan(d.output_requested_) && std::isnan(d.output_limited_)
         && std::isnan(d.integral_feedback_) && std::isnan(d.integral_next_));
-    CHECK(!d.ramp_limited_ && !d.feedback_saturated_);
+    CHECK(!d.feedback_saturated_);
 }
 
 void replay(const char *path) {
@@ -61,7 +61,7 @@ void replay(const char *path) {
         const auto get = [&](const char *key) { return params.count(key) ? params.at(key) : 0.0f; };
         Config c;
         c.kp(get("kp")).ki(get("ki")).kd(get("kd")).d_filter_Tf(get("d_filter_Tf"))
-            .max_rate_out(get("max_rate_out")).thresh_i_sep(get("thresh_i_sep"))
+            .thresh_i_sep(get("thresh_i_sep"))
             .thresh_i_resume(get("thresh_i_resume")).i_sep_hysteresis(get("i_sep_hysteresis") != 0)
             .conditional_integration(get("conditional_integration") != 0).back_calculation_Tt(get("back_calculation_Tt"));
         c.limits_.out_range_ = {get("out_enabled") != 0, get("out_lower"), get("out_upper")};
@@ -96,7 +96,7 @@ void replay(const char *path) {
         CHECK(d.dt_used_ == dt && d.integral_next_ == r[29]);
         if (r[46] != 0) {
             CHECK(std::isnan(d.output_requested_) && std::isnan(d.output_limited_));
-            CHECK(d.integral_feedback_ == 0 && !d.ramp_limited_ && !d.feedback_saturated_);
+            CHECK(d.integral_feedback_ == 0 && !d.feedback_saturated_);
         } else {
             const float request = ((r[36] + r[37]) + r[40]) + r[38];
             const float limited = c.limits_.out_range_.enabled_
@@ -104,7 +104,7 @@ void replay(const char *path) {
             const float feedback = get("back_calculation_Tt") > 0 && r[39] != request
                 ? (dt / (get("back_calculation_Tt") + dt)) * (r[39] - request) : 0.0f;
             CHECK(d.output_requested_ == request && d.output_limited_ == limited);
-            CHECK(d.ramp_limited_ == (r[39] != limited));
+            CHECK(r[39] == limited); // The output stage only applies the amplitude range.
             CHECK(d.integral_feedback_ == feedback);
             CHECK(d.feedback_saturated_ == (r[29] != r[38] + feedback));
         }
@@ -122,20 +122,29 @@ void lifecycle() {
         Config c = Config{}.kp(1).ki(2).kd(0.5f).d_filter_Tf(0.125f).out_range(1).i_range(1);
         if (scenario == 0) { c.kp(nan); }
         if (scenario == 5) { c.kp(largest); }
-        if (scenario == 6) { c.kp(largest).out_range(LimitMode::unlimited).back_calculation_Tt(0.125f).max_rate_out(0.5f); }
+        // Late failure after the output stage: I=(2^23+3)*2^103 and P=-FLT_MAX give
+        // request=-(3*2^23-5)*2^103, an odd multiple of half an ulp, so binary32
+        // ties-to-even rounds it to -12582910*2^104. With alpha=dt/(Tt+dt)=1
+        // (2^-30 is below half an ulp of 1/8), the feedback candidate is exactly
+        // (2^25-1)*2^103 = FLT_MAX + ulp/2, which ties-to-even rounds to infinity.
+        const float late_integral = std::ldexp(8388611.0f, 103);
+        if (scenario == 6) {
+            c = Config{}.kp(1).out_range(LimitMode::zero).back_calculation_Tt(std::ldexp(1.0f, -30));
+        }
         PID pid(c);
         PID ordinary(c);
         if (scenario != 0) {
-            const float seed = scenario == 6 ? -largest : -1.0f;
-            CHECK(pid.initialize(InitialState{0, 0, 0, 0, seed}));
-            CHECK(ordinary.initialize(InitialState{0, 0, 0, 0, seed}));
+            const InitialState seed = scenario == 6 ? InitialState{0, 0, late_integral, 0, 0}
+                                                    : InitialState{0, 0, 0, 0, -1.0f};
+            CHECK(pid.initialize(seed));
+            CHECK(ordinary.initialize(seed));
         }
-        d = {1, 2, 3, 4, 5, true, true}; // Poison: every failure must clear it.
+        d = {1, 2, 3, 4, 5, true}; // Poison: every failure must clear it.
         Ports ports;
         ports.feedforward_ = scenario == 3 ? nan : 0;
         ports.tracking_ = scenario == 4;
         ports.tracking_output_ = 2;
-        const float command = scenario == 1 ? nan : scenario == 5 ? 2.0f : 1.0f;
+        const float command = scenario == 1 ? nan : scenario == 5 ? 2.0f : scenario == 6 ? -largest : 1.0f;
         const float dt = scenario == 2 ? nan : 0.125f;
         const auto previous = runtime(pid.snapshot());
         const auto result = pid.solve_with_diagnostics(command, 0, dt, d, &ports);
@@ -155,7 +164,7 @@ void lifecycle() {
     pid.reset();
     CHECK(d.output_requested_ == requested); // Caller-owned value has no lifecycle coupling.
     // Diagnostics must not introduce subtraction overflow when feedback is off.
-    PID extreme(Config{}.kp(largest).max_rate_out(0.5f));
+    PID extreme(Config{}.kp(largest));
     CHECK(extreme.initialize(InitialState{0, 0, 0, 0, -largest}));
     CHECK(extreme.solve_with_diagnostics(1, 0, 0.125f, d).error_ == Error::none);
     CHECK(d.output_requested_ == largest && d.integral_feedback_ == 0);
@@ -163,7 +172,7 @@ void lifecycle() {
     CHECK(rejected.solve_with_diagnostics(0, 0, 1, d).error_ == Error::invalid_dt);
     empty(d);
     const Config c = Config{}.kp(largest);
-    d = {1, 2, 3, 4, 5, true, true};
+    d = {1, 2, 3, 4, 5, true};
     CHECK(Core::calc_with_diagnostics(c, History{}, StepInput{2, 0, 0.125f}, d).error_ == CoreError::numerical_failure);
     empty(d);
 }

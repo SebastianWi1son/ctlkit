@@ -104,11 +104,10 @@ def validate_pid_linear():
 
 def _exact_step(pid_cfg, rows):
     """精确有理数版 PID（逐字照 spec，与 refctl.PID 独立编写）。"""
-    kp, ki, kd, lo, li, sep, mrate, dtf = (Fr(str(v)) for v in pid_cfg)
+    kp, ki, kd, lo, li, sep, dtf = (Fr(str(v)) for v in pid_cfg)
     integral = Fr(0)
     e_prev, m_prev = Fr(0), Fr(0)
     f_prev = Fr(0)
-    r_prev = Fr(0)
     out_row = []
     for cmd, meas, dt in rows:
         cmd, meas, dt = Fr(str(cmd)), Fr(str(meas)), Fr(str(dt))
@@ -125,22 +124,18 @@ def _exact_step(pid_cfg, rows):
         f_prev = alpha * d_raw + (1 - alpha) * f_prev
         e_prev, m_prev = error, meas
         out = min(max(p + f_prev + integral, -lo), lo)
-        if mrate > 0:
-            step = mrate * dt
-            out = min(max(out, r_prev - step), r_prev + step)
-            r_prev = out
         out_row.append(out)
     return out_row
 
 
 def validate_exact():
-    print("\n③ PID（含钳位/分离/斜坡/D 滤波）vs 精确有理数")
+    print("\n③ PID（含钳位/分离/D 滤波）vs 精确有理数")
 
     cases = [
-        # (配置 kp,ki,kd,limit_out,limit_i,sep,max_rate,dTf, 输入行)
-        ((4, 200, 0, 12, 12, 0, 0, 0), [(1, 0, 0.001), (1, 0.3, 0.001), (1, 0.9, 0.001)] * 4),
-        ((20, 2000, 0, 1, 1, 0, 0, 0), [(1, 0, 0.001)] * 10 + [(1, 1.05, 0.001)] * 5),
-        ((2, 100, 0.5, 50, 20, 0.5, 5, 0.005),
+        # (配置 kp,ki,kd,limit_out,limit_i,sep,dTf, 输入行)
+        ((4, 200, 0, 12, 12, 0, 0), [(1, 0, 0.001), (1, 0.3, 0.001), (1, 0.9, 0.001)] * 4),
+        ((20, 2000, 0, 1, 1, 0, 0), [(1, 0, 0.001)] * 10 + [(1, 1.05, 0.001)] * 5),
+        ((2, 100, 0.5, 50, 20, 0.5, 0.005),
          [(1, 0, 0.001), (1, 0.6, 0.001), (1, 1.4, 0.001), (1, 0.2, 0.001)] * 3),
     ]
     for idx, (cfg, rows) in enumerate(cases):
@@ -235,10 +230,8 @@ def validate_zero_semantics():
         out2 = float(pid2.calc(1.0, 0.0, 0.001))
     check("limit_out>0 → 仍限幅；limit_i=0 → 不限积分", abs(out2 - 1.0) < 1e-12, f"{out2:.6f}")
 
-    # 斜坡：Ramp 原语 0 = 冻结（不变）；PID 层 0 = 关闭 → 直通（构造期归一化，不串层）
+    # Ramp 原语 0 = 冻结
     check("Ramp(0) 仍冻结（原语语义不变）", float(Ramp(0.0).calc(5.0, 0.01)) == 0.0)
-    pid3 = legacy_pid(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)      # max_rate_out = 0
-    check("PID max_rate_out=0 → 直通（不冻结）", abs(float(pid3.calc(5.0, 0.0, 0.01)) - 5.0) < 1e-15)
 
 
 def validate_conditional_integration():
@@ -260,17 +253,17 @@ def validate_conditional_integration():
         config = case["params"]
         p = {name: Fr(str(config.get(name, 0))) for name in
              ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
-              "max_rate_out", "d_filter_Tf")}
-        integral = previous_error = previous_measure = filtered_d = ramp = Fr(0)
+              "d_filter_Tf")}
+        integral = previous_error = previous_measure = filtered_d = last_output = Fr(0)
         separation_frozen = False
         if "initial_output" in config:
-            previous_error, previous_measure, integral, filtered_d, ramp = (
+            previous_error, previous_measure, integral, filtered_d, last_output = (
                 Fr(str(config["initial_" + name])) for name in
                 ("error_prev", "measure_prev", "integral", "d_filter_output", "output"))
         history_frozen = False
         exact = []
-        initial_values = [previous_error, p["kp"]*previous_error, filtered_d, integral, ramp, Fr(0)]
-        images = [[integral, previous_error, previous_measure, filtered_d, ramp, False]
+        initial_values = [previous_error, p["kp"]*previous_error, filtered_d, integral, last_output, Fr(0)]
+        images = [[integral, previous_error, previous_measure, filtered_d, last_output, False]
                   + initial_values + [False]*7]
         for row in case["rows"]:
             cmd, measure, period, derivative = map(lambda value: Fr(str(value)), row[:4])
@@ -314,10 +307,7 @@ def validate_conditional_integration():
                 request = proportional + filtered_d + ff + integral
                 output = bound(request, config, "out")
                 clipped_output = output != request
-                if p["max_rate_out"] > 0:
-                    step = p["max_rate_out"] * period
-                    output = min(ramp + step, max(ramp - step, output))
-            ramp = output
+            last_output = output
             previous_error, previous_measure = error, measure
             values = [output, error, proportional, integral, filtered_d]
             if case["component"] in ("pid_feedforward", "pid_tracking"):
@@ -363,7 +353,7 @@ def validate_initialization_lifecycle():
 
     def snapshot(pid):
         return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
-                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.d_filter.prev, pid.error, pid.p_term, pid.d_term,
                 pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     for dtype in (F64, F32):
@@ -407,7 +397,7 @@ def validate_numeric_protection():
 
     def snapshot(pid):
         return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
-                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.d_filter.prev, pid.error, pid.p_term, pid.d_term,
                 pid.out_saturated, pid.i_saturated, pid.i_frozen, pid.dt_rejected, pid.i_blocked, pid.ff_term)
 
     def make(dtype, **values):
@@ -417,7 +407,7 @@ def validate_numeric_protection():
     for dtype in (F32, F64):
         invalid = (float("nan"), float("inf"), -float("inf"))
         for field in ("kp", "ki", "kd", "limit_out", "limit_i", "thresh_i_sep",
-                      "max_rate_out", "d_filter_Tf"):
+                      "d_filter_Tf"):
             valid = True
             for value in invalid:
                 pid = make(dtype, **{field: value})
@@ -431,7 +421,7 @@ def validate_numeric_protection():
         check(f"negative Tf {dtype.__name__}", pid.input_fault and not pid.initialize())
 
         valid = True
-        pid = make(dtype, kp=1, ki=2, kd=0.5, max_rate_out=1, d_filter_Tf=0.125)
+        pid = make(dtype, kp=1, ki=2, kd=0.5, d_filter_Tf=0.125)
         pid.calc(1, 0.25, 0.125)
         before = snapshot(pid)
         for value in invalid:
@@ -457,8 +447,6 @@ def validate_numeric_protection():
             (dict(ki=m, thresh_i_sep=1), {}, (8, 0, 0.5), None),
             (dict(kp=m, kd=m, limit_out=1), {}, (1, 0, 0.125), -1),
             (dict(kp=m, limit_out=1), dict(integral=m), (1, 0, 0.125), None),
-            (dict(max_rate_out=m), dict(output=m), (0, 0, 0.5), None),
-            (dict(max_rate_out=m), dict(output=-m), (0, 0, 0.5), None),
             (dict(ki=m, kd=0.5, d_filter_Tf=0.125), {}, (8, 0.25, 0.5), None),
         ]
         valid = True
@@ -473,13 +461,13 @@ def validate_numeric_protection():
         check(f"arithmetic rejection identity {dtype.__name__}", valid)
 
         pid = make(dtype, kp=1)
-        check(f"disabled ramp extreme {dtype.__name__}", pid.calc(m, 0, 0.125) == m
+        check(f"unlimited output extreme {dtype.__name__}", pid.calc(m, 0, 0.125) == m
               and not pid.input_fault)
         check(f"error sum fault {dtype.__name__}", pid.calc(m, 0, 0.125) == m
               and pid.input_fault)
         check(f"recovery {dtype.__name__}", pid.calc(0, 0, 0.125) == 0 and pid.input_fault)
 
-        pid = make(dtype, kp=1, ki=2, kd=0.5, max_rate_out=1, d_filter_Tf=0.125)
+        pid = make(dtype, kp=1, ki=2, kd=0.5, d_filter_Tf=0.125)
         pid.calc(0.5, 0.25, 0.125)
         control = deepcopy(pid)
         pid.calc(float("nan"), 0, 0.125)
@@ -487,7 +475,7 @@ def validate_numeric_protection():
               pid.calc(0.25, 0.125, 0.125) == control.calc(0.25, 0.125, 0.125)
               and snapshot(pid) == snapshot(control))
 
-        pid = make(dtype, kp=1, ki=2, kd=0.25, max_rate_out=1, d_filter_Tf=0.125)
+        pid = make(dtype, kp=1, ki=2, kd=0.25, d_filter_Tf=0.125)
         pid.calc(0.5, 0.25, 0.125, feedforward=0.5)
         control = deepcopy(pid)
         before = snapshot(pid)
@@ -518,7 +506,7 @@ def validate_ranges():
     print("\n③++++++++ 区间限幅：Fraction / 拒绝恒等 / reset 性质")
     def snapshot(pid):
         return (pid.error_prev, pid.measure_prev, pid.integral, pid.last_output,
-                pid.d_filter.prev, pid.ramp_out.prev, pid.error, pid.p_term, pid.d_term,
+                pid.d_filter.prev, pid.error, pid.p_term, pid.d_term,
                 pid.ff_term, pid.out_saturated, pid.i_saturated, pid.i_frozen,
                 pid.dt_rejected, pid.i_blocked)
     for dtype in (F32, F64):

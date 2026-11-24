@@ -79,9 +79,9 @@ def build_cases():
                  const(0.001, n)))
 
     n = 30
-    add("pid_d_lpf_ramp", "pid",
+    add("pid_d_lpf", "pid",
         {"kp": 2.0, "ki": 50.0, "kd": 0.5, "limit_out": 50.0, "limit_i": 20.0,
-         "max_rate_out": 5.0, "d_filter_Tf": 0.005},
+         "d_filter_Tf": 0.005},
         pid_rows(const(1.0, n),
                  ladder([0.0, 0.0, 0.5, 0.52, 0.51, 0.9, 0.92, 0.4, 0.38, 0.4], n),
                  const(0.001, n)))
@@ -169,9 +169,9 @@ def build_cases():
                 rows_for([-1.0, -1.0, 0.25, 1.0, 1.0, 1.0, -1.0, -1.0]))
     conditional("pid_ci_current_pd", {"kp": 2.0, "ki": 4.0, "limit_out": 1.0},
                 rows_for([1.0, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25]))
-    conditional("pid_ci_filter_ramp",
+    conditional("pid_ci_filter",
                 {"ki": 4.0, "kd": 0.25, "limit_out": 1.0,
-                 "d_filter_Tf": 0.125, "max_rate_out": 2.0},
+                 "d_filter_Tf": 0.125},
                 [(1.0, 0.0, 0.125, -8.0, 1.0, 0.0, 0.0),
                  (1.25, 0.25, 0.125, 8.0, 1.0, 0.0, 0.0),
                  (1.5, 0.5, 0.125, 0.0, 0.0, 0.0, 0.0),
@@ -212,9 +212,9 @@ def build_cases():
     initialized("pid_init_measure", {"kd": 0.5}, (0.0, 4.0, 0.0, 0.0, 0.0),
                 [(4.0, 4.0, 0.125, 0.0, 0, 0, 0),
                  (4.0, 4.25, 0.125, 0.0, 0, 0, 0)])
-    initialized("pid_init_filter_ramp",
+    initialized("pid_init_filter",
                 {"kp": 1.0, "ki": 2.0, "kd": 0.25, "d_filter_Tf": 0.125,
-                 "max_rate_out": 1.0, "limit_out": 2.0, "limit_i": 1.0},
+                 "limit_out": 2.0, "limit_i": 1.0},
                 (0.25, 4.0, 0.125, 0.5, 0.5),
                 [(5.0, 4.0, 0.125, 0.0, 0, 0, 0),
                  (5.25, 4.25, 0.125, -2.0, 1, 0, 0),
@@ -255,8 +255,6 @@ def build_cases():
     feedforward("pid_ff_dynamic", {}, ff_rows([(0, ff) for ff in (0.5, 1, 1, -0.25, 0)]))
     feedforward("pid_ff_cancellation", {"kp": 4, "limit_out": 2},
                 ff_rows([(1, -3), (-1, 3), (1, 0), (-1, 0)]))
-    feedforward("pid_ff_ramp", {"limit_out": 2, "max_rate_out": 2},
-                ff_rows([(0, ff) for ff in (4, 4, -4, -4, 0, 1)]))
     for sign in (1, -1):
         feedforward("pid_ff_boundary_" + ("pos" if sign > 0 else "neg"),
                     {"ki": 2, "limit_out": 1, "conditional_integration": 1},
@@ -283,7 +281,7 @@ def build_cases():
                 ff_rows([(1, 0.5), (0.25, 0.5), (-2, -1), (0, 0)]))
     feedforward("pid_ff_filter_init",
                 {"kp": 1, "ki": 2, "kd": 0.25, "d_filter_Tf": 0.125,
-                 "max_rate_out": 1, "limit_out": 2, "conditional_integration": 1},
+                 "limit_out": 2, "conditional_integration": 1},
                 [(0.5, 0.25, 0.125, 0, 0, 0, 0, 0.5),
                  (0.75, 0.5, 0.125, -2, 1, 0, 0, 1),
                  (0.5, 0.5, 0.125, 0, 0, 0, 0, -0.5)],
@@ -326,8 +324,8 @@ def build_cases():
                 ff_rows([(x, ff) for x, ff in ((2, 1), (0.25, 0), (-2, -0.5), (-0.25, 0))]))
     feedforward("pid_range_ff_cancellation", ranges((0, 2), (-1, 0.5), kp=4),
                 ff_rows([(1, -3), (-1, 5), (1, -5), (-1, 7)]))
-    feedforward("pid_range_ramp_init", ranges((0, 2), (-0.5, 1),
-                                            kp=1, ki=2, kd=0.25, d_filter_Tf=0.125, max_rate_out=1),
+    feedforward("pid_range_init", ranges((0, 2), (-0.5, 1),
+                                       kp=1, ki=2, kd=0.25, d_filter_Tf=0.125),
                 [(0.5, 0.25, 0.125, -2, 1, 0, 0, 2),
                  (0.75, 0.5, 0.125, 2, 1, 0, 0, -2),
                  (0.5, 0.5, 0.125, 0, 0, 0, 0, 0)],
@@ -403,7 +401,7 @@ def build_cases():
             ("disabled", {**base, "i_sep_hysteresis": 0}, 1),
             ("zero_resume", {**base, "thresh_i_resume": 0}, 1),
             ("conditional", {**base, "conditional_integration": 1, "limit_i": 0.5}, 1),
-            ("filter", {**base, "kp": 1, "kd": 0.5, "d_filter_Tf": 0.125, "max_rate_out": 2}, 1)):
+            ("filter", {**base, "kp": 1, "kd": 0.5, "d_filter_Tf": 0.125}, 1)):
         rows = [(sign*error, 0, 0.125, 0, 0, int(name == "conditional" and index % 2 == 0), 0, 0)
                 for index, error in enumerate(errors)]
         feedforward("pid_hysteresis_" + name, config, rows)
@@ -418,7 +416,6 @@ def build_cases():
             ("separation", {**base_bc, "thresh_i_sep": 0.5}, 1, None),
             ("hysteresis", {**base_bc, "thresh_i_sep": 1, "thresh_i_resume": 0.75, "i_sep_hysteresis": 1}, 1, None),
             ("i_limit", {**base_bc, "limit_i": 0.5}, 1, None),
-            ("ramp", {**base_bc, "max_rate_out": 2}, 1, None),
             ("initialized", {**base_bc, "ki": 0, "kp": 0}, 1,
              (0, 0, 4, 0, 1))):
         rows = [(sign*error, 0, 0.125, 0, 0, 0, 0, 0.25 if name == "i_limit" else 0)
@@ -427,7 +424,7 @@ def build_cases():
 
     # Actual-output tracking, followed by ordinary control on prescribed inputs.
     base_tracking = dict(kp=2, ki=4, kd=0.5, d_filter_Tf=0.125, limit_out=4, limit_i=8,
-                         max_rate_out=0.25, back_calculation_Tt=0.125,
+                         back_calculation_Tt=0.125,
                          conditional_integration=1, thresh_i_sep=1, thresh_i_resume=0.75, i_sep_hysteresis=1)
     trace_tracking = [(1.25, 0.25, 1), (0.875, -0.5, 1), (0.5, 0.75, 1),
                       (0.25, 0, 1), (-0.875, -0.25, 1), (0.25, 0, 0)]
@@ -438,7 +435,6 @@ def build_cases():
     for name, params, trace in (
             ("memory", dict(ki=4, thresh_i_sep=1, thresh_i_resume=0.75, i_sep_hysteresis=1),
              [(1.25, 0, 0), (0.5, 0.5, 1), (0.875, 0, 0), (0.75, 0, 0), (0.875, 0.25, 1), (1, 0, 0)]),
-            ("ramp", dict(max_rate_out=1), [(0, 0.75, 1), (0, 0, 0), (0, -0.75, 1), (0, 0, 0)]),
             ("disabled", dict(kp=1, ki=4, limit_out=1), [(0.5, 7, 0), (0.25, -7, 0), (0, 2, 0)]),
             ("i_boundary", dict(limit_i=0.5, limit_out=1), [(0, 0.5, 1), (0, -0.5, 1), (0, 0, 0)])):
         rows=[(cmd,0,0.125,0,0,0,0,0,active,actual) for cmd,actual,active in trace]
@@ -461,7 +457,7 @@ def make_pid(p, dtype):
     return PID(p.get("kp", 0), p.get("ki", 0), p.get("kd", 0),
                out_range=(p["out_enabled"], p["out_lower"], p["out_upper"]),
                i_range=(p["i_enabled"], p["i_lower"], p["i_upper"]),
-               thresh_i_sep=p.get("thresh_i_sep", 0), max_rate_out=p.get("max_rate_out", 0),
+               thresh_i_sep=p.get("thresh_i_sep", 0),
                d_filter_Tf=p.get("d_filter_Tf", 0), dtype=dtype,
                conditional_integration=bool(p.get("conditional_integration", 0)),
                thresh_i_resume=p.get("thresh_i_resume", 0), i_sep_hysteresis=bool(p.get("i_sep_hysteresis", 0)),
@@ -537,7 +533,7 @@ def run_pid_conditional(case, dtype):
 
 def snapshot_cases():
     names = {"pid_tracking_positive", "pid_tracking_negative", "pid_tracking_memory", "pid_tracking_dt_guard",
-             "pid_back_calculation_ramp", "pid_back_calculation_i_limit", "pid_hysteresis_filter", "pid_init_filter_ramp"}
+             "pid_back_calculation_i_limit", "pid_hysteresis_filter", "pid_init_filter"}
     selected = [case for case in build_cases() if case["name"] in names]
     assert len(selected) == len(names)
     return selected

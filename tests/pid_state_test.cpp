@@ -48,7 +48,7 @@ const Input sequence[] = {
 ctl::pid::Config stateful_config() {
     return ctl::pid::Config{}.kp(2.0f).ki(4.0f).kd(0.5f)
         .out_range(1.0f).i_range(0.5f).thresh_i_sep(1.0f)
-        .max_rate_out(2.0f).d_filter_Tf(0.125f).conditional_integration(true);
+        .d_filter_Tf(0.125f).conditional_integration(true);
 }
 
 void test_fault_preserves_state_and_history() {
@@ -83,7 +83,7 @@ void test_fault_preserves_state_and_history() {
             CHECK(same_status(interrupted.status(), status_before));
             CHECK(interrupted.input_fault());
 
-            // Recovery also exposes changes to hidden filter/ramp history.
+            // Recovery also exposes changes to hidden filter history.
             for (const Input &input : sequence) {
                 CHECK(interrupted.calc(input.cmd, input.measure, input.dt)
                     == uninterrupted.calc(input.cmd, input.measure, input.dt));
@@ -157,8 +157,7 @@ void test_history_advances_during_freeze_and_external_derivative() {
 
 void test_status_refreshes_each_tick() {
     const ctl::pid::Config cfg = ctl::pid::Config{}.kp(8.0f).ki(16.0f)
-        .out_range(1.0f).i_range(0.25f).thresh_i_sep(1.0f)
-        .max_rate_out(0.25f);
+        .out_range(1.0f).i_range(0.25f).thresh_i_sep(1.0f);
     ctl::pid::PID pid(cfg);
     const float saturated = pid.calc(0.5f, 0.0f, 0.125f);
     CHECK(saturated == pid.get_state().output_);

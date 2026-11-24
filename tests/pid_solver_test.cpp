@@ -31,7 +31,7 @@ void test_input_rejection_and_continuation() {
     const float invalid[] = {std::numeric_limits<float>::quiet_NaN(),
         std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
     const Config configuration = Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-        .d_filter_Tf(0.125f).max_rate_out(1.0f).conditional_integration(true);
+        .d_filter_Tf(0.125f).conditional_integration(true);
     for (float value : invalid) {
         for (int field = 0; field != 5; ++field) {
             PID controller(configuration);
@@ -83,7 +83,7 @@ void test_configuration_repair() {
     CHECK(controller.configuration_error() == Error::none);
     const auto accepted = controller.solve(1.0f, 0.0f, 0.125f);
     CHECK(accepted.error_ == Error::none);
-    CHECK(accepted.value_ == 1.0f); // P=1*1; I=D=FF=0, no limits or ramp.
+    CHECK(accepted.value_ == 1.0f); // P=1*1; I=D=FF=0, no limits.
     CHECK(controller.input_fault());
     controller.reset();
     CHECK(!controller.input_fault());

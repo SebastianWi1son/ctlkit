@@ -105,7 +105,7 @@ void test_resolution() {
 
 void test_default_compatibility() {
     const Config configuration = Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-        .d_filter_Tf(0.125f).max_rate_out(2.0f);
+        .d_filter_Tf(0.125f);
     // The old constructor, explicit default policy, and explicit effective dt
     // must agree. This is an exact equivalence property; golden CSVs separately
     // validate the algorithm's numerical values.
@@ -128,7 +128,7 @@ void test_default_compatibility() {
 
 void test_controller() {
     const Config configuration = Config{}.kp(1.0f).ki(2.0f).kd(0.5f)
-        .d_filter_Tf(0.125f).max_rate_out(2.0f);
+        .d_filter_Tf(0.125f);
     for (auto action : {PeriodAction::substitute, PeriodAction::reject}) {
         const PeriodPolicy policy{0.0625f, 0.25f, 0.125f, action};
         PID controller(configuration, policy);
