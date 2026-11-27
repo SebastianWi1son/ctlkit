@@ -19,6 +19,9 @@ ci_local.py — 在本地把 GitHub Actions 的 job 逐条跑一遍（推之前�
 为什么需要它：CI 挂在私有仓库上，本地拿不到日志；而 GitHub 上一轮反馈要 1~2 分钟。
               本地跑一遍 3 秒，且能直接看到完整输出。
 
+仅本地 job：LOCAL_JOBS 里的 job 不在 ci.yml 里，只在本地跑（例如依赖本机交叉工具链的
+            PID 目标平台画像）。它们和 workflow 里的 job 一样参与汇总；本机缺工具时记为未完整验证。
+
 已知局限：
     · 不模拟 GitHub 的 runner 镜像（本机工具链版本可能与 ubuntu-24.04 不同）
     · 缺命令的步骤记为「未验证」，默认非零退出；--allow-skips 仅显式容许，不补做验证
@@ -55,10 +58,28 @@ COPY_IGNORE = shutil.ignore_patterns(
 )
 
 
+# 只在本地跑的 job：GitHub runner 的工具链和本机不同，这些结果在 GitHub 上没法比对。
+# 结构与 ci.yml 的 job 相同；脚本以退出码 127 表示“本机无法验证”，汇总记为未完整验证。
+LOCAL_JOBS = {
+    "target-profile": {
+        "name": "仅本地：PID 目标平台画像与重新编译一致",
+        "steps": [
+            {"name": "交叉编译画像核对",
+             "run": "python3 scripts/pid_target_profile.py --check"},
+        ],
+    },
+}
+
+
 def load_workflow():
     if not WORKFLOW.exists():
         sys.exit(f"找不到 {WORKFLOW}")
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    clash = set(workflow["jobs"]) & set(LOCAL_JOBS)
+    if clash:
+        sys.exit(f"仅本地 job 与 {WORKFLOW.name} 重名：{', '.join(sorted(clash))}")
+    workflow["jobs"].update(LOCAL_JOBS)
+    return workflow
 
 
 def matrix_combos(job) -> list:

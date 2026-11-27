@@ -91,6 +91,26 @@ class LocalCITest(unittest.TestCase):
                     ci.run_job("probe", workflow, self.root, False, False)
                 self.assertFalse((self.root / "should_not_run").exists())
 
+    def test_local_only_jobs_join_workflow(self):
+        with patch.object(ci.yaml, "safe_load", return_value={"jobs": {"probe": {"steps": []}}}):
+            jobs = ci.load_workflow()["jobs"]
+        self.assertIn("probe", jobs)
+        steps = jobs["target-profile"]["steps"]
+        self.assertIn("scripts/pid_target_profile.py --check", steps[0]["run"])
+
+    def test_local_only_job_must_not_shadow_workflow_job(self):
+        workflow = {"jobs": {"target-profile": {"steps": []}}}
+        with patch.object(ci.yaml, "safe_load", return_value=workflow), \
+                self.assertRaises(SystemExit) as error:
+            ci.load_workflow()
+        self.assertIn("重名", str(error.exception.code))
+
+    def test_unverifiable_exit_code_is_incomplete_not_pass(self):
+        rc, out = self.run_main("exit 127")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("未完整验证", out)
+        self.assertNotIn("全部通过", out)
+
 
 if __name__ == "__main__":
     unittest.main()

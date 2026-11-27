@@ -96,7 +96,7 @@ ctlkit/
 ├── examples/                # 最小使用示例
 ├── tests/                   # 组件验证与工具反例；golden/ 为提交的 oracle 向量
 ├── oracle/                  # 独立参考实现、生成与自验
-├── scripts/                 # 文档门禁、本地 CI、下游副本比对、抗饱和仿真
+├── scripts/                 # 文档门禁、本地 CI、下游副本比对、抗饱和仿真、PID 目标平台画像
 ├── docs/
 │   ├── README.md            # 分类与阅读路由
 │   ├── public/
@@ -107,7 +107,7 @@ ctlkit/
 │   │   ├── README.md        # 接手入口
 │   │   ├── OPEN_GAPS.md     # 有证据的开放问题
 │   │   ├── roadmap.md       # 工况触发的能力候选
-│   │   └── research/        # 调研证据；anti_windup.md 为抗饱和文献与仿真证据
+│   │   └── research/        # 调研证据；anti_windup.md 为抗饱和文献与仿真证据，pid_target_cost.md 为 PID 目标平台代价画像
 │   ├── user/                # 用户学习笔记；不纳入自动门禁
 │   ├── agent/               # Git 忽略；任务验收后清理
 │   └── research/reference/  # 原址保留的只读第三方快照
@@ -143,5 +143,5 @@ python3 -m unittest discover -s tests -p test_check_docs.py
 用户目录整体排除，其他位置含 user 名字的目录和文件仍受管。
 引用存在性包含 Git 已跟踪与未忽略的新文件，交付前还须核对新增文件是否入库。
 正式文档的本地链接仍检查目标是否存在；public 和 shared 的权威入口不得依赖用户笔记、agent 或归档来成立。
-本地 CI 由 scripts/ci_local.py 执行；缺工具或未知 action 默认非零退出并报告未完整验证。
+本地 CI 由 scripts/ci_local.py 执行；缺工具或未知 action 默认非零退出并报告未完整验证。依赖本机工具链、只在本地跑的 job 登记在该脚本的 LOCAL_JOBS。
 显式 --allow-skips 只改变退出策略，不能把跳过报告为通过；push 前须取得完整检查结果。
