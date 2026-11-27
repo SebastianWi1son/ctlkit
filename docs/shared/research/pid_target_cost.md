@@ -20,8 +20,8 @@ PID 的行为以 [PID 契约](../../public/spec/pid.md) 为准，本页不定义
   可达函数越多，每拍的调用开销越多；在 `-Os` 下被编译器拆成独立函数的小工具会出现在这里。
 - **静态调用点**：可达函数里调用指令的条数，包括错误分支上的调用。
 - **`vdiv`**：可达代码里浮点除法的条数。Cortex-M4F 上一次单精度除法要十几个周期，乘法只要一个。
-- **融合乘加**：编译器把 `a*b + c` 合成一条指令后，结果和主机上逐步舍入的结果可能差最后一位，
-  黄金向量的逐位比较只在没有融合时成立。
+- **融合乘加**：画像按 PID 目标自己的 [浮点收缩政策](../../public/spec/README.md#浮点收缩政策) 编译，这一列必须为 0；
+  不为 0 时脚本直接失败，说明 PID 实现的舍入又会随内联变化。
 - **库外调用**：可达代码调用但不在 PID 目标文件里的函数，例如编译器为清零结构体生成的 `memset`。
 
 这是静态画像，不是周期数。它不区分常走和不常走的分支，也不包含存储器等待、缓存和中断的影响；
@@ -36,7 +36,7 @@ GitHub 上的工具链版本和这里记录的不同，所以 GitHub CI 不跑�
 <!-- pid_target_profile:begin -->
 工具链：`arm-none-eabi-g++ (Fedora 15.2.0-4.fc44) 15.2.0`
 
-公共选项：`-std=c++17 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -DNDEBUG`，不加 LTO。
+公共选项：`-std=c++17 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -ffp-contract=off -DNDEBUG`，不加 LTO。
 
 ### 目标文件代码量
 
@@ -44,16 +44,16 @@ GitHub 上的工具链版本和这里记录的不同，所以 GitHub CI 不跑�
 
 | 翻译单元 | -Os | -O2 |
 |---|---:|---:|
-| `pid/core/pid.cpp` | 1254 | 1496 |
+| `pid/core/pid.cpp` | 1254 | 1500 |
 | `pid/solver/pid_solver.cpp` | 2734 | 4260 |
 
 ### 入口可达代码（`-Os`）
 
 | 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 融合乘加 | 库外调用 |
 |---|---:|---:|---:|---:|---:|---|
-| `PID::solve` | 11 | 2312 | 18 | 3 | 1 | `memset` |
-| `PID::solve_with_diagnostics` | 11 | 2382 | 18 | 3 | 1 | `memset` |
-| `Core::calc` | 3 | 1114 | 7 | 3 | 1 | `memset` |
+| `PID::solve` | 11 | 2312 | 18 | 3 | 0 | `memset` |
+| `PID::solve_with_diagnostics` | 11 | 2382 | 18 | 3 | 0 | `memset` |
+| `Core::calc` | 3 | 1114 | 7 | 3 | 0 | `memset` |
 
 可达函数（深度优先，入口在前）：
 - `PID::solve`：`PID::solve`、`PID::solve_tick`、`PID::configuration_error`、`check::validate_configuration`、`check::gains_valid`、`check::range_valid`、`check::validate_period_policy`、`Core::calc_with_diagnostics`、`calc_step`、`detail::clamp_value`、`Core::calc`
@@ -64,9 +64,9 @@ GitHub 上的工具链版本和这里记录的不同，所以 GitHub CI 不跑�
 
 | 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 融合乘加 | 库外调用 |
 |---|---:|---:|---:|---:|---:|---|
-| `PID::solve` | 6 | 2494 | 7 | 3 | 1 | `memset` |
-| `PID::solve_with_diagnostics` | 6 | 2566 | 7 | 3 | 1 | `memset` |
-| `Core::calc` | 2 | 1358 | 2 | 3 | 1 | `memset` |
+| `PID::solve` | 6 | 2498 | 7 | 3 | 0 | `memset` |
+| `PID::solve_with_diagnostics` | 6 | 2570 | 7 | 3 | 0 | `memset` |
+| `Core::calc` | 2 | 1362 | 2 | 3 | 0 | `memset` |
 
 可达函数（深度优先，入口在前）：
 - `PID::solve`：`PID::solve`、`PID::configuration_error`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`Core::calc`

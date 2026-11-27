@@ -30,9 +30,11 @@ UNVERIFIABLE = 127
 SOURCES = ["pid/core/pid.cpp", "pid/solver/pid_solver.cpp"]
 OPT_LEVELS = ["-Os", "-O2"]
 # 目标与语言选项。这里不加 LTO：画像回答的是“不靠链接期优化时，库自己交出什么代码”。
+# -ffp-contract=off 对应 pid/CMakeLists.txt 给 ctl_pid 加的私有选项。
 TARGET_FLAGS = [
     "-std=c++17", "-mcpu=cortex-m4", "-mthumb", "-mfpu=fpv4-sp-d16", "-mfloat-abi=hard",
-    "-fno-exceptions", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-DNDEBUG",
+    "-fno-exceptions", "-fno-rtti", "-ffunction-sections", "-fdata-sections", "-ffp-contract=off",
+    "-DNDEBUG",
 ]
 # 公开求解入口：按反修饰名的前缀匹配，每个前缀必须恰好命中一个函数。
 ENTRIES = [
@@ -178,6 +180,10 @@ def profile_level(toolchain, level, workdir):
             "fused": sum(m in FUSED for m in mnemonics),
             "external": sorted(short_name(demangled[name]) for name in external),
         })
+    for row in rows:
+        # 不变量：PID 自身的浮点政策下不得有隐式融合乘加，否则实现的舍入会随内联变化。
+        if row["fused"]:
+            raise SystemExit(f"{level}: {row['label']} 可达代码有 {row['fused']} 条融合乘加")
     sizes = {source: text_bytes(toolchain, path) for source, path in objects.items()}
     return sizes, rows
 

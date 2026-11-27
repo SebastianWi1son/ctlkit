@@ -298,9 +298,15 @@ def verify_consumer(root, workspace, module, args, via_root=False, preloaded=Fal
     built = set()
     for entry in json.loads((build / "compile_commands.json").read_text()):
         file = Path(entry["file"]).resolve()
-        if not file.is_relative_to(root):
-            continue
         arguments = entry.get("arguments") or shlex.split(entry["command"])
+        # Contraction is disabled privately for compiled library sources only; the consumer's
+        # own units, which also compile the header-only components, keep their own settings.
+        library_source = file.is_relative_to(root)
+        if ("-ffp-contract=off" in arguments) != library_source:
+            raise RuntimeError(f"{module}: contraction flag mismatch in {file.name}: expected "
+                               f"{'present' if library_source else 'absent'}")
+        if not library_source:
+            continue
         object_file = Path(entry["directory"]) / arguments[arguments.index("-o") + 1]
         if object_file.exists():
             built.add(str(file.relative_to(root)))
