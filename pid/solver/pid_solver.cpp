@@ -10,17 +10,22 @@
 
 namespace ctl::pid {
 
+namespace {
+
+Error check_configuration(const Config &configuration, const PeriodPolicy &period_policy) {
+    const auto error = check::validate_configuration(configuration);
+    if (error != Error::none) { return error; }
+    return check::validate_period_policy(period_policy);
+}
+
+}
+
 PID::PID(const Config &configuration) : PID(configuration, PeriodPolicy{}) {}
 
 PID::PID(const Config &configuration, const PeriodPolicy &period_policy)
-    : configuration_(configuration), period_policy_(period_policy) {
-    input_fault_ = configuration_error() != Error::none;
-}
-
-Error PID::configuration_error() const {
-    const auto error = check::validate_configuration(configuration_);
-    if (error != Error::none) { return error; }
-    return check::validate_period_policy(period_policy_);
+    : configuration_(configuration), period_policy_(period_policy),
+      configuration_error_(check_configuration(configuration, period_policy)) {
+    input_fault_ = configuration_error_ != Error::none;
 }
 
 Result PID::solve(float command, float measure, float dt, const Ports *ports) {
@@ -100,6 +105,7 @@ void PID::set_gains(const Gains &gains) {
     }
 
     configuration_.gains_ = gains;
+    configuration_error_ = check_configuration(configuration_, period_policy_);
 }
 
 bool PID::initialize(const InitialState &initial) {
@@ -142,6 +148,7 @@ bool PID::restore(const Snapshot &snapshot) {
         return false;
     }
     configuration_ = snapshot.configuration_;
+    configuration_error_ = check_configuration(configuration_, period_policy_);
     history_ = snapshot.history_;
     state_ = snapshot.state_;
     status_ = snapshot.status_;

@@ -30,7 +30,8 @@ public:
     const State &get_state() const { return state_; }
     Status status() const { return status_; }
     bool input_fault() const { return input_fault_; }
-    [[nodiscard]] Error configuration_error() const;
+    // Validated when the configuration is set (construction, set_gains, restore), not per call.
+    [[nodiscard]] Error configuration_error() const { return configuration_error_; }
 
 private:
     Result solve_tick(float command, float measure, float dt, const Ports *ports,
@@ -39,6 +40,7 @@ private:
 
     Config configuration_;
     PeriodPolicy period_policy_;
+    Error configuration_error_ = Error::none;
     History history_;
     State state_;
     Status status_;

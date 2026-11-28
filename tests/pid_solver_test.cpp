@@ -89,6 +89,32 @@ void test_configuration_repair() {
     CHECK(!controller.input_fault());
 }
 
+void test_period_policy_fault_survives_gain_change() {
+    // dt_min_ > dt_max_ violates the documented policy range, independent of the gains.
+    const PeriodPolicy inverted{0.25f, 0.125f, 0.125f, PeriodAction::reject};
+    PID controller(Config{}.kp(1.0f), inverted);
+    CHECK(controller.configuration_error() == Error::invalid_configuration);
+    controller.set_gains(Gains{2.0f, 0.0f, 0.0f});
+    CHECK(controller.configuration_error() == Error::invalid_configuration);
+    CHECK(controller.solve(1.0f, 0.0f, 0.125f).error_ == Error::invalid_configuration);
+}
+
+void test_restore_repairs_configuration() {
+    // The snapshot source shares limits, tunings and period policy; only the target's gains are invalid.
+    const Config valid = Config{}.kp(1.0f);
+    PID source(valid);
+    CHECK(source.solve(0.5f, 0.0f, 0.125f).error_ == Error::none);
+    PID target(Config{}.kp(std::numeric_limits<float>::quiet_NaN()));
+    CHECK(target.configuration_error() == Error::invalid_configuration);
+    CHECK(target.restore(source.snapshot()));
+    CHECK(target.configuration_error() == Error::none);
+    const auto restored = target.solve(1.0f, 0.0f, 0.125f);
+    const auto expected = source.solve(1.0f, 0.0f, 0.125f);
+    CHECK(restored.error_ == Error::none && expected.error_ == Error::none);
+    CHECK(restored.value_ == expected.value_);
+    CHECK(restored.value_ == 1.0f); // P=1*1; I=D=FF=0, no limits.
+}
+
 void test_numerical_rejection() {
     PID controller(Config{}.kp(std::numeric_limits<float>::max()).out_range(1.0f));
     const InitialState seed{0.0f, 0.0f, 0.0f, 0.0f, 0.25f};
@@ -124,6 +150,8 @@ void test_effective_dt() {
 int main() {
     test_input_rejection_and_continuation();
     test_configuration_repair();
+    test_restore_repairs_configuration();
+    test_period_policy_fault_survives_gain_change();
     test_numerical_rejection();
     test_effective_dt();
     std::printf("PID solver: %d failures\n", failures);

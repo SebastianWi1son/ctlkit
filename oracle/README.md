@@ -315,6 +315,10 @@ test_smoke_mutations 编译 10 个单处缺陷，验证积分系数、微分符�
 `tests/test_pid_numeric_mutations.py` 在真实 .cpp 或对应 include 路径的临时头副本注入缺陷；数值、区间、前馈、候选提交及受检错误分类必须在运行时被检测，编译失败不算检测。
 旧冒烟变异同步指向新内核和编排实现，独立头包含与单模块消费覆盖真实 Core/PID 入口及两层职责契约；旧根部头按用户要求移除。Core 三个内部计算阶段继续使用既有输入、独立期望和容差，公开 Status 由算法标志与 dt 判断合成。
 
+2026-11-28：配置校验改为在配置变化时计算并保存。`pid_solver_test` 增加两类性质：restore 修复构造时无效的增益后，结果与快照来源对象继续轨迹相同，并满足 P=1×1 的解析值；
+颠倒端点的周期策略在 set_gains 后仍报告 invalid_configuration。`tests/test_pid_configuration_cache_mutations.py` 注入构造不校验、缓存漏掉周期策略、
+set_gains 或 restore 不刷新、set_gains 只按增益刷新、求解忽略缓存和观测入口失真七类缺陷，要求编译成功后被拒绝。
+
 
 ### 梯形在线 Solver
 

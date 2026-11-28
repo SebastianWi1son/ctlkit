@@ -45,31 +45,31 @@ GitHub 上的工具链版本和这里记录的不同，所以 GitHub CI 不跑�
 | 翻译单元 | -Os | -O2 |
 |---|---:|---:|
 | `pid/core/pid.cpp` | 1254 | 1500 |
-| `pid/solver/pid_solver.cpp` | 2734 | 4260 |
+| `pid/solver/pid_solver.cpp` | 2736 | 4980 |
 
 ### 入口可达代码（`-Os`）
 
 | 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 融合乘加 | 库外调用 |
 |---|---:|---:|---:|---:|---:|---|
-| `PID::solve` | 11 | 2312 | 18 | 3 | 0 | `memset` |
-| `PID::solve_with_diagnostics` | 11 | 2382 | 18 | 3 | 0 | `memset` |
+| `PID::solve` | 6 | 1788 | 12 | 3 | 0 | `memset` |
+| `PID::solve_with_diagnostics` | 6 | 1858 | 12 | 3 | 0 | `memset` |
 | `Core::calc` | 3 | 1114 | 7 | 3 | 0 | `memset` |
 
 可达函数（深度优先，入口在前）：
-- `PID::solve`：`PID::solve`、`PID::solve_tick`、`PID::configuration_error`、`check::validate_configuration`、`check::gains_valid`、`check::range_valid`、`check::validate_period_policy`、`Core::calc_with_diagnostics`、`calc_step`、`detail::clamp_value`、`Core::calc`
-- `PID::solve_with_diagnostics`：`PID::solve_with_diagnostics`、`PID::solve_tick`、`PID::configuration_error`、`check::validate_configuration`、`check::gains_valid`、`check::range_valid`、`check::validate_period_policy`、`Core::calc_with_diagnostics`、`calc_step`、`detail::clamp_value`、`Core::calc`
+- `PID::solve`：`PID::solve`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`detail::clamp_value`、`Core::calc`
+- `PID::solve_with_diagnostics`：`PID::solve_with_diagnostics`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`detail::clamp_value`、`Core::calc`
 - `Core::calc`：`Core::calc`、`calc_step`、`detail::clamp_value`
 
 ### 入口可达代码（`-O2`）
 
 | 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 融合乘加 | 库外调用 |
 |---|---:|---:|---:|---:|---:|---|
-| `PID::solve` | 6 | 2498 | 7 | 3 | 0 | `memset` |
-| `PID::solve_with_diagnostics` | 6 | 2570 | 7 | 3 | 0 | `memset` |
+| `PID::solve` | 5 | 2050 | 6 | 3 | 0 | `memset` |
+| `PID::solve_with_diagnostics` | 5 | 2134 | 6 | 3 | 0 | `memset` |
 | `Core::calc` | 2 | 1362 | 2 | 3 | 0 | `memset` |
 
 可达函数（深度优先，入口在前）：
-- `PID::solve`：`PID::solve`、`PID::configuration_error`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`Core::calc`
-- `PID::solve_with_diagnostics`：`PID::solve_with_diagnostics`、`PID::configuration_error`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`Core::calc`
+- `PID::solve`：`PID::solve`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`Core::calc`
+- `PID::solve_with_diagnostics`：`PID::solve_with_diagnostics`、`PID::solve_tick`、`Core::calc_with_diagnostics`、`calc_step`、`Core::calc`
 - `Core::calc`：`Core::calc`、`calc_step`
 <!-- pid_target_profile:end -->

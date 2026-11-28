@@ -17,7 +17,7 @@ generated: false
 | `[[nodiscard]] float calc(cmd, measure, dt, const Ports *ports = nullptr)` | 每拍计算；`ports` = 每拍端口（见下节），缺省 `nullptr` = 旧行为（环内差分）。**签名自模块 5 起冻结**：新特性只往 `Ports` 加字段。返回值标记为 C++17 `[[nodiscard]]`；调用方应使用返回值，显式丢弃可写 `(void)calc(...)` |
 | `[[nodiscard]] Result solve(command, measure, dt, const Ports *ports = nullptr)` | 与 calc 使用同一条计算路径；返回本拍错误和输出，见「受检结果与单拍内核」 |
 | `[[nodiscard]] Result solve_with_diagnostics(command, measure, dt, Diagnostics &, const Ports *ports = nullptr)` | 同一次受检计算附带运行诊断，见「按需运行诊断」 |
-| `[[nodiscard]] Error configuration_error() const` | 检查当前配置，不改状态；set_gains 可修复构造时无效的增益，配置错误不永久缓存 |
+| `[[nodiscard]] Error configuration_error() const` | 返回当前配置的校验结果，不改状态；结果在构造、set_gains 和 restore 改变配置时重新计算，求解和其他入口只读取它；set_gains 或 restore 可修复构造时无效的增益 |
 | `void reset()` | 清全部运行时状态（含上一输出）；不动配置；配置仍非法时故障保持置位 |
 | `void set_integral(float x)` | 积分注入（bumpless transfer）；有限注入值钳位到 `i_range_`；非有限值或非法配置拒绝并置故障；区间关闭时不钳位 |
 | `void set_gains(const Gains &g)` | 在线改增益：全部有限时**成组替换**；否则整组拒绝并置故障；只动 `gains_`（`tunings_` 里的滤波、分离与反算常数构造期已固化，在线改需重建，不在本接口范围） |
@@ -55,7 +55,7 @@ Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
 Core::calc 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用候选组装。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
 
-新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、有效配置修复和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
+新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、经 set_gains 或 restore 的配置修复、增益变化不掩盖周期策略错误和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
 ## 配置（`Config`，构造后仅增益可变）
 
@@ -165,7 +165,7 @@ PeriodPolicy::dt_min_supported 与 dt_max_supported 固定基础范围为 [1e-9,
 项目范围必须包含于基础范围内且 dt_min_<=dt_max_；允许两个端点相等。
 三个浮点字段必须有限，dt_fallback_ 必须落在项目范围内，action_ 必须是已定义枚举值。
 拒绝模式也校验替代值，不忽略非法字段。非法策略报告 invalid_configuration，不交换端点、不钳位或改用默认策略；修复固定策略需要重建对象。
-configuration_error 同时检查算法配置与周期策略；构造、reset、initialize 和积分注入沿用现有配置拒绝与故障生命周期。
+configuration_error 同时反映算法配置与周期策略的校验结果；构造、reset、initialize 和积分注入沿用现有配置拒绝与故障生命周期。
 
 check::validate_period_policy 校验策略；check::resolve_period 要求策略已校验，交付内部 PeriodDecision：
 成功才提供可采用的 dt_，失败默认 dt_=NaN、error_=invalid_dt。决策对象放在 check/period.hpp，不属于运行快照。
@@ -532,6 +532,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | 配置校验改为在构造、set_gains、restore 时计算并保存，求解不再逐次校验整份配置；错误分类、优先级和修复方式不变 |
 | 1.0.0 | 移除内置输出斜坡及其配置、诊断与快照字段，Snapshot 版本升为 2，见「输出变化率整形迁移」 |
 | 1.0.0 | Limits 替换为独立 LimitRange；配置提供单/双参数与 LimitMode 重载，零区间与关闭分开表达，迁移见本契约 |
 | 0.1.1 | 新增 `Config` 具名链式设置器（8 个字段各一个；只增不改，结构仍为聚合，位置初始化不失效） |

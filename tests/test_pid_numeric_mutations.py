@@ -26,8 +26,8 @@ CANDIDATE_REJECTION = 'if (candidate.error_ != CoreError::none) { return reject_
 
 MUTATIONS = [
     ('constructor fault', SOLVER,
-     ': configuration_(configuration), period_policy_(period_policy) {\n    input_fault_ = configuration_error() != Error::none;',
-     ': configuration_(configuration), period_policy_(period_policy) {\n    input_fault_ = false;'),
+     'configuration_error_(check_configuration(configuration, period_policy)) {\n    input_fault_ = configuration_error_ != Error::none;',
+     'configuration_error_(check_configuration(configuration, period_policy)) {\n    input_fault_ = false;'),
     ('solve configuration', SOLVER,
      'if (error_configuration != Error::none)', 'if (error_configuration != Error::none && false)'),
     ('reset configuration fault', SOLVER,
@@ -157,7 +157,8 @@ PERIOD_MUTATIONS = [
     ('reject mode ignored', PERIOD, 'policy.action_ == PeriodAction::substitute) { return', 'true) { return'),
     ('fallback fixed again', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {0.001f, Error::none, true};'),
     ('substitution flag omitted', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {policy.dt_fallback_, Error::none, false};'),
-    ('policy validation ignored', SOLVER, 'return check::validate_period_policy(period_policy_);', 'return Error::none;'),
+    ('policy validation ignored', SOLVER, 'return check::validate_period_policy(period_policy);',
+     'static_cast<void>(period_policy);\n    return Error::none;'),
     ('period error ignored', SOLVER, 'period.error_ != Error::none) { return', 'false) { return'),
     ('effective dt not applied', SOLVER, 'input.dt_ = period.dt_;', '(void)period.dt_;'),
     ('substitution not reported', SOLVER, 'period.substituted_, candidate.status_.i_blocked_', 'false, candidate.status_.i_blocked_'),
