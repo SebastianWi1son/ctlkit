@@ -51,9 +51,9 @@ core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Lim
 StepStatus 包含原四个算法标志与 tracking_；CoreError 定义 none、numerical_failure、tracking_unreachable。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
 solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
-Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与候选提交。
+Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与本拍结果的提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
-Core::calc 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并组装完整 Candidate；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用候选组装。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
+单拍算法只有一份：内部头 core/kernel.hpp 声明的 detail::step（实现在 core/pid.cpp，不属于公开契约），Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。Core::calc 内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
 
 新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、经 set_gains 或 restore 的配置修复、增益变化不掩盖周期策略错误和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
@@ -532,6 +532,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | 单拍算法收为内部 detail::step，PID 原地写历史与观测，不再每拍构造并拷贝 Candidate；Core::calc 签名与全部结果、错误、诊断语义不变 |
 | 1.0.0 | 配置校验改为在构造、set_gains、restore 时计算并保存，求解不再逐次校验整份配置；错误分类、优先级和修复方式不变 |
 | 1.0.0 | 移除内置输出斜坡及其配置、诊断与快照字段，Snapshot 版本升为 2，见「输出变化率整形迁移」 |
 | 1.0.0 | Limits 替换为独立 LimitRange；配置提供单/双参数与 LimitMode 重载，零区间与关闭分开表达，迁移见本契约 |

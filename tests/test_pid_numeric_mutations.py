@@ -16,13 +16,15 @@ HEADERS = [
     TYPES, 'pid/core/pid.hpp', 'pid/solver/pid_solver.hpp',
     'pid/solver/contracts/error.hpp', 'pid/core/contracts/history.hpp',
     'pid/core/contracts/step.hpp', 'pid/solver/contracts/result.hpp',
-    'pid/solver/contracts/input.hpp',
+    'pid/solver/contracts/input.hpp', 'pid/core/kernel.hpp',
     CONFIGURATION, INPUT, MATH, DERIVATIVE, INTEGRAL, PERIOD, PERIOD_TYPES,
 ]
 SOURCES = [CORE, SOLVER, CONFIGURATION, INPUT, MATH, TYPES, DERIVATIVE, INTEGRAL]
 DIAGNOSTIC = 'ctlkit predicates require finite-value checks'
 REJECT = 'Result PID::reject_tick(Error error) {\n    input_fault_ = true;'
-CANDIDATE_REJECTION = 'if (candidate.error_ != CoreError::none) { return reject_tick(Error::numerical_failure); }'
+CANDIDATE_REJECTION = 'if (error_step != CoreError::none) { return reject_tick(Error::numerical_failure); }'
+# The kernel writes history and observation in place; a write on the integral failure branch is a partial commit.
+KERNEL_REJECTION = 'non_integral, integral)) {\n            return CoreError::numerical_failure;'
 
 MUTATIONS = [
     ('constructor fault', SOLVER,
@@ -53,8 +55,13 @@ MUTATIONS = [
     ('P/D clamp masks overflow', CORE, 'term_proportional + term_derivative;',
      'detail::clamp_value(term_proportional + term_derivative, configuration.limits_.out_range_);'),
     ('output request before clamp', CORE, 'if (!std::isfinite(output_requested))', 'if (false)'),
-    ('filter history partial write', SOLVER, CANDIDATE_REJECTION,
-     'if (candidate.error_ != CoreError::none) { history_.output_derivative_ = candidate.history_.output_derivative_; return reject_tick(Error::numerical_failure); }'),
+    ('filter history partial write', CORE, KERNEL_REJECTION,
+     KERNEL_REJECTION.replace('{\n', '{\n            history_next.output_derivative_ = term_derivative;\n')),
+    ('observation partial write', CORE, KERNEL_REJECTION,
+     KERNEL_REJECTION.replace('{\n', '{\n            observation.p_term_ = term_proportional;\n')),
+    ('history committed before checks', CORE,
+     '    const float term_pd = term_proportional + term_derivative;',
+     '    history_next.output_derivative_ = term_derivative;\n    const float term_pd = term_proportional + term_derivative;'),
     ('integral fault accepted', INTEGRAL,
      '|| !std::isfinite(integral_requested)) { return false; }',
      '|| !std::isfinite(integral_requested)) { return true; }'),
@@ -97,12 +104,13 @@ for term in ('gains.kp_', 'gains.ki_', 'gains.kd_',
              'tunings.thresh_i_sep_', 'tunings.d_filter_Tf_'):
     MUTATIONS.append(('configuration ' + term, CONFIGURATION, f'std::isfinite({term})', 'true'))
 for name, write in (
-    ('error history', 'history_.error_previous_ = candidate.history_.error_previous_;'),
-    ('measurement history', 'history_.measure_previous_ = candidate.history_.measure_previous_;'),
-    ('status', 'status_ = {};'),
+    ('error history', 'history_next.error_previous_ = error;'),
+    ('measurement history', 'history_next.measure_previous_ = input.measure_;'),
 ):
-    MUTATIONS.append(('late ' + name + ' write', SOLVER, CANDIDATE_REJECTION,
-        'if (candidate.error_ != CoreError::none) { ' + write + ' return reject_tick(Error::numerical_failure); }'))
+    MUTATIONS.append(('late ' + name + ' write', CORE, KERNEL_REJECTION,
+        KERNEL_REJECTION.replace('{\n', '{\n            ' + write + '\n')))
+MUTATIONS.append(('late status write', SOLVER, CANDIDATE_REJECTION,
+    'if (error_step != CoreError::none) { status_ = {}; return reject_tick(Error::numerical_failure); }'))
 
 # The builder properties are literal identities of prescribed configuration.
 for name, before, after in (
@@ -161,7 +169,7 @@ PERIOD_MUTATIONS = [
      'static_cast<void>(period_policy);\n    return Error::none;'),
     ('period error ignored', SOLVER, 'period.error_ != Error::none) { return', 'false) { return'),
     ('effective dt not applied', SOLVER, 'input.dt_ = period.dt_;', '(void)period.dt_;'),
-    ('substitution not reported', SOLVER, 'period.substituted_, candidate.status_.i_blocked_', 'false, candidate.status_.i_blocked_'),
+    ('substitution not reported', SOLVER, 'period.substituted_, step_status.i_blocked_', 'false, step_status.i_blocked_'),
 ]
 
 if __name__ == '__main__':
@@ -179,7 +187,7 @@ if __name__ == '__main__':
         ('invalid dt misclassified', SOLVER, 'return reject_tick(Error::invalid_dt);',
          'return reject_tick(Error::invalid_input);'),
         ('candidate fault misclassified', SOLVER, CANDIDATE_REJECTION,
-         'if (candidate.error_ != CoreError::none) { return reject_tick(Error::invalid_input); }'),
+         'if (error_step != CoreError::none) { return reject_tick(Error::invalid_input); }'),
     ], [], DIAGNOSTIC)
     vectors = sorted(str(path) for path in (ROOT / 'tests/golden').glob('pid_*.csv'))
     if not vectors:

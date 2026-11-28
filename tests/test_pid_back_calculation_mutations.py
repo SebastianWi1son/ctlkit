@@ -13,7 +13,7 @@ MUTATIONS=[
 ('disabled feedback still runs',I,'time_constant <= 0.0f || output == output_requested','output == output_requested'),
 ('feedback reversed',I,'const float difference = output - output_requested;', 'const float difference = output_requested - output;'),
 ('instant feedback instead of finite time',I,'const float alpha = input.dt_ / denominator;', 'const float alpha = denominator / denominator;'),
-('correction not committed',P,'candidate.history_ = {integral_next, error,', 'candidate.history_ = {(static_cast<void>(integral_next), integral.value_), error,'),
+('correction not committed',P,'history_next = {integral_next, error,', 'history_next = {(static_cast<void>(integral_next), integral.value_), error,'),
 ('invalid feedback allowed',I,'if (!std::isfinite(difference) || !std::isfinite(denominator) || !std::isfinite(alpha)\n        || !std::isfinite(correction) || !std::isfinite(candidate))', 'if (false)'),
 ]
 GOLDEN=[

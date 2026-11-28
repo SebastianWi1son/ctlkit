@@ -75,7 +75,7 @@ docs/user/ 整个目录不纳入自动门禁，包括入口、文件头、链接
 ctlkit/
 ├── common/                  # 全库基础设施与仅头 CMake 目标
 ├── pid/                     # 两个真实入口；契约分别归入 core 与 solver
-│   ├── core/                # pid.hpp/pid.cpp 单拍候选计算及输出限制；math/ 小型数学
+│   ├── core/                # pid.hpp/pid.cpp 单拍计算及输出限制；kernel.hpp 内部单拍 detail::step；math/ 小型数学
 │   │   ├── terms/           # derivative.hpp、integral.hpp 内部微分与积分实现
 │   │   └── contracts/       # configuration、history、step：算法配置、历史与单拍契约（含按需 Diagnostics）
 │   └── solver/              # pid_solver.hpp、pid_solver.cpp 控制器编排；check/ 配置、输入、周期与快照检查（仅头）
