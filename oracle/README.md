@@ -319,6 +319,7 @@ test_smoke_mutations 编译 10 个单处缺陷，验证积分系数、微分符�
 颠倒端点的周期策略在 set_gains 后仍报告 invalid_configuration。`tests/test_pid_configuration_cache_mutations.py` 注入构造不校验、缓存漏掉周期策略、
 set_gains 或 restore 不刷新、set_gains 只按增益刷新、求解忽略缓存和观测入口失真七类缺陷，要求编译成功后被拒绝。
 2026-11-28：单拍算法收为内部 `detail::step`，PID 原地写历史与观测。数值保护变异的提交原子性缺陷改为注入内核：积分失败分支写入滤波、误差、测量历史或观测，以及在后续检查前写滤波历史；`pid_diagnostics_test` 用同一份快照黄金行驱动 `Core::calc_with_diagnostics`，候选与诊断按 CSV 逐位核对，并用场景 6 的推导构造 Core 后段失败，覆盖 Core 不传诊断、失败不清空和 PID 不传诊断等缺陷。
+2026-11-28：状态检查点按 oracle 第 ⑤ 级性质验证。`tests/pid_checkpoint_test.cpp` 以同配置、未执行被回滚调用的双胞胎实例为期望，覆盖故障锁存两个方向、其间接受增益与修复配置、reset/initialize/拒绝拍，回滚后及后续固定输入下逐位比较全部可观测状态；`tests/test_pid_checkpoint_mutations.py` 注入检查点或回滚漏掉任一部分、回滚重算故障共 9 类缺陷。
 
 
 ### 梯形在线 Solver

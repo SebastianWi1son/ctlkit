@@ -26,6 +26,10 @@ static_assert(std::is_same<decltype(std::declval<const PID &>().get_state()),
                            const ctl::pid::State &>::value, "state contract");
 static_assert(std::is_same<decltype(std::declval<const PID &>().status()),
                            ctl::pid::Status>::value, "status contract");
+static_assert(std::is_same<decltype(std::declval<const PID &>().checkpoint()),
+                           ctl::pid::Checkpoint>::value, "checkpoint contract");
+static_assert(noexcept(std::declval<PID &>().rollback(std::declval<const ctl::pid::Checkpoint &>())),
+              "rollback contract");
 static_assert(std::is_constructible<ctl::signal::lpf::LPF, float>::value, "LPF contract");
 static_assert(std::is_constructible<ctl::signal::ramp::Ramp, float>::value, "Ramp contract");
 static_assert(std::is_constructible<ctl::signal::deadzone::Deadzone, float, bool>::value,

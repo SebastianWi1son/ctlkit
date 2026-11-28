@@ -79,7 +79,7 @@ ctlkit/
 │   │   ├── terms/           # derivative.hpp、integral.hpp 内部微分与积分实现
 │   │   └── contracts/       # configuration、history、step：算法配置、历史与单拍契约（含按需 Diagnostics）
 │   └── solver/              # pid_solver.hpp、pid_solver.cpp 控制器编排；check/ 配置、输入、周期与快照检查（仅头）
-│       └── contracts/       # input、period、error、result、snapshot：端口/初始化、周期策略、受检错误、公开交付与完整运行快照
+│       └── contracts/       # input、period、error、result、snapshot、checkpoint：端口/初始化、周期策略、受检错误、公开交付、完整运行快照与只含状态的检查点
 ├── signal/                  # 按工具组件组织；保留模块构建
 │   ├── shared/              # 错误类型、基础输入检查与数学编译约束（仅头）
 │   ├── lpf/                 # core/lpf.hpp；solver/lpf_solver.hpp 与 check/contracts（仅头）

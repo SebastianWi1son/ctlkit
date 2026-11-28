@@ -156,6 +156,10 @@ add_executable(pid_snapshot_test pid_snapshot_test.cpp)
 target_link_libraries(pid_snapshot_test PRIVATE ctlkit::pid)
 add_test(NAME pid_snapshot COMMAND pid_snapshot_test ${CTLKIT_PID_SNAPSHOT_CSV})
 
+add_executable(pid_checkpoint_test pid_checkpoint_test.cpp)
+target_link_libraries(pid_checkpoint_test PRIVATE ctlkit::pid)
+add_test(NAME pid_checkpoint COMMAND pid_checkpoint_test)
+
 add_executable(pid_diagnostics_test pid_diagnostics_test.cpp)
 target_link_libraries(pid_diagnostics_test PRIVATE ctlkit::pid)
 add_test(NAME pid_diagnostics COMMAND pid_diagnostics_test ${CTLKIT_PID_SNAPSHOT_CSV})

@@ -24,6 +24,8 @@ generated: false
 | `[[nodiscard]] bool initialize(const InitialState &initial)` | 完整初始化控制历史；成功返回 true，拒绝时返回 false 并置粘滞故障；见「完整状态初始化」 |
 | `[[nodiscard]] Snapshot snapshot() const` | 按值取得完整运行检查点；与 get_state 的观测缓存不同，见「完整运行快照」 |
 | `[[nodiscard]] bool restore(const Snapshot &)` | 校验并恢复完整检查点；失败保持原历史并置故障，成功采用快照中的故障锁存 |
+| `[[nodiscard]] Checkpoint checkpoint() const noexcept` | 按值取得只含运行状态的检查点，不含配置；见「状态检查点」 |
+| `void rollback(const Checkpoint &) noexcept` | 回滚到本实例先前的检查点：原样写回运行状态，不校验、不改配置；见「状态检查点」 |
 | `const State &get_state() const` | 观测出口：**零拷贝**引用内部缓存；内容及生命周期见「观测出口」 |
 | `Status status() const` | 观测出口：按值返回本拍瞬态标志，语义见「观测出口」节 |
 | `bool input_fault() const` | 观测出口：粘滞故障标志；触发条件见「观测出口」，`reset()` 按配置重设；`restore()` 采用快照锁存 |
@@ -50,7 +52,7 @@ History 保存下一拍需要的五项数值记忆及上一已接受拍的分离
 core/contracts 的 configuration.hpp 保存 Gains、LimitMode、LimitRange、Limits、Tunings、Config；history.hpp 保存 History；step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError。
 StepStatus 包含原四个算法标志与 tracking_；CoreError 定义 none、numerical_failure、tracking_unreachable。
 Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可采用；失败候选不得提交。
-solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
+solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，checkpoint.hpp 保存只含运行状态的 Checkpoint，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与本拍结果的提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
 单拍算法只有一份：内部头 core/kernel.hpp 声明的 detail::step（实现在 core/pid.cpp，不属于公开契约），Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。Core::calc 内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
@@ -394,6 +396,19 @@ Gains 是已有可变配置，恢复时采用快照增益；因此可以修复�
 结构体填充、ABI、字节序不属于该检查点的传输契约；持久化须自行定义带版本的字段编码。
 Snapshot 声明字段保持本版本布局，未来语义/模式扩展须更新检查点版本与验证。
 独立恢复轨迹、注入缓存与拒绝规则见 [快照验证](../../../oracle/README.md#pid-完整运行快照验证)。
+只需在同一实例内回滚运行状态时，用下节的状态检查点，不必复制和校验整份配置。
+
+## 状态检查点
+
+Checkpoint 是 solver/contracts/checkpoint.hpp 中的按值检查点，只含 PID 各入口可能改变的运行状态：History、State、Status 与 input_fault_，不含 Config、PeriodPolicy 和配置校验结果，也不是序列化格式。用途是每拍事务：拍前取 checkpoint()，本拍放弃时 rollback()。
+checkpoint() 只复制，不改状态；rollback 原样写回这四部分，不校验、不重算、不置故障，配置与配置校验结果保持当前值。两者都不分配内存、不抛异常。
+
+检查点只能回滚到产生它的那个实例，库不检测这一前提。固定配置（Limits、Tunings、PeriodPolicy）在实例生存期内不变，所以检查点里的历史始终满足本实例的范围要求；换到别的实例上，范围前提可能不成立，属于调用方错误。
+其间被 set_gains 接受的增益或 restore 采用的增益属于配置，回滚后保留；被拒绝的 set_gains、restore 与各类拒绝拍只改故障锁存，回滚一并撤销。
+回滚后的实例与另一个同配置、从未执行其间各次调用的实例逐位一致，并在相同后续输入下保持一致；这包括 solve、calc、solve_with_diagnostics、reset、set_integral、initialize，以及其间的拒绝和故障。
+调用方已保存的诊断不属于检查点，回滚不修改它们；接口不提供跨线程/ISR 原子性。
+
+双胞胎实例性质由 `tests/pid_checkpoint_test.cpp` 验证，变异见 `tests/test_pid_checkpoint_mutations.py`。
 
 ## 每拍端口（`Ports`）
 
@@ -532,6 +547,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | 新增只含运行状态的 Checkpoint 与 checkpoint()/rollback()，供同一实例的每拍事务回滚，不复制、不校验配置；Snapshot 与 restore 不变 |
 | 1.0.0 | 单拍算法收为内部 detail::step，PID 原地写历史与观测，不再每拍构造并拷贝 Candidate；Core::calc 签名与全部结果、错误、诊断语义不变 |
 | 1.0.0 | 配置校验改为在构造、set_gains、restore 时计算并保存，求解不再逐次校验整份配置；错误分类、优先级和修复方式不变 |
 | 1.0.0 | 移除内置输出斜坡及其配置、诊断与快照字段，Snapshot 版本升为 2，见「输出变化率整形迁移」 |
