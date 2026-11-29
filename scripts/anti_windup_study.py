@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PID 抗饱和策略对比仿真，为 docs/shared/research/anti_windup.md 生成证据表。
+"""PID 抗饱和策略对比仿真，为 docs/public/anti_windup.md 生成证据表。
 
 被控对象是一阶惯性环节加执行器饱和，控制器使用 oracle/refctl.py 的 PID 参考实现
 （float32，与 C++ 黄金向量一致）。结论只用于定性比较各策略，不替代实机验收。
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "oracle"))
 from refctl import F32, PID, Ramp  # noqa: E402
 
-DOC = ROOT / "docs/shared/research/anti_windup.md"
+DOC = ROOT / "docs/public/anti_windup.md"
 BEGIN = "<!-- anti_windup_study:begin -->"
 END = "<!-- anti_windup_study:end -->"
 

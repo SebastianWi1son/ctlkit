@@ -108,7 +108,7 @@ def build_cases():
         {**cache_params, "retune_step": 13, "retune_kp": 3.0, "retune_ki": 20.0, "retune_kd": 0.08},
         pid_rows(cache_cmd, cache_measure, cache_dt))
 
-    # 0 语义统一（roadmap D-1）：限幅类 limit = 0 → 不限幅
+    # 0 语义统一：限幅类 limit = 0 → 不限幅
     n = 20
     add("pid_limit_unlimited", "pid",
         {"kp": 4.0, "ki": 200.0, "kd": 0.0, "limit_out": 0.0, "limit_i": 0.0},

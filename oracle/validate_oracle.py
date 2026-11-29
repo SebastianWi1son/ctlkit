@@ -215,7 +215,7 @@ def validate_nan_guard():
 
 
 def validate_zero_semantics():
-    print("\n③+++ 0 语义统一（roadmap D-1）")
+    print("\n③+++ 0 语义统一")
     # 限幅类：0 = 不限幅（不再“钳死到 0”，默认配置输出不再恒 0）
     pid = legacy_pid(4.0, 200.0, 0.0, 0.0, 0.0)
     out = 0.0

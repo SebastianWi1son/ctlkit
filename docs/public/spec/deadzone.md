@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # Deadzone — 行为契约
 
 > 源码：`signal/deadzone/core/deadzone.hpp`（纯头文件）
