@@ -11,13 +11,14 @@
   - 2026-11-24 移除 PID 内置输出斜坡（KND TransferRobot 反馈），迁移见 [PID 契约](../public/spec/pid.md#输出变化率整形迁移)，已合入并恢复冻结。
   - 2026-11-28/29 topic `refactor/1.0.x/pid-hot-path`：PID 去掉每拍候选拷贝、新增只含运行状态的检查点、缓存 dt 系数与配置校验；
     LPF 与 SmoothPlanner 受检入口每拍只算一次；PID 单拍内核按编译期功能集模板化（目前只有全功能实例）。
-    结果逐位不变，代价见 [PID 目标平台代价画像](research/pid_target_cost.md)。
+    结果逐位不变，代价见 [PID 目标平台代价画像](research/pid_target_cost.md)。2026-11-30 按用户指示合入 develop/1.0.x。
+  - 2026-11-30 文档瘦身（topic `docs/1.0.x/slim-docs`）按用户指示合入 develop/1.0.x。
 
 ## 待用户决定
 
 | 事项 | 现状 |
 |---|---|
-| pid-hot-path topic 的版本归属、合入 develop/1.0.x 与恢复冻结 | 本地 CI（除未安装的 clang）与 ASan/UBSan 均通过，等待决定 |
+| pid-hot-path 改动的版本归属与是否恢复冻结 | 已合入 develop/1.0.x；合入前本地 CI（除未安装的 clang）与 ASan/UBSan 均通过 |
 | PID 库内固定功能预设（如 PILimited、PLimitedFeedforward） | 2026-11-29 已定方向：只提供库内预设、使用者不能自定义；预设本身尚未实现 |
 
 ## 下游验收（上游已实现，主机结果不代替实机）
