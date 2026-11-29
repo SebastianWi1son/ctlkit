@@ -11,8 +11,8 @@ RAMP = 'signal/ramp/core/ramp.hpp'
 DEADZONE = 'signal/deadzone/core/deadzone.hpp'
 SMOOTH = 'planning/smooth_planner/core/smooth_planner.hpp'
 MUTATIONS = [
-    ('Tustin coefficient', INTEGRAL, 'gains.ki_ * input.dt_ * 0.5f * error_sum', 'gains.ki_ * input.dt_ * 0.25f * error_sum'),
-    ('derivative sign', DERIVATIVE, 'const float factor = -gains.kd_', 'const float factor = gains.kd_'),
+    ('Tustin coefficient', CORE, 'gains.ki_ * dt * 0.5f;', 'gains.ki_ * dt * 0.25f;'),
+    ('derivative sign', CORE, 'coefficients.derivative_ = -gains.kd_', 'coefficients.derivative_ = gains.kd_'),
     ('integral clamp', INTEGRAL, 'const float integral_limited = detail::clamp_value(integral_requested, limits.i_range_);', 'const float integral_limited = integral_requested;'),
     ('dt substitution', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {2.0f * policy.dt_fallback_, Error::none, true};'),
     ('measurement history', CORE, 'error, input.measure_, term_derivative', 'error, 0.0f, term_derivative'),

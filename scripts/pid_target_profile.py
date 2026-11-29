@@ -45,6 +45,11 @@ ENTRIES = [
 CALL_RELOCATIONS = {"R_ARM_THM_CALL", "R_ARM_THM_JUMP24", "R_ARM_THM_JUMP19", "R_ARM_CALL",
                     "R_ARM_JUMP24"}
 FUSED = {"vfma.f32", "vfms.f32", "vfnma.f32", "vfnms.f32"}
+# 只在 dt 或配置变化时才运行的函数：这里的除法不在稳态（dt 不变）路径上。
+PREPARE = "detail::prepare"
+# 带缓存的入口：稳态路径不得有除法，也不得逐次校验配置。
+CACHED_ENTRIES = {"PID::solve", "PID::solve_with_diagnostics"}
+KERNEL = "detail::step"
 
 FUNCTION_HEADER = re.compile(r"^[0-9a-f]+ <(?P<name>[^>]+)>:$")
 INSTRUCTION = re.compile(r"^\s+[0-9a-f]+:\t(?:[0-9a-f]{4} ?){1,2}\s*\t(?P<mnemonic>\S+)")
@@ -171,12 +176,17 @@ def profile_level(toolchain, level, workdir):
             raise SystemExit(f"{level}: 入口 {prefix} 命中 {len(matches)} 个函数，需要恰好一个")
         seen, external = reachable(functions, matches[0])
         mnemonics = [m for name in seen for m in functions[name]["mnemonics"]]
+        steady = [m for name in seen if short_name(demangled[name]) != PREPARE
+                  for m in functions[name]["mnemonics"]]
+        kernel = [name for name in seen if short_name(demangled[name]) == KERNEL]
         rows.append({
             "label": label,
             "functions": [short_name(demangled[name]) for name in seen],
             "bytes": sum(functions[name]["size"] for name in seen),
             "calls": sum(len(functions[name]["calls"]) for name in seen),
             "divisions": sum(m.startswith("vdiv") for m in mnemonics),
+            "steady_divisions": sum(m.startswith("vdiv") for m in steady),
+            "kernel_calls": sorted(short_name(demangled[c]) for name in kernel for c in functions[name]["calls"]),
             "fused": sum(m in FUSED for m in mnemonics),
             "external": sorted(short_name(demangled[name]) for name in external),
         })
@@ -184,6 +194,21 @@ def profile_level(toolchain, level, workdir):
         # 不变量：PID 自身的浮点政策下不得有隐式融合乘加，否则实现的舍入会随内联变化。
         if row["fused"]:
             raise SystemExit(f"{level}: {row['label']} 可达代码有 {row['fused']} 条融合乘加")
+        # 不变量：M4F 没有双精度硬件，软件双精度调用说明表达式里混进了 double。
+        soft_double = [name for name in row["external"] if name.startswith("__aeabi_d")]
+        if soft_double:
+            raise SystemExit(f"{level}: {row['label']} 调用软件双精度 {soft_double}")
+        # 不变量：单拍内核不外调任何函数（小工具必须内联，见 common/force_inline.hpp）。
+        if row["kernel_calls"]:
+            raise SystemExit(f"{level}: {row['label']} 的 {KERNEL} 外调 {row['kernel_calls']}")
+        if row["label"] in CACHED_ENTRIES:
+            # 不变量：配置只在变化时校验，求解路径不调用校验。
+            validation = [name for name in row["functions"] if name.startswith("check::validate")]
+            if validation:
+                raise SystemExit(f"{level}: {row['label']} 求解路径调用配置校验 {validation}")
+            # 不变量：除法只在 dt 或配置变化时（{PREPARE}）出现。
+            if row["steady_divisions"]:
+                raise SystemExit(f"{level}: {row['label']} 稳态路径有 {row['steady_divisions']} 条除法")
     sizes = {source: text_bytes(toolchain, path) for source, path in objects.items()}
     return sizes, rows
 
@@ -211,13 +236,13 @@ def build(toolchain):
             "",
             f"### 入口可达代码（`{level}`）",
             "",
-            "| 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 融合乘加 | 库外调用 |",
-            "|---|---:|---:|---:|---:|---:|---|",
+            "| 入口 | 可达函数 | 代码字节 | 静态调用点 | `vdiv` | 稳态 `vdiv` | 融合乘加 | 库外调用 |",
+            "|---|---:|---:|---:|---:|---:|---:|---|",
         ]
         for row in rows:
             external = "、".join(f"`{name}`" for name in row["external"]) or "无"
             lines.append(f"| `{row['label']}` | {len(row['functions'])} | {row['bytes']} | {row['calls']} | "
-                         f"{row['divisions']} | {row['fused']} | {external} |")
+                         f"{row['divisions']} | {row['steady_divisions']} | {row['fused']} | {external} |")
         lines += ["", "可达函数（深度优先，入口在前）："]
         for row in rows:
             lines.append(f"- `{row['label']}`：" + "、".join(f"`{name}`" for name in row["functions"]))

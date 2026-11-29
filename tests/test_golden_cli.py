@@ -70,6 +70,22 @@ class GoldenCLITest(unittest.TestCase):
         run = subprocess.run([EXECUTABLE, *paths], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_retune_parameters_fail_loudly(self):
+        text = (GOLDEN / "pid_cache_retune.csv").read_text()
+        header = next(line for line in text.splitlines() if line.startswith("# params:"))
+        values = dict(token.split("=") for token in header.split(":", 1)[1].split())
+        rows = sum(1 for line in text.splitlines() if line and not line.startswith("#"))
+        def changed(updates=(), missing=None):
+            params = dict(values)
+            params.update(updates)
+            if missing is not None:
+                del params[missing]
+            return text.replace(header, "# params: " + " ".join(k + "=" + v for k, v in params.items()))
+        for key in ("retune_step", "retune_kp", "retune_ki", "retune_kd"):
+            self.assert_rejected(changed(missing=key))
+        for step in ("0", "-1", "1.5", str(rows)):
+            self.assert_rejected(changed({"retune_step": step}))
+
     def test_interval_parameters_fail_loudly(self):
         text = (GOLDEN / "pid_range_clamp.csv").read_text()
         header = next(line for line in text.splitlines() if line.startswith("# params:"))

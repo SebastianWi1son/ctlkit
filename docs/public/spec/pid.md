@@ -55,7 +55,7 @@ Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可
 solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，checkpoint.hpp 保存只含运行状态的 Checkpoint，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与本拍结果的提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
-单拍算法只有一份：内部头 core/kernel.hpp 声明的 detail::step（实现在 core/pid.cpp，不属于公开契约），Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。Core::calc 内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。辅助函数中的运算检查紧邻相关数学，失败不提交运行状态。
+单拍算法只有一份：内部头 core/kernel.hpp 声明的 detail::step（实现在 core/pid.cpp，不属于公开契约），Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。与 dt 相关的系数（ki·dt·0.5、-kd·(1/dt)、滤波系数 dt/(Tf+dt) 及其补 1-α、Tt>0 时的反算系数 dt/(Tt+dt)）由 detail::prepare 计算，运算顺序与「每拍计算」「反算抗饱和」中的公式相同，所以缓存与现算逐位一致。PID 持有这组系数，只在本拍处理后的 dt 与缓存的 dt 不等时重算，稳态（dt 不变）路径没有除法；配置变化时清空，规则见「配置」。Core::calc 每次调用现算系数，内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。数值检查的位置与论证见「完整数值异常保护」，失败不提交运行状态。
 
 新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、经 set_gains 或 restore 的配置修复、增益变化不掩盖周期策略错误和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
@@ -80,6 +80,8 @@ C++17 下保持聚合；本次 Limits 布局变更使旧位置初始化必须迁
 
 Config::thresh_i_resume 与 Config::i_sep_hysteresis 为对应具名设置器；Config::conditional_integration 设置条件积分开关。
 Config::integral_separation 提供完整的单阈值/迟滞组合配置，写入规则见「积分分离迟滞」；原设置器仍各自只修改对应字段。
+
+PID 的配置只在构造、set_gains 接受新增益、restore 成功时改变。这三处同时重新计算配置校验结果，并清空 dt 系数缓存；其他入口（求解、reset、initialize、set_integral、rollback）不改配置，也不触碰这两项缓存。今后新增任何修改配置的入口，都必须同样刷新二者。
 Tunings 仅尾部追加字段，旧聚合初值可省略新增项；Config、History 和 PID 布局有变化，需重新编译，不承诺二进制兼容。
 
 ## 限幅区间与迁移
@@ -255,7 +257,7 @@ I_next = clamp(I_used + alpha * (u - u_requested), i_range)
 未钳位的修正是向可实现积分目标的凸组合，不需要额外约束 gain*dt 或通过试探缩小时间。
 本拍输出不重算，History::integral_ 保存 I_next，State::integral_ 仍记录本拍实际用于输出的 I_used。
 两者可能不同；状态观测不是精确运行历史，set_integral 的原有缓存语义保持。
-差值、系数、修正及相加结果必须有限，全部通过后才提交；失败拍保持本拍输出、历史与观测。
+相加结果必须有限，通过后才提交；差值与修正不单独检查，因为启用的输出区间都包含零，差值的绝对值不超过有限的 u_requested，且 0≤alpha≤1。失败拍保持本拍输出、历史与观测。
 内部幅值限制参与反馈，反算后仍执行积分范围约束。
 分离/条件积分只拒绝本拍误差增量；反算可以继续消除旧积分，i_frozen/i_blocked 仍报告误差积分策略，
 i_saturated 仍只报告本拍采用的误差积分候选钳位，不报告反算后的历史钳位。
@@ -327,7 +329,7 @@ if (result.error_ == ctl::pid::Error::none) {
 
 ## 状态与复位
 
-- PID 持有私有 `history_`，集中保存积分、上一误差、上一测量、D 滤波输出、上一输出及分离冻结记忆；`state_` / `status_` 为观测缓存，`input_fault_` 为故障锁存。Core 按历史构造本拍局部 LPF，不持有跨拍状态。
+- PID 持有私有 `history_`，集中保存积分、上一误差、上一测量、D 滤波输出、上一输出及分离冻结记忆；`state_` / `status_` 为观测缓存，`input_fault_` 为故障锁存。Core 不持有跨拍状态；D 滤波以历史中的滤波输出为状态，按 LPF 契约的同一公式计算，不构造 LPF 对象。
 - `reset()`：运行历史与观测缓存清零，故障由配置有效性重设；等价于相同配置的新对象；**不触碰**配置。
 - 注意：`reset()` 后测量历史为零，若首拍 measure 非 0，D 项会出现一拍脉冲
   （微分先行的正常语义；`set_integral` 只注入 I 项，不能消除该 D 脉冲；需要时初始化测量历史或使用外部微分端口）。
@@ -492,9 +494,12 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
   不可在线更改的非法配置需要重建对象。有效注入不会清除已置位的故障。
 - `set_integral` 先拒绝 NaN/Inf，再对有限值执行原有限幅；拒绝时连隐藏积分都保持。
   此入口仍仅注入积分，不刷新观测缓存；完整注入使用 `initialize`。
-- `calc` 在限幅/冻结/条件阻止之前校验已计算的中间量：误差与 P，内部差分与 D 系数/raw/滤波结果，
-  P+D，梯形误差和/积分增量/原始候选，条件积分基准，以及输出原始请求。
-  非有限候选即使本来会被限幅或丢弃，也拒绝整拍，不能靠钳位掩盖溢出。前馈输入及 P+D+FF 合成同样校验。
+- `calc` 保证任何非有限中间量都使本拍以 numerical_failure 失败，并且在限幅、比较或选择可能掩盖它之前。
+  中间量不逐个检查：输入与历史有限，非有限值只能来自溢出或 0·inf，并沿后续加法保持非有限，在以下检查点被拒绝——
+  积分原始候选（覆盖误差、梯形误差和与积分增量，先于钳位、分离阈值比较和条件选择）、条件积分基准、
+  输出原始请求（覆盖 P、D 的差分/系数/滤波结果、前馈及其合成）、反算相加结果和跟踪配平值。
+  非有限候选即使本来会被限幅或丢弃，也拒绝整拍，不能靠钳位掩盖溢出。前馈输入仍在入口校验。
+  每处省略的论证写在相应代码旁；错误码、失败不提交状态与诊断清空规则不因检查合并而改变。
 - D 滤波只推进副本；任何拒绝均返回有限的上一拍输出，只置粘滞故障，全部数值、隐藏历史和瞬态状态不变。
   合法输入恢复后可继续；若既有合法历史仍导致溢出，可通过完整初始化或 reset 修复运行历史。
 - `reset` 清运行历史与瞬态状态，然后按配置有效性设置故障：有效配置清故障，非法配置仍置位。
@@ -536,6 +541,8 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 数值保护已覆盖配置、注入及内部运算；下游仍负责故障后的执行器处置与物理边界验收。
 
+Core 是前提由调用方保证的轻量层：配置已校验、历史有限且在范围内、输入有限、dt 已按周期策略处理。它供自行承担这些边界检查的使用者，每次调用现算 dt 系数、不缓存；它仍执行「完整数值异常保护」中的数值检查并报告失败，但不检查上述前提，违反前提时的结果不受本契约约束。需要配置、输入、周期检查和故障锁存时使用 PID。
+
 维护与候选事项见 [开放问题](../../shared/OPEN_GAPS.md)；它们不改变本页已定义的能力。
 
 | 编号 | 缺口 | 影响 |
@@ -547,6 +554,7 @@ oracle 按本节独立实现拒绝策略，正常数值轨迹继续由既有黄�
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | PID 缓存与 dt 相关的系数，dt 不变时不做除法；非有限检查合并到不会被掩盖的检查点；D 滤波不再构造局部 LPF；以上结果、错误码与诊断语义均逐位不变 |
 | 1.0.0 | 新增只含运行状态的 Checkpoint 与 checkpoint()/rollback()，供同一实例的每拍事务回滚，不复制、不校验配置；Snapshot 与 restore 不变 |
 | 1.0.0 | 单拍算法收为内部 detail::step，PID 原地写历史与观测，不再每拍构造并拷贝 Candidate；Core::calc 签名与全部结果、错误、诊断语义不变 |
 | 1.0.0 | 配置校验改为在构造、set_gains、restore 时计算并保存，求解不再逐次校验整份配置；错误分类、优先级和修复方式不变 |

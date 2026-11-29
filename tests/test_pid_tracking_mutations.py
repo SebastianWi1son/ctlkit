@@ -5,7 +5,7 @@ I='pid/core/terms/integral.hpp'; K='pid/solver/check/input.hpp'
 P='pid/core/pid.cpp'; S='pid/solver/pid_solver.cpp'
 MUTATIONS=[
 ('tracking mode ignored',P,'if (input.tracking_) {','if (false) {'),
-('tracking output not sampled',K,'input.tracking_output_ = ports->tracking_output_;','input.tracking_output_ = 0.0f;'),
+('tracking output not sampled',K,'ports->tracking_ ? ports->tracking_output_ : 0.0f','ports->tracking_ ? 0.0f : 0.0f'),
 ('nonfinite tracking not rejected',K,'input.tracking_ && !std::isfinite(input.tracking_output_)','false'),
 ('tracking balance reversed',I,'input.tracking_output_ - non_integral','input.tracking_output_ + non_integral'),
 ('tracking integral limit omitted',I,'detail::clamp_value(candidate, configuration.limits_.i_range_) != candidate','false'),

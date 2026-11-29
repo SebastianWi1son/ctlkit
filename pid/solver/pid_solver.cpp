@@ -54,10 +54,12 @@ Result PID::solve_tick(float command, float measure, float dt, const Ports *port
     const auto period = check::resolve_period(input.dt_, period_policy_);
     if (period.error_ != Error::none) { return reject_tick(period.error_); }
     input.dt_ = period.dt_;
+    // Divisions only when dt differs from the cached one; set_gains and restore clear the cache.
+    if (coefficients_.dt_ != input.dt_) { detail::prepare(coefficients_, configuration_, input.dt_); }
 
     // 内核只在全部检查通过后才原地写历史与观测，失败拍两者保持不变，不再经过候选副本。
     StepStatus step_status;
-    const auto error_step = detail::step(configuration_, history_, input, history_, state_,
+    const auto error_step = detail::step(configuration_, coefficients_, history_, input, history_, state_,
                                          step_status, diagnostics);
     if (error_step != CoreError::none && diagnostics != nullptr) { *diagnostics = {}; }
     if (error_step == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
@@ -105,6 +107,7 @@ void PID::set_gains(const Gains &gains) {
 
     configuration_.gains_ = gains;
     configuration_error_ = check_configuration(configuration_, period_policy_);
+    coefficients_ = {};
 }
 
 bool PID::initialize(const InitialState &initial) {
@@ -148,6 +151,7 @@ bool PID::restore(const Snapshot &snapshot) {
     }
     configuration_ = snapshot.configuration_;
     configuration_error_ = check_configuration(configuration_, period_policy_);
+    coefficients_ = {};
     history_ = snapshot.history_;
     state_ = snapshot.state_;
     status_ = snapshot.status_;

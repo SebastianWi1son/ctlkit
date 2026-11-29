@@ -12,7 +12,8 @@ namespace {
 
 bool calc_output(const Config &configuration, float output_requested, float &output,
                  bool &saturated, Diagnostics *diagnostics) {
-    // Validate before clamping: saturation must not hide overflow.
+    // Validate before clamping: saturation must not hide overflow. On the normal path this is also
+    // the check for a non-finite derivative or P+D+FF sum (see detail::step).
     if (!std::isfinite(output_requested)) { return false; }
     output = detail::clamp_value(output_requested, configuration.limits_.out_range_);
     saturated = output != output_requested;
@@ -25,25 +26,38 @@ bool calc_output(const Config &configuration, float output_requested, float &out
 
 }  // namespace
 
-CoreError detail::step(const Config &configuration, const History &previous,
-                       const StepInput &input, History &history_next, State &observation,
-                       StepStatus &status, Diagnostics *diagnostics) {
+void detail::prepare(Coefficients &coefficients, const Config &configuration, float dt) {
+    const auto &gains = configuration.gains_;
+    const auto &tunings = configuration.tunings_;
+    coefficients.dt_ = dt;
+    coefficients.integral_ = gains.ki_ * dt * 0.5f;
+    coefficients.derivative_ = -gains.kd_ * (1.0f / dt);
+    coefficients.filter_alpha_ = dt / (tunings.d_filter_Tf_ + dt);
+    coefficients.filter_keep_ = 1.0f - coefficients.filter_alpha_;
+    // Only the back-calculation path reads this factor, and only when Tt > 0.
+    coefficients.back_calculation_ = tunings.back_calculation_Tt_ > 0.0f
+        ? dt / (tunings.back_calculation_Tt_ + dt) : 0.0f;
+}
+
+CoreError detail::step(const Config &configuration, const Coefficients &coefficients,
+                       const History &previous, const StepInput &input,
+                       History &history_next, State &observation, StepStatus &status,
+                       Diagnostics *diagnostics) {
     const auto &gains = configuration.gains_;
 
+    // No term is checked where it is formed. Inputs and history are finite, so a non-finite value
+    // here comes from an overflow (or 0 * inf) and stays non-finite through every later sum:
+    //  - error reaches the integral request (error sum, checked before the separation threshold
+    //    comparison, the clamp and the integral selection); on the tracking path it reaches the
+    //    balance through P, because kp * error is non-finite too (kp finite, 0 * inf is NaN);
+    //  - P, D and feedforward reach the tracking balance, the conditional baseline and the output
+    //    request, each checked before any clamp, comparison or selection could hide them.
+    // A step succeeds only when those checks pass, which makes every committed value finite.
     const float error = input.command_ - input.measure_;
     const float term_proportional = gains.kp_ * error;
-    if (!std::isfinite(error) || !std::isfinite(term_proportional)) { return CoreError::numerical_failure; }
-
-    float term_derivative;
-    if (!detail::calc_derivative(configuration, previous, input, term_derivative)) { return CoreError::numerical_failure; }
-    const float term_pd = term_proportional + term_derivative;
-    if (!std::isfinite(term_pd)) { return CoreError::numerical_failure; }
-
-    float non_integral = term_pd;
-    if (input.feedforward_ != 0.0f) {
-        non_integral += input.feedforward_;
-        if (!std::isfinite(non_integral)) { return CoreError::numerical_failure; }
-    }
+    const float term_derivative = detail::calc_derivative(configuration, coefficients, previous, input);
+    float non_integral = term_proportional + term_derivative;
+    if (input.feedforward_ != 0.0f) { non_integral += input.feedforward_; }
 
     detail::IntegralResult integral;
     float output;
@@ -57,14 +71,14 @@ CoreError detail::step(const Config &configuration, const History &previous,
         integral.is_frozen_ = previous.integral_frozen_;
         if (diagnostics != nullptr) { diagnostics->integral_feedback_ = 0.0f; }
     } else {
-        if (!detail::calc_integral(configuration, previous, input, error, non_integral, integral)) {
+        if (!detail::calc_integral(configuration, coefficients, previous, input, error, non_integral, integral)) {
             return CoreError::numerical_failure;
         }
         const float output_requested = non_integral + integral.value_;
         if (!calc_output(configuration, output_requested, output, out_saturated, diagnostics)) {
             return CoreError::numerical_failure;
         }
-        if (!detail::calc_integral_feedback(configuration, input, output_requested,
+        if (!detail::calc_integral_feedback(configuration, coefficients, output_requested,
                                            output, integral.value_, integral_next, diagnostics)) {
             return CoreError::numerical_failure;
         }
@@ -88,8 +102,11 @@ CoreError detail::step(const Config &configuration, const History &previous,
 }
 
 Candidate Core::calc(const Config &configuration, const History &previous, const StepInput &input) {
+    // No persistent state: the dt-dependent factors are computed for this call only.
+    detail::Coefficients coefficients;
+    detail::prepare(coefficients, configuration, input.dt_);
     Candidate candidate;
-    candidate.error_ = detail::step(configuration, previous, input, candidate.history_,
+    candidate.error_ = detail::step(configuration, coefficients, previous, input, candidate.history_,
                                     candidate.observation_, candidate.status_, nullptr);
     return candidate;
 }
@@ -97,8 +114,10 @@ Candidate Core::calc(const Config &configuration, const History &previous, const
 Candidate Core::calc_with_diagnostics(const Config &configuration, const History &previous,
                                       const StepInput &input, Diagnostics &diagnostics) {
     diagnostics = {};
+    detail::Coefficients coefficients;
+    detail::prepare(coefficients, configuration, input.dt_);
     Candidate candidate;
-    candidate.error_ = detail::step(configuration, previous, input, candidate.history_,
+    candidate.error_ = detail::step(configuration, coefficients, previous, input, candidate.history_,
                                     candidate.observation_, candidate.status_, &diagnostics);
     // A failed step may have written some fields; deliver the empty value instead.
     if (candidate.error_ != CoreError::none) { diagnostics = {}; }

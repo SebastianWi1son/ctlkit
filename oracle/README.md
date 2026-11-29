@@ -320,6 +320,8 @@ test_smoke_mutations 编译 10 个单处缺陷，验证积分系数、微分符�
 set_gains 或 restore 不刷新、set_gains 只按增益刷新、求解忽略缓存和观测入口失真七类缺陷，要求编译成功后被拒绝。
 2026-11-28：单拍算法收为内部 `detail::step`，PID 原地写历史与观测。数值保护变异的提交原子性缺陷改为注入内核：积分失败分支写入滤波、误差、测量历史或观测，以及在后续检查前写滤波历史；`pid_diagnostics_test` 用同一份快照黄金行驱动 `Core::calc_with_diagnostics`，候选与诊断按 CSV 逐位核对，并用场景 6 的推导构造 Core 后段失败，覆盖 Core 不传诊断、失败不清空和 PID 不传诊断等缺陷。
 2026-11-28：状态检查点按 oracle 第 ⑤ 级性质验证。`tests/pid_checkpoint_test.cpp` 以同配置、未执行被回滚调用的双胞胎实例为期望，覆盖故障锁存两个方向、其间接受增益与修复配置、reset/initialize/拒绝拍，回滚后及后续固定输入下逐位比较全部可观测状态；`tests/test_pid_checkpoint_mutations.py` 注入检查点或回滚漏掉任一部分、回滚重算故障共 9 类缺陷。
+2026-11-28：dt 系数缓存与检查合并。`tests/pid_coefficient_test.cpp` 有两类依据：其一按本契约「每拍计算」「反算抗饱和」与 LPF 契约的公式和书写顺序独立建模，用非二进制分数的参数和来回切换的 dt 逐拍链式计算，逐位比较 P、D、I、输出与下一拍积分（测试目标同样加 `-ffp-contract=off`，两侧执行相同的 binary32 运算序列，故容差为零）；其二为第 ⑤ 级性质：每拍之前用缓存实例的快照恢复一个无缓存的新实例，二者结果与状态逐位相同，覆盖 dt 切换、其间 set_gains 与 restore 换增益。`tests/test_pid_coefficient_mutations.py` 注入 set_gains/restore 不清缓存、缓存键错误、各系数及滤波/积分增量改变结合顺序、反算系数缺失共 10 类缺陷；`ki·dt·0.5` 内部的任何重排都是等价变异（乘 0.5 精确），不列入。检查合并后，原针对逐个中间量的变异改为注入到对应表达式（钳位掩盖溢出、删除保留的检查点），已有数值保护用例全部仍能抓住；反算“关闭时仍运行”在系数缓存下成为等价变异（Tt≤0 时系数为零），改为“启用时系数缺失”。
+独立 oracle 证据：`gen_golden.py` 新增 `pid_cache_dt_switch`（dt 来回切换）、`pid_cache_retune`（dt 不变时第 12 拍前在线改增益）与 `pid_cache_retune_dt_switch`，滤波与反算同时启用并出现饱和；refctl 逐拍现算、没有缓存，容差按既有 `pid` 场景由 float32/float64 偏差推导。`pid` 场景新增可选参数 `retune_step`/`retune_kp`/`retune_ki`/`retune_kd`，读取器要求四者齐全且拍号为 1 到行数减 1 的整数，坏参数由 `test_golden_cli.py` 验证失败；黄金变异“改增益不清系数缓存”使 `pid_cache_retune` 超差。restore 换配置不进黄金向量：refctl 模拟它等于重写 restore，不再独立，由无缓存双胞胎性质覆盖。
 
 
 ### 梯形在线 Solver

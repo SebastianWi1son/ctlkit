@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pid/core/contracts/step.hpp"
+#include "pid/core/kernel.hpp"
 #include "pid/solver/contracts/checkpoint.hpp"
 #include "pid/solver/contracts/input.hpp"
 #include "pid/solver/contracts/period.hpp"
@@ -50,6 +51,8 @@ private:
     Config configuration_;
     PeriodPolicy period_policy_;
     Error configuration_error_ = Error::none;
+    // dt-dependent factors for configuration_; cleared whenever the configuration changes.
+    detail::Coefficients coefficients_;
     History history_;
     State state_;
     Status status_;

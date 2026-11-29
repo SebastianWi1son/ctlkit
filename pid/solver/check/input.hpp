@@ -11,22 +11,17 @@ namespace ctl::pid::check {
 
 [[nodiscard]] inline StepInput snapshot_input(float command, float measure, float dt,
                                              const Ports *ports) {
-    StepInput input;
-    input.command_ = command;
-    input.measure_ = measure;
-    input.dt_ = dt;
-
-    if (ports != nullptr) {
-        input.has_meas_dot_ = ports->meas_dot_ != nullptr;
-        if (input.has_meas_dot_) { input.meas_dot_ = *ports->meas_dot_; }
-        input.limit_pos_ = ports->limit_pos_;
-        input.limit_neg_ = ports->limit_neg_;
-        input.feedforward_ = ports->feedforward_;
-        input.tracking_ = ports->tracking_;
-        if (input.tracking_) { input.tracking_output_ = ports->tracking_output_; }
+    // Every field is written exactly once: zero-filling first and overwriting makes size-optimised
+    // builds call memset on every tick.
+    if (ports == nullptr) {
+        return {command, measure, dt, 0.0f, false, false, false, 0.0f, false, 0.0f};
     }
-
-    return input;
+    const bool has_meas_dot = ports->meas_dot_ != nullptr;
+    return {
+        command, measure, dt, has_meas_dot ? *ports->meas_dot_ : 0.0f, has_meas_dot,
+        ports->limit_pos_, ports->limit_neg_, ports->feedforward_, ports->tracking_,
+        ports->tracking_ ? ports->tracking_output_ : 0.0f
+    };
 }
 
 [[nodiscard]] inline Error validate_input(const StepInput &input) {

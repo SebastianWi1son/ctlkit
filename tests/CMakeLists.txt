@@ -160,6 +160,14 @@ add_executable(pid_checkpoint_test pid_checkpoint_test.cpp)
 target_link_libraries(pid_checkpoint_test PRIVATE ctlkit::pid)
 add_test(NAME pid_checkpoint COMMAND pid_checkpoint_test)
 
+add_executable(pid_coefficient_test pid_coefficient_test.cpp)
+target_link_libraries(pid_coefficient_test PRIVATE ctlkit::pid)
+# The spec-formula model must round each operation like the library (see pid/CMakeLists.txt).
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(pid_coefficient_test PRIVATE -ffp-contract=off)
+endif()
+add_test(NAME pid_coefficient COMMAND pid_coefficient_test)
+
 add_executable(pid_diagnostics_test pid_diagnostics_test.cpp)
 target_link_libraries(pid_diagnostics_test PRIVATE ctlkit::pid)
 add_test(NAME pid_diagnostics COMMAND pid_diagnostics_test ${CTLKIT_PID_SNAPSHOT_CSV})
