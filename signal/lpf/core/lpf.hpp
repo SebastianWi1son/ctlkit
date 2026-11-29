@@ -8,12 +8,31 @@
 
 namespace ctl::signal::lpf {
 
+namespace detail {
+
+// Internal, not part of the public contract. The two weights of one step depend only on Tf and
+// dt, so a caller that keeps them while dt stays the same gets the same bits as LPF::calc.
+struct Coefficients {
+    float alpha_ = 0.0f;  // dt / (Tf + dt)
+    float keep_ = 0.0f;   // 1 - alpha_
+};
+
+[[nodiscard]] inline Coefficients coefficients(float time_constant, float dt) {
+    const float alpha = dt / (time_constant + dt);
+    return {alpha, 1.0f - alpha};
+}
+
+[[nodiscard]] inline float step(const Coefficients &coefficients, float raw, float previous) {
+    return coefficients.alpha_ * raw + coefficients.keep_ * previous;
+}
+
+}  // namespace detail
+
 class LPF {
 public:
     LPF(float Tf) : Tf_(Tf), prev_(0.0f) {}
     float calc(float raw, float dt) {
-        float alpha = dt / (Tf_ + dt);
-        prev_ = alpha * raw + (1.0f - alpha) * prev_;
+        prev_ = detail::step(detail::coefficients(Tf_, dt), raw, prev_);
         return prev_;
     }
     void reset() { prev_ = 0.0f; }

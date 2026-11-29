@@ -1,6 +1,8 @@
 #include <planning/smooth_planner/solver/smooth_planner_solver.hpp>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -166,9 +168,123 @@ void properties() {
     expect(raw.get_max_rate() == 2 && raw.get_time_constant() == 1, "raw configuration getters");
 }
 
+std::uint32_t bits(float value) {
+    std::uint32_t word;
+    std::memcpy(&word, &value, sizeof(word));
+    return word;
+}
+
+bool same_bits(const State &a, const State &b) {
+    return bits(a.ramp_) == bits(b.ramp_) && bits(a.filter_first_) == bits(b.filter_first_)
+        && bits(a.filter_second_) == bits(b.filter_second_);
+}
+
+// Spec formulas from docs/public/spec/smooth_planner.md ("计算"), ramp.md and lpf.md, in the
+// documented operand order; each filter forms its own alpha as LPF::calc does. Built with
+// -ffp-contract=off, so every comparison below is bitwise. branches counts upper/lower/pass.
+float model_step(float rate, float time_constant, State &m, float cmd, float dt, int *branches = nullptr) {
+    const float step = rate * dt;
+    float out = cmd;
+    int branch = 2;
+    if (cmd > m.ramp_ + step) { out = m.ramp_ + step; branch = 0; }
+    else if (cmd < m.ramp_ - step) { out = m.ramp_ - step; branch = 1; }
+    if (branches) { ++branches[branch]; }
+    m.ramp_ = out;
+    const float alpha_first = dt / (time_constant + dt);
+    m.filter_first_ = alpha_first * out + (1.0f - alpha_first) * m.filter_first_;
+    const float alpha_second = dt / (time_constant + dt);
+    m.filter_second_ = alpha_second * m.filter_first_ + (1.0f - alpha_second) * m.filter_second_;
+    return m.filter_second_;
+}
+
+struct Step {
+    float cmd, dt;
+};
+
+// dt alternates, repeats and returns to earlier values, so kept factors are reused, replaced and
+// rebuilt. With Tf = 0.0057, rewriting either filter weight rounds differently at dt = 0.0013
+// and 0.0031 (checked in binary32). At rate 97 the commands hit both Ramp bounds and pass through.
+const Step steps[] = {
+    {0.25f, 0.0013f}, {1.3f, 0.0013f}, {1.3f, 0.0007f}, {-0.9f, 0.0007f}, {-0.9f, 0.0013f},
+    {-0.8f, 0.0031f}, {2.7f, 0.0013f}, {0.3f, 0.0031f}, {0.3f, 0.0031f},
+};
+
+void coefficients() {
+    using Float = std::numeric_limits<float>;
+    const float nan = Float::quiet_NaN(), infinity = Float::infinity(), maximum = Float::max();
+    const State seed{0.2f, 0.1f, 0.0f};
+    for (float time_constant : {0.0057f, 0.0041f, 0.0f}) {
+        const float rate = 97.0f;
+        SmoothSolver cached(rate, time_constant);
+        expect(cached.set_state(seed) == SignalError::none, "coefficient seed");
+        State model = seed;
+        int branches[3] = {0, 0, 0};
+        for (const auto &step : steps) {
+            // A fresh solver holds no factors; seeded with the same state it must give the same bits.
+            SmoothSolver fresh(rate, time_constant);
+            expect(fresh.set_state(cached.get_state()) == SignalError::none, "twin seed");
+            const auto result = cached.solve(step.cmd, step.dt);
+            const auto twin = fresh.solve(step.cmd, step.dt);
+            const float expected = model_step(rate, time_constant, model, step.cmd, step.dt, branches);
+            expect(result.error_ == SignalError::none && bits(result.value_) == bits(expected)
+                && same_bits(cached.get_state(), model), "kept factors follow the spec formulas");
+            expect(twin.error_ == SignalError::none && bits(twin.value_) == bits(result.value_)
+                && same_bits(fresh.get_state(), cached.get_state()), "kept factors equal fresh factors");
+        }
+        expect(branches[0] && branches[1] && branches[2], "steps cover both bounds and pass-through");
+    }
+
+    // Tf + dt overflows only for Tf = dt = maximum. The rejected dt must not be remembered as
+    // prepared: the same dt again must fail again, and the earlier dt must still work.
+    SmoothSolver large(1, maximum);
+    expect(large.solve(1, 1).error_ == SignalError::none, "large configuration accepts dt 1");
+    const State saved = large.get_state();
+    for (int repeat = 0; repeat != 2; ++repeat) {
+        expect(large.solve(1, maximum).error_ == SignalError::numerical_failure
+            && same_bits(large.get_state(), saved), "repeated overflowing dt rejected again");
+    }
+    State model = saved;
+    const float expected = model_step(1, maximum, model, 1, 1);
+    const auto resumed = large.solve(1, 1);
+    expect(resumed.error_ == SignalError::none && bits(resumed.value_) == bits(expected)
+        && same_bits(large.get_state(), model), "earlier dt resumes");
+
+    // Error twin: the solver reports what the standalone complete check reports for the same
+    // configuration, command, snapshot and dt; on success it gives the spec formulas' bits,
+    // otherwise NaN and no state change. The grid reaches both overflowing Ramp bounds and the
+    // overflowing filter denominator; dt = maximum appears twice in a row to repeat a rejected dt.
+    const State states[] = {{0, 0, 0}, {maximum, 0, 0}, {-maximum, 0, 0}, {1, -maximum, maximum}};
+    for (float rate : {0.0f, 97.0f, maximum}) {
+        for (float time_constant : {0.0f, 0.0057f, maximum}) {
+            SmoothSolver planner(rate, time_constant);
+            for (const auto &state : states) {
+                for (float cmd : {0.0f, 1.5f, -maximum, maximum, nan, infinity}) {
+                    for (float dt : {0.0013f, maximum, maximum, 1.0f, Float::denorm_min(), 0.0f, -1.0f, nan, infinity}) {
+                        expect(planner.set_state(state) == SignalError::none, "grid seed");
+                        const auto error = check::validate_step(rate, time_constant, cmd, dt, state);
+                        const auto result = planner.solve(cmd, dt);
+                        expect(result.error_ == error, "solver error equals standalone check");
+                        if (error == SignalError::none) {
+                            State grid_model = state;
+                            const float value = model_step(rate, time_constant, grid_model, cmd, dt);
+                            expect(bits(result.value_) == bits(value) && same_bits(planner.get_state(), grid_model),
+                                   "accepted grid step follows the spec formulas");
+                        } else {
+                            expect(std::isnan(result.value_) && same_bits(planner.get_state(), state),
+                                   "rejected grid step keeps state");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    std::puts("kept factors and error twin completed");
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) { return 2; }
     golden(argv[1]);
     properties();
+    coefficients();
     return failures ? 1 : 0;
 }

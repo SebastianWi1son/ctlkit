@@ -92,12 +92,13 @@ public:
 - check/configuration.hpp 的 validate_configuration 组合 Ramp 与 LPF 的完整配置规则；速率和时间常数均须有限且非负。Solver 构造时缓存其错误，不替换非法配置，reset 不清除配置错误。
 - check/step.hpp 的 validate_step(rate_max, time_constant, value_command, dt, state_previous) 可独立调用，按配置 → 外部输入 → 全部既有状态 → dt → 运算安全的顺序检查；dt 必须有限且严格为正。
 - 单步检查复用 Ramp/LPF 的受检条件，并用原语在局部快照上计算 Ramp 与第一滤波的实际输出，作为下一层的检查输入；不要求调用方提供候选值，不改变输入快照。中间量保护及零配置语义遵循各原语契约。
-- solve 读取真实快照并完成单步检查，随后推进整个 SmoothPlanner 副本，验证实际输出与全部候选状态有限；成功才统一提交。失败返回对应 SignalError，value_ 为 NaN，三层运行状态全部保持。
+- solve 按 check::validate_step 的顺序与错误类别给出结果，但每一级只算一次：不再逐拍检查配置；三层状态只可能经构造、reset、set_state 与成功的 solve 写入有限值，因此不逐拍检查。Ramp 跨度 `max_rate·dt` 与两级共用的一组 LPF 权重只在 dt 与上次接受的不同时重算，运算顺序与原语相同，结果与 SmoothPlanner::calc 逐位相同；`Tf + dt` 溢出在准备时拒绝，被拒绝的 dt 不会留下已准备的标记。
+- 每拍在真实快照上依次计算 Ramp 与两级 LPF：Ramp 用到的上界（及未越上界时的下界）先检查有限，第二级输出最后检查有限（第一级的非有限值必然传到第二级）；全部通过才一次写回三层状态。失败返回对应 SignalError，value_ 为 NaN，三层运行状态全部保持。
 - 两种 set_state 都先拒绝配置错误，再检查所有待注入值有限；任何失败返回错误并保持全部状态，成功返回 none。reset 清零全部状态，get_state 返回实际快照。
 - solver/contracts/result.hpp 的 Result 包含 value_ 和 error_；默认 NaN 与 numerical_failure，仅 none 表示有效输出。
 
 原有 checks.hpp 与 StageValues 接口继续保留上述独立组合检查语义，Solver 使用新增的完整检查与真实 State 快照。
-受检输出复用已提交的 planner_step.csv 与原容差；状态复制、拒绝拍、恢复、零配置和短路边界性质见 tests/smooth_solver_test.cpp，变异验证见 tests/test_smooth_solver_mutations.py。
+受检输出复用已提交的 planner_step.csv 与原容差；状态复制、拒绝拍、恢复、零配置和短路边界性质，按本节与 Ramp/LPF 公式逐位比对、无缓存孪生实例比对，以及与 check::validate_step 的错误类别逐格比对见 tests/smooth_solver_test.cpp，变异与输出保护验证见 tests/test_smooth_solver_mutations.py。
 
 ## 变更历史
 

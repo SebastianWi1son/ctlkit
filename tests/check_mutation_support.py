@@ -64,3 +64,43 @@ def verify_suite(name, sources, tests, headers, mutations, guards, diagnostic, a
                 if result.returncode == 0 or diagnostic not in result.stderr:
                     raise RuntimeError(f'{source}: {mode} not explicitly rejected\n{result.stderr}')
         print(f'{len(mutations)} compiled defects detected; headers and math guards passed', flush=True)
+
+
+def verify_guard_faults(cxx, name, fixture, faults):
+    """Prove output guards that no finite input reaches.
+
+    Each fault is (label, {header: (anchor, replacement)}, guard_header, (guard, disabled)). The
+    prescribed fault is shadowed at the header's real include path; the fixture must see it
+    rejected, and again with the guard rewritten to disabled it must see the defect (exit 1).
+    """
+    with tempfile.TemporaryDirectory(prefix=f'ctlkit_{name}_faults_') as temporary:
+        directory = Path(temporary)
+        for label, shadows, guard_header, (guard, disabled) in faults:
+            texts = {header: (ROOT / header).read_text() for header in {*shadows, guard_header}}
+            for header, (anchor, _) in shadows.items():
+                if texts[header].count(anchor) != 1:
+                    raise RuntimeError(f'{label}: stale fault anchor in {header}')
+            if texts[guard_header].count(guard) != 1:
+                raise RuntimeError(f'{label}: stale guard anchor')
+            for broken in (False, True):
+                for header, text in texts.items():
+                    if header in shadows:
+                        anchor, replacement = shadows[header]
+                        text = '#include <limits>\n' + text.replace(anchor, replacement)
+                    if broken and header == guard_header:
+                        text = text.replace(guard, disabled)
+                    shadow = directory / header
+                    shadow.parent.mkdir(parents=True, exist_ok=True)
+                    shadow.write_text(text)
+                executable = directory / 'probe'
+                compiled = subprocess.run([cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-I', str(directory), '-I', str(ROOT), str(ROOT / fixture), '-o', str(executable)],
+                    capture_output=True, text=True)
+                if compiled.returncode:
+                    raise RuntimeError(f'{label}: compile failure is not detection\n{compiled.stderr}')
+                result = subprocess.run([executable], capture_output=True, text=True)
+                if result.returncode != (1 if broken else 0):
+                    raise RuntimeError(f'{label}: unexpected exit {result.returncode}\n{result.stdout}{result.stderr}')
+            for header in texts:
+                (directory / header).unlink()
+            print(f'{label}: prescribed fault rejected; guard defect detected', flush=True)

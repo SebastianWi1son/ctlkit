@@ -16,7 +16,7 @@ MUTATIONS = [
     ('integral clamp', INTEGRAL, 'const float integral_limited = detail::clamp_value(integral_requested, limits.i_range_);', 'const float integral_limited = integral_requested;'),
     ('dt substitution', PERIOD, 'return {policy.dt_fallback_, Error::none, true};', 'return {2.0f * policy.dt_fallback_, Error::none, true};'),
     ('measurement history', CORE, 'error, input.measure_, term_derivative', 'error, 0.0f, term_derivative'),
-    ('LPF coefficient', LPF, 'dt / (Tf_ + dt)', 'dt / (Tf_ + 2.0f * dt)'),
+    ('LPF coefficient', LPF, 'dt / (time_constant + dt)', 'dt / (time_constant + 2.0f * dt)'),
     ('Ramp upper', RAMP, 'out = prev_ + step;', 'out = prev_ - step;'),
     ('soft deadzone gain', DEADZONE, 'abs_error / range_', 'abs_error / (2.0f * range_)'),
     ('planner uniform injection', SMOOTH, 'f1_.set_state(x);', 'f1_.set_state(0.0f);'),
