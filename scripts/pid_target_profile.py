@@ -132,17 +132,34 @@ def demangle_all(toolchain, names):
 
 
 def short_name(demangled):
-    """去掉 ctl:: 前缀、匿名命名空间和参数表，保留模板实参。"""
+    """去掉 ctl:: 前缀、匿名命名空间、参数表和函数模板的返回类型，保留模板实参。"""
     name = demangled.replace("(anonymous namespace)::", "").replace("ctl::pid::", "").replace("ctl::", "")
     depth = 0
+    start = 0
     for index, char in enumerate(name):
         if char == "<":
             depth += 1
         elif char == ">":
             depth -= 1
+        elif char == " " and depth == 0:
+            start = index + 1  # 函数模板的反修饰名以返回类型开头，例如 "void detail::prepare<...>"。
         elif char == "(" and depth == 0:
-            return name[:index]
-    return name
+            return name[start:index]
+    return name[start:]
+
+
+def base_name(name):
+    """去掉模板实参，用于按函数名匹配 detail::prepare、detail::step 等模板实例。"""
+    depth = 0
+    kept = []
+    for char in name:
+        if char == "<":
+            depth += 1
+        elif char == ">":
+            depth -= 1
+        elif depth == 0:
+            kept.append(char)
+    return "".join(kept)
 
 
 def reachable(functions, entry):
@@ -176,9 +193,9 @@ def profile_level(toolchain, level, workdir):
             raise SystemExit(f"{level}: 入口 {prefix} 命中 {len(matches)} 个函数，需要恰好一个")
         seen, external = reachable(functions, matches[0])
         mnemonics = [m for name in seen for m in functions[name]["mnemonics"]]
-        steady = [m for name in seen if short_name(demangled[name]) != PREPARE
+        steady = [m for name in seen if base_name(short_name(demangled[name])) != PREPARE
                   for m in functions[name]["mnemonics"]]
-        kernel = [name for name in seen if short_name(demangled[name]) == KERNEL]
+        kernel = [name for name in seen if base_name(short_name(demangled[name])) == KERNEL]
         rows.append({
             "label": label,
             "functions": [short_name(demangled[name]) for name in seen],

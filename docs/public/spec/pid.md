@@ -55,7 +55,7 @@ Candidate::error_ 为 CoreError::none 时，history_/observation_/status_ 才可
 solver/contracts 的 input.hpp 保存 Ports 与 InitialState，period.hpp 保存 PeriodPolicy 与 PeriodAction，result.hpp 保存公开 Status 与 Result，snapshot.hpp 保存完整 Snapshot，checkpoint.hpp 保存只含运行状态的 Checkpoint，error.hpp 保存对外 Error；PID 将 CoreError 的两种失败分别映射为同名 Error，Core 不包含 solver 的契约头。
 Core 处理 P/I/D、前馈、积分策略、限幅及紧邻运算的数值检查；PID 负责配置/输入检查、dt 策略、故障锁存与本拍结果的提交。
 Candidate 使用 StepStatus，不含 dt_rejected_；PID 合并算法标志与本拍 dt 判断，保持既有 Status 字段及顺序。Core 不处理周期替换或粘滞故障。
-单拍算法只有一份：内部头 core/kernel.hpp 声明的 detail::step（实现在 core/pid.cpp，不属于公开契约），Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。与 dt 相关的系数（ki·dt·0.5、-kd·(1/dt)、滤波系数 dt/(Tf+dt) 及其补 1-α、Tt>0 时的反算系数 dt/(Tt+dt)）由 detail::prepare 计算，运算顺序与「每拍计算」「反算抗饱和」中的公式相同，所以缓存与现算逐位一致。PID 持有这组系数，只在本拍处理后的 dt 与缓存的 dt 不等时重算，稳态（dt 不变）路径没有除法；配置变化时清空，规则见「配置」。Core::calc 每次调用现算系数，内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用 core/pid.cpp 匿名 namespace 的 calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。数值检查的位置与论证见「完整数值异常保护」，失败不提交运行状态。
+单拍算法只有一份：函数模板 detail::step，由内部头 core/kernel.hpp 声明、core/kernel_impl.hpp 定义，不属于公开契约；Core::calc、Core::calc_with_diagnostics 与 PID 都调用它。模板参数是编译期功能集，关掉的功能连同它的分支和运算在编译期删除；被删掉的项以 +0.0f 参与原来的加法，所以带符号零与全功能实例相同。功能集只由库定义，目前只有全部开启的 detail::FullFeatures，在 core/pid.cpp 显式实例化一次，行为与模板化之前逐位相同。core/kernel_impl.hpp 只由库自己的实现文件包含，因此每个实例都按库的 [浮点收缩政策](README.md#浮点收缩政策) 编译。detail::step 把下一拍历史、观测和算法标志写入调用方给出的对象；只有全部检查通过后才写历史与观测，且此前已读完上一拍历史，所以 PID 直接传入自己的 history_ 与 state_，不再每拍构造候选再拷贝，失败拍二者保持不变。与 dt 相关的系数（ki·dt·0.5、-kd·(1/dt)、滤波系数 dt/(Tf+dt) 及其补 1-α、Tt>0 时的反算系数 dt/(Tt+dt)）由 detail::prepare 计算并按值返回，运算顺序与「每拍计算」「反算抗饱和」中的公式相同，所以缓存与现算逐位一致；它用 CTL_NOINLINE 保持为独立函数，使除法留在 dt 或配置变化时才走的路径上。PID 持有这组系数，只在本拍处理后的 dt 与缓存的 dt 不等时重算，稳态（dt 不变）路径没有除法；配置变化时清空，规则见「配置」。Core::calc 每次调用现算系数，内部构造 Candidate 交给 detail::step 填写，签名、函数取址兼容和无持久状态承诺不变。detail::step 的正常路径按固定顺序调用 core/terms 下 detail::calc_derivative、detail::calc_integral，再调用同在 core/kernel_impl.hpp 的 detail::calc_output；IntegralResult 与积分实现放在同一内部头，不属于公开契约。主流程形成 P+D+FF 基准、采用积分候选、合成请求并写出本拍结果；calc_output 只负责请求的幅值限制。跟踪路径在微分与非积分贡献之后调用 detail::calc_tracking_integral 配平；两条路径共用结果写出。数值检查的位置与论证见「完整数值异常保护」，失败不提交运行状态。
 
 新增交付方式由 tests/pid_solver_test.cpp 验证错误分类、保持上一输出、拒绝拍轨迹不变、经 set_gains 或 restore 的配置修复、增益变化不掩盖周期策略错误和故障锁存；验证依据见 [oracle 说明](../../../oracle/README.md)。
 
@@ -506,6 +506,7 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
   构造配置非法时尚无成功拍，保持输出 0；该值由初始状态定义，故障同时可见。
 - 有限越界 dt 按「周期策略」替换或拒绝；若替换后的运算失败，瞬态标志也不写回。
 - 编译 PID 时禁止 `-ffast-math` / `-ffinite-math-only`，编译期报错；这些假设会删除非有限检查，不能承诺本契约。
+  PID 内核还禁止 `-fno-signed-zeros`，编译期报错；它会删掉以 +0.0f 参与的加法，改变带符号零。
 
 性质回归见 `tests/pid_numeric_test.cpp`：配置各字段、非法注入、限幅前溢出、冻结/阻止候选溢出、隐藏历史保持与恢复。
 后段拒绝用例先形成饱和/分离/条件阻止及 dt 拒绝标志，再分别触发 P 或积分候选失败；
@@ -554,6 +555,7 @@ Core 是前提由调用方保证的轻量层：配置已校验、历史有限且
 
 | 版本 | 变更 |
 |---|---|
+| 1.0.0 | 单拍内核 detail::step 与 detail::prepare 改为按编译期功能集实例化的模板，目前只有全功能实例；PID 与 Core 的结果、错误码与诊断语义逐位不变 |
 | 1.0.0 | PID 缓存与 dt 相关的系数，dt 不变时不做除法；非有限检查合并到不会被掩盖的检查点；D 滤波不再构造局部 LPF；以上结果、错误码与诊断语义均逐位不变 |
 | 1.0.0 | 新增只含运行状态的 Checkpoint 与 checkpoint()/rollback()，供同一实例的每拍事务回滚，不复制、不校验配置；Snapshot 与 restore 不变 |
 | 1.0.0 | 单拍算法收为内部 detail::step，PID 原地写历史与观测，不再每拍构造并拷贝 Candidate；Core::calc 签名与全部结果、错误、诊断语义不变 |

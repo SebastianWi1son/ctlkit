@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Mutate actual PID units/headers; compilation failure is never detection."""
+import argparse
+import subprocess
+
 from check_mutation_support import ROOT, verify_suite
 
 CORE = 'pid/core/pid.cpp'
+KERNEL = 'pid/core/kernel_impl.hpp'
 DERIVATIVE = 'pid/core/terms/derivative.hpp'
 INTEGRAL = 'pid/core/terms/integral.hpp'
 SOLVER = 'pid/solver/pid_solver.cpp'
@@ -16,15 +20,15 @@ HEADERS = [
     TYPES, 'pid/core/pid.hpp', 'pid/solver/pid_solver.hpp',
     'pid/solver/contracts/error.hpp', 'pid/core/contracts/history.hpp',
     'pid/core/contracts/step.hpp', 'pid/solver/contracts/result.hpp',
-    'pid/solver/contracts/input.hpp', 'pid/core/kernel.hpp',
+    'pid/solver/contracts/input.hpp', 'pid/core/kernel.hpp', KERNEL,
     CONFIGURATION, INPUT, MATH, DERIVATIVE, INTEGRAL, PERIOD, PERIOD_TYPES,
 ]
-SOURCES = [CORE, SOLVER, CONFIGURATION, INPUT, MATH, TYPES, DERIVATIVE, INTEGRAL]
+SOURCES = [CORE, KERNEL, SOLVER, CONFIGURATION, INPUT, MATH, TYPES, DERIVATIVE, INTEGRAL]
 DIAGNOSTIC = 'ctlkit predicates require finite-value checks'
 REJECT = 'Result PID::reject_tick(Error error) {\n    input_fault_ = true;'
 CANDIDATE_REJECTION = 'if (error_step != CoreError::none) { return reject_tick(Error::numerical_failure); }'
 # The kernel writes history and observation in place; a write on the integral failure branch is a partial commit.
-KERNEL_REJECTION = 'non_integral, integral)) {\n            return CoreError::numerical_failure;'
+KERNEL_REJECTION = 'integral)) {\n                return CoreError::numerical_failure;'
 
 MUTATIONS = [
     ('constructor fault', SOLVER,
@@ -41,27 +45,27 @@ MUTATIONS = [
     ('gain group injection', SOLVER, 'if (!check::gains_valid(gains))', 'if (false)'),
     ('initialization configuration', SOLVER,
      'configuration_error() != Error::none || !finite', '!finite'),
-    ('P clamp masks overflow', CORE, 'gains.kp_ * error;',
+    ('P clamp masks overflow', KERNEL, 'gains.kp_ * error;',
      'detail::clamp_value(gains.kp_ * error, configuration.limits_.out_range_);'),
     ('D difference clamp', DERIVATIVE, '(input.measure_ - previous.measure_previous_)',
      '(input.measure_ - previous.measure_previous_ > 3.402823466e+38f ? 3.402823466e+38f'
      ' : input.measure_ - previous.measure_previous_ < -3.402823466e+38f ? -3.402823466e+38f'
      ' : input.measure_ - previous.measure_previous_)'),
-    ('D factor clamp', CORE, 'coefficients.derivative_ = -gains.kd_ * (1.0f / dt);',
+    ('D factor clamp', KERNEL, 'coefficients.derivative_ = -gains.kd_ * (1.0f / dt);',
      'coefficients.derivative_ = detail::clamp_value(-gains.kd_ * (1.0f / dt), LimitRange{true, -3.402823466e+38f, 3.402823466e+38f});'),
     ('D raw clamp', DERIVATIVE, 'coefficients.filter_alpha_ * raw_derivative',
      'coefficients.filter_alpha_ * (raw_derivative > 1.0f ? 1.0f : raw_derivative < -1.0f ? -1.0f : raw_derivative)'),
     ('integral candidates', INTEGRAL,
      'if (!std::isfinite(integral_requested)) { return false; }', 'if (false) { return false; }'),
     ('conditional baseline', INTEGRAL, 'if (!std::isfinite(base_output))', 'if (false)'),
-    ('P/D clamp masks overflow', CORE, 'term_proportional + term_derivative;',
+    ('P/D clamp masks overflow', KERNEL, 'term_proportional + term_derivative;',
      'detail::clamp_value(term_proportional + term_derivative, configuration.limits_.out_range_);'),
-    ('output request before clamp', CORE, 'if (!std::isfinite(output_requested))', 'if (false)'),
-    ('filter history partial write', CORE, KERNEL_REJECTION,
+    ('output request before clamp', KERNEL, 'if (!std::isfinite(output_requested))', 'if (false)'),
+    ('filter history partial write', KERNEL, KERNEL_REJECTION,
      KERNEL_REJECTION.replace('{\n', '{\n            history_next.output_derivative_ = term_derivative;\n')),
-    ('observation partial write', CORE, KERNEL_REJECTION,
+    ('observation partial write', KERNEL, KERNEL_REJECTION,
      KERNEL_REJECTION.replace('{\n', '{\n            observation.p_term_ = term_proportional;\n')),
-    ('history committed before checks', CORE,
+    ('history committed before checks', KERNEL,
      '    float non_integral = term_proportional + term_derivative;',
      '    history_next.output_derivative_ = term_derivative;\n    float non_integral = term_proportional + term_derivative;'),
     ('integral fault accepted', INTEGRAL,
@@ -91,11 +95,11 @@ MUTATIONS = [
      'detail::clamp_value(initial.output_, configuration_.limits_.out_range_)', 'initial.output_'),
     ('FF silently sanitized', INPUT, 'ports->limit_neg_, ports->feedforward_, ports->tracking_,',
      'ports->limit_neg_, std::isfinite(ports->feedforward_) ? ports->feedforward_ : 0.0f, ports->tracking_,'),
-    ('FF sum overflow hidden', CORE, 'non_integral += input.feedforward_;',
+    ('FF sum overflow hidden', KERNEL, 'non_integral += input.feedforward_;',
      'non_integral = detail::clamp_value(non_integral + input.feedforward_, configuration.limits_.out_range_);'),
     ('FF cache committed early', SOLVER,
      'if (error_input != Error::none)', 'state_.ff_term_ = input.feedforward_; if (error_input != Error::none)'),
-    ('FF observation omitted', CORE,
+    ('FF observation omitted', KERNEL,
      'error, term_proportional, term_derivative, integral.value_, output, input.feedforward_',
      'error, term_proportional, term_derivative, integral.value_, output, 0.0f'),
     ('FF initialize cache omitted', SOLVER,
@@ -108,7 +112,7 @@ for name, write in (
     ('error history', 'history_next.error_previous_ = error;'),
     ('measurement history', 'history_next.measure_previous_ = input.measure_;'),
 ):
-    MUTATIONS.append(('late ' + name + ' write', CORE, KERNEL_REJECTION,
+    MUTATIONS.append(('late ' + name + ' write', KERNEL, KERNEL_REJECTION,
         KERNEL_REJECTION.replace('{\n', '{\n            ' + write + '\n')))
 MUTATIONS.append(('late status write', SOLVER, CANDIDATE_REJECTION,
     'if (error_step != CoreError::none) { status_ = {}; return reject_tick(Error::numerical_failure); }'))
@@ -135,24 +139,24 @@ GOLDEN_MUTATIONS = [
     ('retune keeps cached factors', SOLVER,
      'configuration_.gains_ = gains;\n    configuration_error_ = check_configuration(configuration_, period_policy_);\n    coefficients_ = {};',
      'configuration_.gains_ = gains;\n    configuration_error_ = check_configuration(configuration_, period_policy_);'),
-    ('FF sum omitted', CORE, 'non_integral += input.feedforward_;', 'non_integral += 0.0f;'),
-    ('FF sign reversed', CORE, 'non_integral += input.feedforward_;', 'non_integral -= input.feedforward_;'),
-    ('FF missing from conditional baseline', CORE,
-     'calc_integral(configuration, coefficients, previous, input, error, non_integral, integral)',
-     'calc_integral(configuration, coefficients, previous, input, error, term_proportional + term_derivative, integral)'),
-    ('FF missing from total output', CORE,
+    ('FF sum omitted', KERNEL, 'non_integral += input.feedforward_;', 'non_integral += 0.0f;'),
+    ('FF sign reversed', KERNEL, 'non_integral += input.feedforward_;', 'non_integral -= input.feedforward_;'),
+    ('FF missing from conditional baseline', KERNEL,
+     'previous, input, error, non_integral,\n',
+     'previous, input, error, term_proportional + term_derivative,\n'),
+    ('FF missing from total output', KERNEL,
      'const float output_requested = non_integral + integral.value_;',
      'const float output_requested = (term_proportional + term_derivative) + integral.value_;'),
-    ('feedback clamped before FF', CORE, 'float non_integral = term_proportional + term_derivative;',
+    ('feedback clamped before FF', KERNEL, 'float non_integral = term_proportional + term_derivative;',
      'float non_integral = detail::clamp_value(term_proportional + term_derivative, configuration.limits_.out_range_);'),
     ('lower clamp omitted', MATH, 'if (value < range.lower_) { return range.lower_; }', ''),
     ('upper clamp omitted', MATH, 'if (value > range.upper_) { return range.upper_; }', ''),
     ('wrong integral interval', INTEGRAL,
-     'detail::clamp_value(integral_requested, limits.i_range_)',
-     'detail::clamp_value(integral_requested, limits.out_range_)'),
-    ('wrong output interval', CORE,
-     'detail::clamp_value(output_requested, configuration.limits_.out_range_)',
-     'detail::clamp_value(output_requested, configuration.limits_.i_range_)'),
+     'clamp_if<Features::integral_limit>(integral_requested, limits.i_range_)',
+     'clamp_if<Features::integral_limit>(integral_requested, limits.out_range_)'),
+    ('wrong output interval', KERNEL,
+     'clamp_if<Features::output_limit>(output_requested, configuration.limits_.out_range_)',
+     'clamp_if<Features::output_limit>(output_requested, configuration.limits_.i_range_)'),
     ('positive CI boundary strict', INTEGRAL, 'base_output >= limits.out_range_.upper_', 'base_output > limits.out_range_.upper_'),
     ('negative CI boundary strict', INTEGRAL, 'base_output <= limits.out_range_.lower_', 'base_output < limits.out_range_.lower_'),
     ('negative CI assumes symmetry', INTEGRAL, 'base_output <= limits.out_range_.lower_', 'base_output <= -limits.out_range_.upper_'),
@@ -177,13 +181,30 @@ PERIOD_MUTATIONS = [
     ('substitution not reported', SOLVER, 'period.substituted_, step_status.i_blocked_', 'false, step_status.i_blocked_'),
 ]
 
+SIGNED_ZEROS = 'ctlkit PID kernel requires signed zeros'
+
+
+def verify_signed_zero_guard():
+    """A disabled feature's term is added as +0.0f; -fno-signed-zeros would fold that away, so the kernel refuses it."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--cxx', default='g++')
+    cxx = parser.parse_known_args()[0].cxx
+    for unit in (CORE, SOLVER):
+        result = subprocess.run([cxx, '-std=c++17', '-fno-signed-zeros', '-fsyntax-only', '-I', str(ROOT),
+                                 str(ROOT / unit)], capture_output=True, text=True)
+        if result.returncode == 0 or SIGNED_ZEROS not in result.stderr:
+            raise RuntimeError(f'{unit}: -fno-signed-zeros not explicitly rejected\n{result.stderr}')
+    print('kernel signed-zero guard passed', flush=True)
+
+
 if __name__ == '__main__':
     # Validate every anchor before beginning the expensive compilation work.
     for name, path, before, _ in [*MUTATIONS, *GOLDEN_MUTATIONS, *PERIOD_MUTATIONS]:
         if (ROOT / path).read_text().count(before) != 1:
             raise RuntimeError('stale or ambiguous mutation anchor: ' + name)
+    verify_signed_zero_guard()
     verify_suite('pid_numeric', SOURCES, ['tests/pid_numeric_test.cpp'], HEADERS,
-                 MUTATIONS, [CORE, SOLVER, CONFIGURATION, INPUT, DERIVATIVE, INTEGRAL], DIAGNOSTIC)
+                 MUTATIONS, [CORE, KERNEL, SOLVER, CONFIGURATION, INPUT, DERIVATIVE, INTEGRAL], DIAGNOSTIC)
     verify_suite('pid_solver', SOURCES, ['tests/pid_solver_test.cpp'], [], [
         ('held output error lost', SOLVER, 'return {history_.output_previous_, error};',
          'return {history_.output_previous_, error == Error::none ? error : Error::none};'),

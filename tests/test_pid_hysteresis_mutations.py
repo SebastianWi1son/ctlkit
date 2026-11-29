@@ -6,6 +6,7 @@ H='pid/core/contracts/history.hpp'
 I='pid/core/terms/integral.hpp'
 K='pid/solver/check/configuration.hpp'
 P='pid/core/pid.cpp'
+E='pid/core/kernel_impl.hpp'
 S='pid/solver/pid_solver.cpp'
 MUTATIONS=[
 ('single keeps hysteresis',C,'return integral_separation(threshold, 0.0f).i_sep_hysteresis(false);',
@@ -30,8 +31,8 @@ MUTATIONS=[
 ('ignore switch',I,'tunings.i_sep_hysteresis_ && previous.integral_frozen_', 'previous.integral_frozen_'),
 ('exclude endpoint',I,'<= threshold','< threshold'),
 ('never reopen',I,'? tunings.thresh_i_resume_ : tunings.thresh_i_sep_', '? -1.0f : tunings.thresh_i_sep_'),
-('missing history write',P,'output, integral.is_frozen_', 'output, false'),
-('blocked means frozen',P,'output, integral.is_frozen_', 'output, integral.is_frozen_ || integral.is_blocked_'),
+('missing history write',E,'output, integral.is_frozen_', 'output, false'),
+('blocked means frozen',E,'output, integral.is_frozen_', 'output, integral.is_frozen_ || integral.is_blocked_'),
 ('equal thresholds valid',K,'tunings.thresh_i_resume_ < tunings.thresh_i_sep_', 'tunings.thresh_i_resume_ <= tunings.thresh_i_sep_'),
 ('negative resume valid',K,'|| tunings.thresh_i_resume_ < 0.0f', '|| false'),
 ('nonfinite resume valid',K,'!std::isfinite(tunings.thresh_i_resume_)', 'false'),
@@ -40,6 +41,6 @@ MUTATIONS=[
  'history_.integral_frozen_ = (input.command_ - input.measure_) > configuration_.tunings_.thresh_i_sep_;\n    StepStatus step_status;'),
 ]
 if __name__=='__main__':
-    verify_suite('pid_hysteresis',[C,H,I,K,P,S],
+    verify_suite('pid_hysteresis',[C,H,I,K,P,E,S],
                  ['tests/pid_hysteresis_test.cpp'],[],MUTATIONS,[],
                  'ctlkit predicates require finite-value checks')

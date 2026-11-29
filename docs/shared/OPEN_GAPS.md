@@ -11,6 +11,7 @@ generated: false
 2026-11-24 用户决定：依 KND TransferRobot 现场反馈解冻一项，在未发布的 1.0.0 内移除 PID 内置输出斜坡，迁移见 [PID 契约](../public/spec/pid.md#输出变化率整形迁移)；其余冻结约定不变。KND、lunokhod 与 cyclotron 仍有 max_rate_out 调用或校验，随 N9 下游更新一并迁移。该项已于 2026-11-24 验收并合入 develop/1.0.x，恢复冻结。
 2026-11-28 用户授权在 topic `refactor/1.0.x/pid-hot-path` 修改 PID 源码，去掉每拍构造并拷贝内核候选，新增只含运行状态的检查点（下游 cyclotron 板上测时反馈，对应其临时副本的 Checkpoint），并缓存 dt 系数、合并非有限检查（稳态路径无除法，结果逐位不变）；同一 topic 的配置校验缓存已按用户要求提交。代价变化见 [PID 目标平台代价画像](research/pid_target_cost.md)。版本归属、合入 develop/1.0.x 与恢复冻结仍待用户决定。
 2026-11-29 全库热路径审阅后，用户授权修改 LPF 与 SmoothPlanner：两个 Solver 不再先完整演算校验、再拷贝候选重算，改为每拍只算一次并按 dt 保存系数（错误类别与输出逐位不变）。Cortex-M4F 静态画像（同 PID 画像的编译选项）中，SmoothPlanner::solve 稳态每拍除法从 -Os 5 次 / -O2 2 次降到 0，-Os 可达代码从 7 个函数降到 1 个；LPF Solver 稳态除法从 -Os 2 次 / -O2 1 次降到 0。板上周期未实测；Ramp、Deadzone、梯形规划的同类问题（逐拍重复检查配置、先演算后重算）未改。
+2026-11-29 用户决定 PID 只提供库内固定的编译期功能预设（使用者不能自定义功能集，所有实例按库自身的浮点收缩政策编译），并授权第一步：单拍内核 detail::step 与 detail::prepare 改为按功能集实例化的模板，目前只有全功能实例，PID 与 Core 结果逐位不变，代价见 [PID 目标平台代价画像](research/pid_target_cost.md)。预设本身（PILimited、PLimitedFeedforward）、「模板化不做」旧结论的改写和版本归属随后续一步处理。
 
 ## 仍需处理或下游验收的事项
 

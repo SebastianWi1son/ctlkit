@@ -70,7 +70,7 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 ## 组织与声明约定
 
 PID 的两个真实入口为 pid/core/pid.hpp 与 pid/solver/pid_solver.hpp；旧 pid/pid.hpp 与 pid/pid_types.hpp 已按用户要求移除，调用方直接包含实际入口或所属契约头。
-Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留匿名 namespace 中的 calc_step 主流程及 calc_output；Core 两种入口共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
+Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。单拍主流程是 core/kernel.hpp 声明、core/kernel_impl.hpp 定义的 detail::step 模板，输出限制 detail::calc_output 与它同在 kernel_impl.hpp；core/pid.cpp 保存 Core 的两种入口和全功能实例，Core 两种入口与 PID 共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
 PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提交完整候选、保持拒绝拍状态并管理生命周期；calc 与 solve 的交付区别见 [PID 契约](pid.md)。
 契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 报告单拍成功、数值失败或跟踪配平不可达，由 PID 映射为对应的受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
 既有调用签名、配置/端口/观测字段的兼容范围见 PID 契约；内部运行历史由 History 集中持有，不承诺私有对象布局或 ABI。

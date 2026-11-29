@@ -10,3 +10,13 @@
 #else
 #define CTL_FORCE_INLINE inline
 #endif
+
+// CTL_NOINLINE: keeps rarely run work (a coefficient refresh on a dt or configuration change) out of
+// the per-tick body, so its divisions stay off the steady path and the static profile can show it.
+#if defined(__GNUC__) || defined(__clang__)
+#define CTL_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define CTL_NOINLINE __declspec(noinline)
+#else
+#define CTL_NOINLINE
+#endif

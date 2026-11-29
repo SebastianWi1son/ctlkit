@@ -1,5 +1,5 @@
 #include "pid/solver/pid_solver.hpp"
-#include "pid/core/kernel.hpp"
+#include "pid/core/kernel_impl.hpp"
 #include "pid/solver/check/configuration.hpp"
 #include "pid/solver/check/input.hpp"
 #include "pid/core/math/limits.hpp"
@@ -55,12 +55,14 @@ Result PID::solve_tick(float command, float measure, float dt, const Ports *port
     if (period.error_ != Error::none) { return reject_tick(period.error_); }
     input.dt_ = period.dt_;
     // Divisions only when dt differs from the cached one; set_gains and restore clear the cache.
-    if (coefficients_.dt_ != input.dt_) { detail::prepare(coefficients_, configuration_, input.dt_); }
+    if (coefficients_.dt_ != input.dt_) {
+        coefficients_ = detail::prepare<detail::FullFeatures>(configuration_, input.dt_);
+    }
 
     // 内核只在全部检查通过后才原地写历史与观测，失败拍两者保持不变，不再经过候选副本。
     StepStatus step_status;
-    const auto error_step = detail::step(configuration_, coefficients_, history_, input, history_, state_,
-                                         step_status, diagnostics);
+    const auto error_step = detail::step<detail::FullFeatures>(configuration_, coefficients_, history_, input,
+                                                               history_, state_, step_status, diagnostics);
     if (error_step != CoreError::none && diagnostics != nullptr) { *diagnostics = {}; }
     if (error_step == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
     if (error_step != CoreError::none) { return reject_tick(Error::numerical_failure); }
