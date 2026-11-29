@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # Trapezoid — 行为契约
 
 > 在线受检入口：`planning/trapezoid/solver/trapezoid_solver.hpp`；离线算法入口：`planning/trapezoid/core/trapezoid.hpp`。

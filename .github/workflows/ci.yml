@@ -10,9 +10,9 @@ on:
 
 jobs:
   # ── 文档门禁 ────────────────────────────────────────────────
-  # 规矩写在 docs/README.md，实现写在 scripts/check_docs.py。
+  # 规则见 scripts/check_docs.py --why。
   docs-gate:
-    name: 文档门禁（文件头 / 类与位置 / 禁止行号 / 链接与引用存在 / fact 非孤儿）
+    name: 文档门禁（必需文档 / 禁止行号 / 链接与引用存在 / 无孤儿文档）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

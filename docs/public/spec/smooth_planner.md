@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # SmoothPlanner — 行为契约
 
 > 源码：`planning/smooth_planner/core/smooth_planner.hpp`（纯头文件）

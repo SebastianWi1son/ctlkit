@@ -1,110 +1,51 @@
----
-class: fact
-generated: false
----
 # AGENTS.md — AI 在这个仓库里的工作规则
 
-> 这份文件**每次对话自动加载**，所以它必须 **≤ 一屏**。
-> 超了就是信号：里面某条规则**该机器化了**（见 `docs/README.md` §7 的三分法）。
-> 名字里的 S 不是笔误 —— pi / Claude Code 只自动加载 `AGENTS.md`（或 `CLAUDE.md`）。
+> 每次对话自动加载，保持一屏。名字里的 S 不是笔误：pi / Claude Code 只自动加载 `AGENTS.md`（或 `CLAUDE.md`）。
 
 ## 1. 铁律
 
-- **源码由人写，测试由 AI 写。** AI 默认只读源码；各模块的 C++ 头文件与实现（受保护的源码文件）
-  只有用户明确指示才能改。
-- **不许猜。** 不确定就说不确定，别编一个看起来对的答案。
-- **不许静默吞错。** 出错要么返回错误码，要么响亮地失败（NaN / 断言 / 崩溃），
-  不许悄悄回退成默认值 —— 静默错比响亮错危险得多。
-- **改代码必须同步改描述它的文档**，且要在**同一次改动**里完成：
-  改行为 → 改 `docs/public/spec/`；改结构 → 改 `docs/README.md` §6 目录地图。
-- **已冻结的 API 只增不改**（v0.1.0 起，见 README「兼容政策」）：`calc` 签名、
-  PID 配置/端口/状态的既有字段、五个组件公开接口、模块公开头布局。
-  破坏性改动要用户明确点头并进 major。
+- **源码由人写，测试由 AI 写。** pid/ · signal/ · planning/ · common/ 下的 C++ 文件及 `version.hpp` 只有用户明确指示才能改；
+  `tests/` · `oracle/` · `docs/` · `scripts/` · `.github/` · CMake 与 README 由 AI 维护；`docs/user/` 是用户笔记，改动需用户审阅。
+- **不许猜。** 不确定就说不确定。
+- **不许静默吞错。** 要么返回错误码，要么响亮失败（NaN / 断言 / 崩溃），不许悄悄回退成默认值。
+- **改代码同一次改动里同步文档**：改行为 → 改 `docs/public/spec/` 对应契约。
+- **已冻结的 API 只增不改**（见 README「版本与兼容」）；破坏性改动要用户明确点头并进 major。
 
 ## 2. oracle 规则（写测试时必须守）
 
-**期望值不许自己拍。** 必须从外部"借"：
+期望值不许自己拍，按顺序外借：① 真值 ② 第三方库 ③ 论文例题 ④ 参考实现 → ⑤ 换性质（不变性 / 守恒 / 边界）→ ⑥ 上报。
 
-```
-① 真值（数据集 / 金标）      ② 第三方库（独立实现）
-③ 论文例题                  ④ 参考实现
-   ↓ 借不到
-⑤ 换性质（不变性 / 守恒量 / 边界）
-   ↓ 还是借不到
-⑥ 上报 —— 不许自己拍一个数
-```
-
-三条硬约束：
-
-- **期望值不得由被测对象算出**
-- **测试输入也不得由被测对象生成**
-- **容差必须推导**（实测累积误差 × 安全系数），不许手拍 `1e-5`
-
-每条测试都要过"**改坏一行 → 必须变红**"。
-
-**本项目的 oracle**：`oracle/refctl.py`（按 `docs/public/spec/` 独立重写，不读不调 C++ 源码）。
-规矩：
-
-- 测试只读它生成的 `tests/golden/*.csv`（已提交，CI 无需 Python）；改 oracle 后必须
-  `python3 oracle/gen_golden.py` 重新生成并重跑 `python3 oracle/validate_oracle.py`。
-- oracle 自己的可信度靠**外借的尺子**：`scipy.signal.lfilter` —— PID 线性部分与 LPF；
-  `fractions.Fraction` 精确有理数 —— 含钳位/分离等非线性路径。用法见 `oracle/README.md`。
-- **禁止**：在测试里手写期望数值（除非是不可再分解的解析值，需注明推导）；
-  用被测实现的输出反推 tol；拿另一个同源实现当 oracle。
+- 期望值和测试输入都不得由被测对象产生；容差必须推导（实测累积误差 × 安全系数）。
+- 每条测试都要过"**改坏一行 → 必须变红**"。
+- 本项目 oracle 是 `oracle/refctl.py`（按契约独立重写，不读不调 C++ 源码），可信度靠 `scipy.signal.lfilter` 与
+  `fractions.Fraction` 外借校验，见 `oracle/README.md`。测试只读已提交的 `tests/golden/*.csv`；改 oracle 后跑
+  `python3 oracle/gen_golden.py` 与 `python3 oracle/validate_oracle.py`。
+- 禁止在测试里手写期望数值（不可再分解的解析值除外，需注明推导）、用被测输出反推容差、拿同源实现当 oracle。
 
 ## 3. 文档
 
-- **按任务加载**：本文件 → `docs/shared/README.md` → `docs/shared/OPEN_GAPS.md` → 任务相关 `docs/public/spec/`。
-  设计/调研只按需读；`docs/agent/` 是临时施工区、Git 忽略，施工单不是执行授权。解释/规划时按需读 `docs/user/`，修改需用户审阅。
-
-四类（详见 `docs/README.md`）：
-
-```
-A 日志   只增不改，每条带日期        → 放 log/
-B 事实   唯一来源，别处只许链接       → docs/
-C 状态   不许手写（脚本生成）        → docs/
-D 施工单 用完即弃                  → 验收后移出 docs/
-```
-
-- **新建文档前先答一句**：它的**变更频率**和现有哪个文件不同？答不出 → 追加，不新建。
-- **同一句话只写一处。** 矛盾的根因从来不是"文档太多"，是**同一句话说两遍**。
-- **文档里禁止行号**（一重构就错位），只写符号名 + 函数名。
-- 改完文档跑 `scripts/check_docs.py`。
+- 接手先读 `docs/shared/OPEN_GAPS.md`，再读任务相关的 `docs/public/spec/`；文档清单在 README「文档」一节。
+- 文档要少：能追加到现有文件就不新建；同一事实只写一处，别处链接；不写行号，只写符号名与函数名。
+- `docs/agent/` 是 Git 忽略的临时施工区，施工单不是执行授权。改完文档跑 `python3 scripts/check_docs.py`。
 
 ## 4. 命名与格式
 
-- 类型 `PascalCase`（`PID` · `LPF` · `Ramp` · `SmoothPlanner`）；命名空间为 `ctl` 下对应模块作用域。
-- 函数/变量 `snake_case`；新增算法变量按“角色 + 修饰词”组织，如 `span_initial_brake`；类成员尾下划线 `foo_`；文件名 `snake_case`；既有兼容字段保持原名。
-- PID 配置字段是**配置**不是成员，但仍沿用尾下划线（历史兼容约定；以 `docs/public/spec/pid.md` 为准）。
-- C++ 新增、修改及会话代码草稿遵循用户格式：函数声明、定义和调用的 `(` 后不能立即换行；有参数时首行至少放一个完整参数，无参数时写 `()`。
-- `if` 分支只有一条短 `return` 时，写成 `if (condition) { return value; }`；长条件可换行，但 `{ return value; }` 与条件的闭合 `)` 同行。
+- 类型 `PascalCase`；函数/变量 `snake_case`，新增算法变量按"角色 + 修饰词"（如 `span_initial_brake`）；类成员与 PID 配置字段尾下划线 `foo_`；既有兼容字段保持原名。
+- 函数声明、定义和调用的 `(` 后不能立即换行；有参数时首行至少放一个完整参数，无参数写 `()`。
+- `if` 分支只有一条短 `return` 时写成 `if (condition) { return value; }`；长条件可换行，`{ return value; }` 与闭合 `)` 同行。
 
-## 5. 目录边界
+## 5. 提交
 
-| 目录 | 谁能改 |
-|---|---|
-| pid/ · signal/ · planning/ · common/ 下的 C++ 文件及根版本头（源码） | **只有人**（AI 默认只读；改要明确指示） |
-| `tests/` · `oracle/` | AI 写 |
-| `docs/` · `scripts/` · `.github/` · `CMakeLists.txt` · `README.md` | AI 可写 |
-| `docs/research/reference/`（本地保留的归档快照，不入库） | 谁也不许改（只读） |
+- commit 由用户主导，AI 默认不 commit；消息用中文。任何 git 操作前先 `git status`；文件移动用 `git mv`。
+- push 前跑 `python3 scripts/ci_local.py`（完整约 7 分钟；需本机有 g++、clang++ 与 arm-none-eabi-g++）。
+- topic 分支用 `feature/`、`fix/`、`refactor/`、`docs/` 等前缀，不用 `codex/`；保留分支，只有用户明确要求才删。
+- "收尾 topic"＝提交已验收改动并 merge 回对应 develop 分支，保留 topic 分支；push 仍需用户指示。
 
-## 6. 提交
+## 6. 错误账本（每行对应一次真实犯过的错，只增不改）
 
-- **commit 由用户主导** —— AI 默认不 commit；消息用用户看得懂的中文。
-- **push 前先跑 `scripts/ci_local.py`** —— 本地把 CI 全跑一遍（几秒）。
-  CI 在 GitHub 上，拿日志要等 1~2 分钟；本地几秒就有完整输出。
-- 任何 git 操作前先 `git status`；文件移动用 `git mv`。
-- topic 分支用 `feature/`、`fix/`、`refactor/` 等用途前缀，不用 `codex/`；保留分支，只有用户明确要求才删。
-- 用户要求“收尾 topic / 分支”时，提交已验收改动并 merge 回对应 develop 分支，保留 topic 分支；push 仍需用户指示。
-
-## 7. 错误账本
-
-> **这不是章程，是账本。每一行都对应一次真实犯过的错。**
-> 加行标准：**这个错不写下来，下次还会犯。** 只增不改。
-
-| 日期 | 犯的错 | 加的规则 |
+| 日期 | 犯的错 | 规则 |
 |---|---|---|
-| 2026-09-17 | 会话 cwd（`pid/`）已被改名，第一条 bash 命令全部失败才发现仓库搬了家 | 接手仓库先 `cd <绝对路径> && git rev-parse --show-toplevel` 确认位置，不假设会话 cwd 就是仓库 |
-| 2026-09-17 | 文档里写了不存在的路径（把 cyclotron 侧 MATH SPEC 的位置写错），被门禁 R5 抓住 | 文档里写任何仓库内/关联仓库路径前先 `ls` 确认；别凭记忆写路径 |
-| 2026-10-04 | 将“收尾 topic”自行解释为删除用户创建的分支 | 收尾不代表删除分支；删除必须由用户明确要求 |
-| 2026-10-09 | 回填临时草稿保留旧时间戳，已有构建跳过重编译 | 回填源码不保留旧 mtime；正式验收使用干净构建，不能只依赖增量构建通过 |
+| 2026-09-17 | 会话 cwd 已被改名，命令全部失败才发现仓库搬家 | 接手先 `cd <绝对路径> && git rev-parse --show-toplevel` |
+| 2026-09-17 | 文档里写了不存在的路径 | 写路径前先 `ls` 确认，别凭记忆 |
+| 2026-10-04 | 把"收尾 topic"理解为删除分支 | 删除分支必须用户明确要求 |
+| 2026-10-09 | 回填草稿保留旧时间戳，增量构建跳过重编译 | 回填源码不保留旧 mtime；正式验收用干净构建 |

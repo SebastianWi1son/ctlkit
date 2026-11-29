@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # 行为契约（Specs）
 
 > 本目录是 ctlkit 的**唯一事实源**：描述每个组件「现在是什么行为」。
@@ -39,7 +35,7 @@ generated: false
 | planning/trapezoid / ctl::planning::trapezoid | RateTrapezoidPlanner、RateTrapezoidSolver、RateTrapezoidConstrains、RateTrapezoidProfile、ReferenceState、BrakingPolicy、SolverResult、SolverError、Phase、TargetMode、TargetIssue、TargetDecision | `<planning/trapezoid/core/trapezoid.hpp>`；`<planning/trapezoid/solver/trapezoid_solver.hpp>` | ctlkit::trapezoid，依赖 common，需编译 cpp |
 | common / 标准数学设施 | 浮点编译模式约束 | `<common/numeric_predicates.hpp>` | ctlkit::common；既有 ctlkit::shared 是同一仅头目标的别名 |
 
-include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录地图见 [文档入口](../../README.md#6-目录地图)。
+include 路径统一相对仓库根；各模块与可独立消费的组件维护自己的 CMakeLists.txt。目录职责见下文「组织与声明约定」。
 外层 ctl 表示库，pid 为单成员模块作用域；signal/planning 下使用与组件目录同名的作用域。源码使用 C++17 嵌套 namespace 写法，梯形保持 ctl::planning::trapezoid。
 类外成员定义仍写 PID::calc 等类限定符；这与外层 namespace 的限定职责不同。
 

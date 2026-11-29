@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # ctlkit
 
 C++17 嵌入式控制组件库，提供 PID、滤波、信号整形与轨迹规划。算法使用 `float`，无堆分配与异常；调度、参数管理、通信和执行器驱动由下游负责。
@@ -10,7 +6,7 @@ C++17 嵌入式控制组件库，提供 PID、滤波、信号整形与轨迹规�
 
 ## 当前版本
 
-当前开发版本为 **v1.0.0，尚未正式发布**；版本数字的唯一来源是 [version.hpp](version.hpp)。维护阶段及内部冻结约定见 [开放问题](docs/shared/OPEN_GAPS.md)。下游试用固定已提交的 SHA，记录来源后再接入，不把开发版本号当成已发布标签。
+当前开发版本为 **v1.0.0，尚未正式发布**；版本数字的唯一来源是 [version.hpp](version.hpp)。维护阶段及内部冻结约定见 [现状与开放事项](docs/shared/OPEN_GAPS.md)。下游试用固定已提交的 SHA，记录来源后再接入，不把开发版本号当成已发布标签。
 
 ## 本地构建与验证
 
@@ -39,16 +35,29 @@ ctest --test-dir build --output-on-failure
 
 开发分支使用用途/版本线/主题，开发线为 develop/版本线，main 保留；topic 收尾后保留分支。历史版本记录见 [CHANGELOG.md](CHANGELOG.md)，其中未发布草稿及后续更正不构成正式发布。
 
+## 文档
+
+| 文档 | 用途 |
+|---|---|
+| [使用与接入指南](docs/public/README.md) | 组件能力、调用层选择、构建接入、固定副本与目标环境验收 |
+| [契约索引](docs/public/spec/README.md) 及六个组件契约 | 每个组件的精确行为、配置域与错误语义（行为唯一来源） |
+| [抗饱和选用指引](docs/public/anti_windup.md) | PID 抗饱和组合的推荐、文献与仿真依据 |
+| [现状与开放事项](docs/shared/OPEN_GAPS.md) | 版本与冻结状态、待决事项、下游验收清单 |
+| [PID 目标平台代价画像](docs/shared/research/pid_target_cost.md) | Cortex-M4F 静态代码画像（脚本生成并由本地 CI 核对） |
+| [oracle 说明](oracle/README.md) | 测试期望值来源、容差推导与变异验证 |
+| [仓库规则](AGENTS.md) | 源码/测试分工、oracle 规则与提交约定 |
+| [CHANGELOG](CHANGELOG.md) | 版本历史 |
+
+`docs/user/` 是用户自己的学习笔记，不属于产品文档。
+
 ## 贡献与维护
 
-贡献前阅读 [仓库规则](AGENTS.md)。独立数值依据和变异验证见 [oracle 说明](oracle/README.md)，正式提交前的完整本地验收由 [本地 CI](scripts/ci_local.py) 执行：
+贡献前阅读 [仓库规则](AGENTS.md)。push 前用 [本地 CI](scripts/ci_local.py) 跑完整验收：
 
 ```bash
 python3 scripts/ci_local.py
 ```
 
-文档按读者分区：[public](docs/public/README.md) 服务使用者，[shared](docs/shared/README.md) 服务维护与验收；目录和文档规则见 [文档路由](docs/README.md)。
-
 ## 许可
 
-[MIT](LICENSE)。本地第三方源码归档不随项目分发，范围见文档目录地图。
+[MIT](LICENSE)。本地第三方源码归档（`docs/research/reference/`，Git 忽略）不随项目分发。

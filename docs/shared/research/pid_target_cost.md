@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # PID 目标平台代价画像
 
 本页回答“PID 交到嵌入式目标上的代码有多重”，是 PID 热路径改动的质量证据。

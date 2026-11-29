@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # PID — 行为契约
 
 > 源码：`pid/solver/pid_solver.hpp`（控制器）、`pid/core/pid.hpp`（单拍计算）；契约分别位于 core/contracts 与 solver/contracts，旧根部头已移除。组织见 [组织与声明约定](README.md#组织与声明约定)

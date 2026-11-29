@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # Ramp — 行为契约
 
 > 源码：`signal/ramp/core/ramp.hpp`（纯头文件） ｜ 血缘：cyclotron `FOC_MATH_SPEC.md` §3.2（已退役）；精确定义**以本文为准**

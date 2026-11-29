@@ -1,7 +1,3 @@
----
-class: fact
-generated: false
----
 # oracle —— 本项目的唯一可信期望值来源
 
 > **类：B 事实** —— 规矩写在 [AGENTS.md](../AGENTS.md) §2；本文件是 oracle 的说明书与验证记录。
