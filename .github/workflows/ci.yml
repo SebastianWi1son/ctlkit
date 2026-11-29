@@ -54,8 +54,14 @@ jobs:
         run: python3 tests/test_smoke_mutations.py --cxx ${{ matrix.cxx }}
       - name: 数值保护变异与编译模式反例
         run: python3 tests/test_pid_numeric_mutations.py --cxx ${{ matrix.cxx }}
+      - name: PID 配置校验缓存变异
+        run: python3 tests/test_pid_configuration_cache_mutations.py --cxx ${{ matrix.cxx }}
+      - name: PID 周期系数缓存变异
+        run: python3 tests/test_pid_coefficient_mutations.py --cxx ${{ matrix.cxx }}
       - name: PID 完整运行快照变异
         run: python3 tests/test_pid_snapshot_mutations.py --cxx ${{ matrix.cxx }}
+      - name: PID 状态检查点变异
+        run: python3 tests/test_pid_checkpoint_mutations.py --cxx ${{ matrix.cxx }}
       - name: PID 持续跟踪变异
         run: python3 tests/test_pid_tracking_mutations.py --cxx ${{ matrix.cxx }}
       - name: PID 反算抗饱和变异

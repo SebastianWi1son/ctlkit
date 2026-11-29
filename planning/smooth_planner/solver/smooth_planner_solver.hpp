@@ -16,19 +16,47 @@ public:
         : planner_(rate_max, time_constant),
           error_configuration_(check::validate_configuration(rate_max, time_constant)) {}
 
+    // Same order and error categories as check::validate_step, but each stage is computed once:
+    // the configuration was checked at construction, the Ramp span and the filter weights (one set,
+    // as both filters share Tf) are kept while dt stays the same, and the stages run directly on
+    // the snapshot. The state needs no check of its own: construction, reset, set_state and solve
+    // only ever store finite values.
     [[nodiscard]] Result solve(float cmd, float dt) {
-        if (error_configuration_ != signal::SignalError::none) { return failure(error_configuration_); }
-        const auto error = check::validate_step(planner_.get_max_rate(), planner_.get_time_constant(),
-                                                cmd, dt, planner_.get_state());
-        if (error != signal::SignalError::none) { return failure(error); }
+        using signal::SignalError;
+        if (error_configuration_ != SignalError::none) { return failure(error_configuration_); }
+        if (!std::isfinite(cmd)) { return failure(SignalError::invalid_input); }
+        if (!std::isfinite(dt) || dt <= 0.0f) { return failure(SignalError::invalid_dt); }
+        if (dt != coefficient_dt_) {
+            // An overflowing Tf + dt would give the finite weights 0 and 1; nothing later would see
+            // it. An overflowing span needs no check here: it makes the upper bound below infinite.
+            if (!std::isfinite(planner_.get_time_constant() + dt)) { return failure(SignalError::numerical_failure); }
+            span_ = planner_.get_max_rate() * dt;
+            coefficients_ = signal::lpf::detail::coefficients(planner_.get_time_constant(), dt);
+            coefficient_dt_ = dt;
+        }
 
-        auto candidate = planner_;
-        const float value = candidate.calc(cmd, dt);
-        if (!std::isfinite(value)
-            || check::detail::validate_state(candidate.get_state()) != signal::SignalError::none) { return failure(signal::SignalError::numerical_failure); }
+        const State previous = planner_.get_state();
+        // Ramp::calc with the kept span. It passes an overflowed bound through silently, so each
+        // bound it compares against is checked first, with the same short circuit.
+        const float upper = previous.ramp_ + span_;
+        if (!std::isfinite(upper)) { return failure(SignalError::numerical_failure); }
+        float value_ramp = cmd;
+        if (cmd > upper) {
+            value_ramp = upper;
+        } else {
+            const float lower = previous.ramp_ - span_;
+            if (!std::isfinite(lower)) { return failure(SignalError::numerical_failure); }
+            if (cmd < lower) { value_ramp = lower; }
+        }
+        const float value_first = signal::lpf::detail::step(coefficients_, value_ramp, previous.filter_first_);
+        const float value_second = signal::lpf::detail::step(coefficients_, value_first, previous.filter_second_);
+        // A non-finite first stage stays non-finite in the second (alpha > 0, or alpha == 0 and
+        // 0 * inf is NaN), so one check covers both. No finite input is known to reach it, but a
+        // non-finite value must never be stored.
+        if (!std::isfinite(value_second)) { return failure(SignalError::numerical_failure); }
 
-        planner_ = candidate;
-        return {value, signal::SignalError::none};
+        planner_.set_state(State{value_ramp, value_first, value_second});
+        return {value_second, SignalError::none};
     }
 
     [[nodiscard]] signal::SignalError set_state(float value) {
@@ -55,6 +83,11 @@ private:
 
     SmoothPlanner planner_;
     signal::SignalError error_configuration_;
+    // The Ramp span and filter weights for coefficient_dt_; 0 marks them unprepared, since an
+    // accepted dt is positive.
+    float coefficient_dt_ = 0.0f;
+    float span_ = 0.0f;
+    signal::lpf::detail::Coefficients coefficients_;
 };
 
 } // namespace ctl::planning::smooth_planner

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pid/core/contracts/step.hpp"
+#include "pid/core/kernel.hpp"
 #include "pid/core/math/limits.hpp"
 #include "common/numeric_predicates.hpp"
 
@@ -23,74 +24,102 @@ struct IntegralResult {
     return detail::absolute_value(error) <= threshold;
 }
 
-inline bool calc_integral(const Config &configuration, const History &previous,
-                          const StepInput &input, float error, float non_integral,
-                          IntegralResult &result) {
-    const auto &gains = configuration.gains_;
+// error and non_integral may be non-finite (see detail::step); history must be finite.
+template <class Features>
+inline bool calc_integral(const Config &configuration, const Coefficients &coefficients,
+                          const History &previous, const StepInput &input, float error,
+                          float non_integral, IntegralResult &result) {
     const auto &limits = configuration.limits_;
     const auto &tunings = configuration.tunings_;
 
     const float error_sum = error + previous.error_previous_;
-    const float delta_integral = gains.ki_ * input.dt_ * 0.5f * error_sum;
+    const float delta_integral = coefficients.integral_ * error_sum;
     const float integral_requested = previous.integral_ + delta_integral;
-    if (!std::isfinite(error_sum) || !std::isfinite(delta_integral)
-        || !std::isfinite(integral_requested)) { return false; }
+    // Covers error, error_sum and delta_integral: with a finite history, a non-finite one makes
+    // integral_requested non-finite. Checked before the clamp, the separation threshold comparison
+    // and the conditional selection, so an overflow is rejected even when this step's integral is not adopted.
+    if (!std::isfinite(integral_requested)) { return false; }
 
-    const float integral_limited = detail::clamp_value(integral_requested, limits.i_range_);
-    const bool accept_integral = integral_allowed(tunings, previous, error);
+    const float integral_limited = clamp_if<Features::integral_limit>(integral_requested, limits.i_range_);
+    bool accept_integral = true;
+    if constexpr (Features::integral_separation) { accept_integral = integral_allowed(tunings, previous, error); }
 
     // Integral separation takes precedence over conditional integration.
     bool blocked = false;
-    if (accept_integral && tunings.conditional_integration_) {
-        bool limit_pos = input.limit_pos_;
-        bool limit_neg = input.limit_neg_;
-        const float base_output = non_integral + previous.integral_;
-        if (!std::isfinite(base_output)) { return false; }
-        if (limits.out_range_.enabled_) {
-            limit_pos = limit_pos || base_output >= limits.out_range_.upper_;
-            limit_neg = limit_neg || base_output <= limits.out_range_.lower_;
+    if constexpr (Features::conditional_integration) {
+        if (accept_integral && tunings.conditional_integration_) {
+            bool limit_pos = input.limit_pos_;
+            bool limit_neg = input.limit_neg_;
+            const float base_output = non_integral + previous.integral_;
+            // Compared with the output range below; a non-finite P, D or feedforward sum shows up here first.
+            if (!std::isfinite(base_output)) { return false; }
+            if constexpr (Features::output_limit) {
+                if (limits.out_range_.enabled_) {
+                    limit_pos = limit_pos || base_output >= limits.out_range_.upper_;
+                    limit_neg = limit_neg || base_output <= limits.out_range_.lower_;
+                }
+            }
+            blocked = (limit_pos && delta_integral > 0.0f)
+                || (limit_neg && delta_integral < 0.0f);
         }
-        blocked = (limit_pos && delta_integral > 0.0f)
-            || (limit_neg && delta_integral < 0.0f);
+    } else {
+        static_cast<void>(input);
+        static_cast<void>(non_integral);
     }
 
     result.value_ = accept_integral && !blocked ? integral_limited : previous.integral_;
     result.is_frozen_ = !accept_integral;
-    result.is_saturated_ = accept_integral && !blocked && integral_limited != integral_requested;
+    if constexpr (Features::integral_limit) {
+        result.is_saturated_ = accept_integral && !blocked && integral_limited != integral_requested;
+    }
     result.is_blocked_ = blocked;
     return true;
 }
 
 // Backward-Euler feedback is a convex correction towards the applied output.
 // It affects next-step history; the current observation retains the I used for output.
-inline bool calc_integral_feedback(const Config &configuration, const StepInput &input,
+// Requires a finite output_requested and integral, and output = output_requested clamped to the output range.
+template <class Features>
+inline bool calc_integral_feedback(const Config &configuration, const Coefficients &coefficients,
                                    float output_requested, float output, float integral,
                                    float &integral_next, Diagnostics *diagnostics = nullptr) {
     integral_next = integral;
     if (diagnostics != nullptr) { diagnostics->integral_feedback_ = 0.0f; }
-    const float time_constant = configuration.tunings_.back_calculation_Tt_;
-    if (time_constant <= 0.0f || output == output_requested) { return true; }
-    const float difference = output - output_requested;
-    const float denominator = time_constant + input.dt_;
-    const float alpha = input.dt_ / denominator;
-    const float correction = alpha * difference;
-    const float candidate = integral + correction;
-    if (!std::isfinite(difference) || !std::isfinite(denominator) || !std::isfinite(alpha)
-        || !std::isfinite(correction) || !std::isfinite(candidate)) { return false; }
-    integral_next = detail::clamp_value(candidate, configuration.limits_.i_range_);
-    if (diagnostics != nullptr) {
-        diagnostics->integral_feedback_ = correction;
-        diagnostics->feedback_saturated_ = integral_next != candidate;
+    if constexpr (!Features::back_calculation) {
+        static_cast<void>(configuration);
+        static_cast<void>(coefficients);
+        static_cast<void>(output_requested);
+        static_cast<void>(output);
+        return true;
+    } else {
+        if (configuration.tunings_.back_calculation_Tt_ <= 0.0f || output == output_requested) { return true; }
+        // difference and correction are finite, so they are not checked: every enabled output range
+        // contains zero, so output lies between zero and output_requested and |difference| is at most
+        // |output_requested|; 0 <= back_calculation_ <= 1 because Tt > 0 and dt are finite and positive.
+        const float difference = output - output_requested;
+        const float correction = coefficients.back_calculation_ * difference;
+        const float candidate = integral + correction;
+        // candidate can still overflow (an integral near the float limit plus a correction of the same
+        // sign), so it is checked before the clamp could hide it.
+        if (!std::isfinite(candidate)) { return false; }
+        integral_next = clamp_if<Features::integral_limit>(candidate, configuration.limits_.i_range_);
+        if (diagnostics != nullptr) {
+            diagnostics->integral_feedback_ = correction;
+            diagnostics->feedback_saturated_ = integral_next != candidate;
+        }
+        return true;
     }
-    return true;
 }
 
+template <class Features>
 inline CoreError calc_tracking_integral(const Config &configuration, const StepInput &input,
                                        float non_integral, float &integral) {
     const float candidate = input.tracking_output_ - non_integral;
+    // Covers a non-finite P, D or feedforward sum on the tracking path, before the reachability comparisons.
     if (!std::isfinite(candidate)) { return CoreError::numerical_failure; }
-    if (detail::clamp_value(input.tracking_output_, configuration.limits_.out_range_) != input.tracking_output_
-        || detail::clamp_value(candidate, configuration.limits_.i_range_) != candidate) {
+    if (clamp_if<Features::output_limit>(input.tracking_output_, configuration.limits_.out_range_)
+            != input.tracking_output_
+        || clamp_if<Features::integral_limit>(candidate, configuration.limits_.i_range_) != candidate) {
         return CoreError::tracking_unreachable;
     }
     integral = candidate;

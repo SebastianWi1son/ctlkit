@@ -88,7 +88,14 @@ add_test(NAME ramp_solver COMMAND ramp_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/ramp_frozen.csv)
 
 add_executable(lpf_solver_test lpf_solver_test.cpp)
+# The mutation harness compiles this fixture against a prescribed faulty filter step.
+set_source_files_properties(lpf_solver_fault_test.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
+target_sources(lpf_solver_test PRIVATE lpf_solver_fault_test.cpp)
 target_link_libraries(lpf_solver_test PRIVATE ctlkit::lpf)
+# Bitwise comparisons against the spec formula need unfused binary32 operations.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(lpf_solver_test PRIVATE -ffp-contract=off)
+endif()
 add_test(NAME lpf_solver COMMAND lpf_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/lpf_step.csv
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/lpf_passthrough.csv)
@@ -98,6 +105,9 @@ add_executable(smooth_solver_test smooth_solver_test.cpp)
 set_source_files_properties(smooth_solver_fault_test.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 target_sources(smooth_solver_test PRIVATE smooth_solver_fault_test.cpp)
 target_link_libraries(smooth_solver_test PRIVATE ctlkit::smooth_planner)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(smooth_solver_test PRIVATE -ffp-contract=off)
+endif()
 add_test(NAME smooth_solver COMMAND smooth_solver_test
     ${CMAKE_CURRENT_SOURCE_DIR}/golden/planner_step.csv)
 
@@ -155,6 +165,18 @@ file(GLOB CTLKIT_PID_SNAPSHOT_CSV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/
 add_executable(pid_snapshot_test pid_snapshot_test.cpp)
 target_link_libraries(pid_snapshot_test PRIVATE ctlkit::pid)
 add_test(NAME pid_snapshot COMMAND pid_snapshot_test ${CTLKIT_PID_SNAPSHOT_CSV})
+
+add_executable(pid_checkpoint_test pid_checkpoint_test.cpp)
+target_link_libraries(pid_checkpoint_test PRIVATE ctlkit::pid)
+add_test(NAME pid_checkpoint COMMAND pid_checkpoint_test)
+
+add_executable(pid_coefficient_test pid_coefficient_test.cpp)
+target_link_libraries(pid_coefficient_test PRIVATE ctlkit::pid)
+# The spec-formula model must round each operation like the library (see pid/CMakeLists.txt).
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(pid_coefficient_test PRIVATE -ffp-contract=off)
+endif()
+add_test(NAME pid_coefficient COMMAND pid_coefficient_test)
 
 add_executable(pid_diagnostics_test pid_diagnostics_test.cpp)
 target_link_libraries(pid_diagnostics_test PRIVATE ctlkit::pid)

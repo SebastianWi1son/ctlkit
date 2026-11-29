@@ -1,5 +1,5 @@
 #include "pid/solver/pid_solver.hpp"
-#include "pid/core/pid.hpp"
+#include "pid/core/kernel_impl.hpp"
 #include "pid/solver/check/configuration.hpp"
 #include "pid/solver/check/input.hpp"
 #include "pid/core/math/limits.hpp"
@@ -10,17 +10,22 @@
 
 namespace ctl::pid {
 
+namespace {
+
+Error check_configuration(const Config &configuration, const PeriodPolicy &period_policy) {
+    const auto error = check::validate_configuration(configuration);
+    if (error != Error::none) { return error; }
+    return check::validate_period_policy(period_policy);
+}
+
+}
+
 PID::PID(const Config &configuration) : PID(configuration, PeriodPolicy{}) {}
 
 PID::PID(const Config &configuration, const PeriodPolicy &period_policy)
-    : configuration_(configuration), period_policy_(period_policy) {
-    input_fault_ = configuration_error() != Error::none;
-}
-
-Error PID::configuration_error() const {
-    const auto error = check::validate_configuration(configuration_);
-    if (error != Error::none) { return error; }
-    return check::validate_period_policy(period_policy_);
+    : configuration_(configuration), period_policy_(period_policy),
+      configuration_error_(check_configuration(configuration, period_policy)) {
+    input_fault_ = configuration_error_ != Error::none;
 }
 
 Result PID::solve(float command, float measure, float dt, const Ports *ports) {
@@ -49,19 +54,22 @@ Result PID::solve_tick(float command, float measure, float dt, const Ports *port
     const auto period = check::resolve_period(input.dt_, period_policy_);
     if (period.error_ != Error::none) { return reject_tick(period.error_); }
     input.dt_ = period.dt_;
+    // Divisions only when dt differs from the cached one; set_gains and restore clear the cache.
+    if (coefficients_.dt_ != input.dt_) {
+        coefficients_ = detail::prepare<detail::FullFeatures>(configuration_, input.dt_);
+    }
 
-    auto candidate = diagnostics != nullptr
-        ? Core::calc_with_diagnostics(configuration_, history_, input, *diagnostics)
-        : Core::calc(configuration_, history_, input);
-    if (candidate.error_ == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
-    if (candidate.error_ != CoreError::none) { return reject_tick(Error::numerical_failure); }
+    // 内核只在全部检查通过后才原地写历史与观测，失败拍两者保持不变，不再经过候选副本。
+    StepStatus step_status;
+    const auto error_step = detail::step<detail::FullFeatures>(configuration_, coefficients_, history_, input,
+                                                               history_, state_, step_status, diagnostics);
+    if (error_step != CoreError::none && diagnostics != nullptr) { *diagnostics = {}; }
+    if (error_step == CoreError::tracking_unreachable) { return reject_tick(Error::tracking_unreachable); }
+    if (error_step != CoreError::none) { return reject_tick(Error::numerical_failure); }
 
-    // 完整候选成功后，一起更新历史与观测。
-    history_ = candidate.history_;
-    state_ = candidate.observation_;
     status_ = {
-        candidate.status_.out_saturated_, candidate.status_.i_saturated_,
-        candidate.status_.i_frozen_, period.substituted_, candidate.status_.i_blocked_, candidate.status_.tracking_
+        step_status.out_saturated_, step_status.i_saturated_,
+        step_status.i_frozen_, period.substituted_, step_status.i_blocked_, step_status.tracking_
     };
 
     return {state_.output_, Error::none};
@@ -100,6 +108,8 @@ void PID::set_gains(const Gains &gains) {
     }
 
     configuration_.gains_ = gains;
+    configuration_error_ = check_configuration(configuration_, period_policy_);
+    coefficients_ = {};
 }
 
 bool PID::initialize(const InitialState &initial) {
@@ -142,6 +152,8 @@ bool PID::restore(const Snapshot &snapshot) {
         return false;
     }
     configuration_ = snapshot.configuration_;
+    configuration_error_ = check_configuration(configuration_, period_policy_);
+    coefficients_ = {};
     history_ = snapshot.history_;
     state_ = snapshot.state_;
     status_ = snapshot.status_;

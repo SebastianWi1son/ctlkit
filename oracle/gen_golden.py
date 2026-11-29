@@ -92,6 +92,22 @@ def build_cases():
         pid_rows(const(1.0, n), const(0.3, n),
                  ladder([0.001, 0.0, -0.5, 2.0, 0.001, 0.6, 0.001, 0.0005], n)))
 
+    # dt 系数缓存（热路径批 3）：dt 来回切换、同 dt 下中途改增益，滤波与反算同时启用。
+    # 期望由本 oracle 逐拍现算（没有缓存），容差照常由 float32/float64 偏差推导。
+    n = 32
+    cache_params = {"kp": 2.0, "ki": 50.0, "kd": 0.05, "limit_out": 1.5, "limit_i": 1.0,
+                    "d_filter_Tf": 0.004, "back_calculation_Tt": 0.02}
+    cache_cmd = ladder([1.0, 1.0, 0.4, -0.6, -0.6, 2.0, 0.2, 0.0], n)
+    cache_measure = ladder([0.0, 0.1, 0.35, 0.3, -0.2, 0.05, 0.6, 0.25, 0.1, -0.1], n)
+    cache_dt = ladder([0.001, 0.001, 0.0005, 0.002, 0.002, 0.0013, 0.001, 0.0005], n)
+    add("pid_cache_dt_switch", "pid", dict(cache_params), pid_rows(cache_cmd, cache_measure, cache_dt))
+    add("pid_cache_retune", "pid",
+        {**cache_params, "retune_step": 12, "retune_kp": 1.0, "retune_ki": 120.0, "retune_kd": 0.02},
+        pid_rows(cache_cmd, cache_measure, const(0.001, n)))
+    add("pid_cache_retune_dt_switch", "pid",
+        {**cache_params, "retune_step": 13, "retune_kp": 3.0, "retune_ki": 20.0, "retune_kd": 0.08},
+        pid_rows(cache_cmd, cache_measure, cache_dt))
+
     # 0 语义统一（roadmap D-1）：限幅类 limit = 0 → 不限幅
     n = 20
     add("pid_limit_unlimited", "pid",
@@ -470,7 +486,12 @@ def run_case(case, dtype):
         return [float(kinematic_math(*row, dtype=dtype)) for row in case["rows"]]
     if case["component"] == "pid":
         inst = make_pid(p, dtype)
-        return [float(inst.calc(c, m, dt)) for c, m, dt in case["rows"]]
+        outputs = []
+        for index, (c, m, dt) in enumerate(case["rows"]):
+            if "retune_step" in p and index == p["retune_step"]:
+                inst.set_gains(p["retune_kp"], p["retune_ki"], p["retune_kd"])  # 下一拍之前在线改增益
+            outputs.append(float(inst.calc(c, m, dt)))
+        return outputs
     if case["component"] == "lpf":
         inst = LPF(p["Tf"], dtype=dtype)
         return [float(inst.calc(raw, dt)) for raw, dt in case["rows"]]

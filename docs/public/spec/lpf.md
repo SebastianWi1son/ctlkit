@@ -67,13 +67,13 @@ public:
 ```
 
 - 构造时缓存 `check::validate_configuration(time_constant)`：配置有效域见 [Signal 单步检查](README.md#signal-单步数值检查)。非法配置返回 invalid_configuration，不替换配置；reset 不清除该错误。
-- solve 先拒绝缓存的配置错误，再调用 check::validate_step；其完整检查顺序与 dt 有效域见 Signal 单步检查。零 Tf 保持原语直通含义。
-- 检查通过后推进 LPF 副本，再检查输出有限；全部成功才提交副本。任何失败返回对应 SignalError，value_ 为 NaN，既有状态保持。
+- solve 先拒绝缓存的配置错误，再按 check::validate_step 的顺序与错误类别检查输入和 dt（有效域见 Signal 单步检查），但每个值只算一次：不再逐拍检查配置；运行状态只可能经构造、reset、set_state 与成功的 solve 写入有限值，因此不逐拍检查；`Tf + dt` 溢出会得到有限权重 0 与 1，故在准备权重时单独拒绝为 numerical_failure。零 Tf 保持原语直通含义。
+- 两个权重 `alpha = dt/(Tf+dt)` 与 `1 - alpha` 只在 dt 与上次接受的不同时重算，并按与 LPF::calc 相同的运算顺序保存，结果与每拍重算逐位相同；被拒绝的 dt 不会留下已准备的标记。随后直接在状态上计算一步，输出有限才写回。任何失败返回对应 SignalError，value_ 为 NaN，既有状态保持。
 - set_state 先检查配置，再要求注入值有限；失败返回 invalid_configuration 或 invalid_state，并保持状态；成功返回 none。
 - reset 清零运行状态，get_state 读取实际 LPF 状态；配置不可变。
 - `solver/contracts/result.hpp` 的 Result 包含 value_ 和 error_；默认值为 NaN 和 numerical_failure。只有 error_ 为 none 的 value_ 才可作为有效输出。
 
-黄金轨迹复用已提交的 LPF CSV 及其容差；拒绝拍、恢复、注入与复位性质见 `tests/lpf_solver_test.cpp`，单处缺陷验证见 `tests/test_lpf_solver_mutations.py`。
+黄金轨迹复用已提交的 LPF CSV 及其容差；拒绝拍、恢复、注入与复位性质，按本节公式逐位比对、无缓存孪生实例比对，以及与 check::validate_step 的错误类别逐格比对见 `tests/lpf_solver_test.cpp`，单处缺陷与输出保护验证见 `tests/test_lpf_solver_mutations.py`。
 
 ## 变更历史
 

@@ -16,6 +16,7 @@ generated: false
 | 约定 | 规则 |
 |---|---|
 | 语言/依赖 | C++17；算法使用 `float`；无堆分配与异常，使用标准数学设施 |
+| 浮点收缩 | PID 与梯形实现文件不做隐式乘加融合，纯头组件随下游设置，见 [浮点收缩政策](#浮点收缩政策) |
 | 时间单位 | 秒（`dt` 由调用方每拍传入） |
 | `0` 语义 | PID 区间启用与零端点分开表达，见 [PID 契约](pid.md#限幅区间与迁移)；分离阈值零表示关闭，Tf 零直通，Deadzone.range 零直通 |
 | 原语层保留自己的语义 | Ramp(0) 冻结；LPF 的 Tf 零直通 |
@@ -69,7 +70,7 @@ SmoothPlanner 的独立组合检查及其调用前提见 [组件契约](smooth_p
 ## 组织与声明约定
 
 PID 的两个真实入口为 pid/core/pid.hpp 与 pid/solver/pid_solver.hpp；旧 pid/pid.hpp 与 pid/pid_types.hpp 已按用户要求移除，调用方直接包含实际入口或所属契约头。
-Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。core/pid.cpp 保留匿名 namespace 中的 calc_step 主流程及 calc_output；Core 两种入口共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
+Core::calc 接收配置、历史和本拍输入，完成整个控制周期的数学计算及中间数值检查，返回候选而不修改持久状态。core/terms/derivative.hpp 与 integral.hpp 保存 detail 中的内部微分、积分实现；IntegralResult 随积分实现隐藏。单拍主流程是 core/kernel.hpp 声明、core/kernel_impl.hpp 定义的 detail::step 模板，输出限制 detail::calc_output 与它同在 kernel_impl.hpp；core/pid.cpp 保存 Core 的两种入口和全功能实例，Core 两种入口与 PID 共用这条计算流程，按需诊断见 [PID 契约](pid.md#按需运行诊断)。
 PID 在 solver/pid_solver.cpp 中检查配置与输入、执行 dt 策略、提交完整候选、保持拒绝拍状态并管理生命周期；calc 与 solve 的交付区别见 [PID 契约](pid.md)。
 契约按职责分为两处：core/contracts 的 configuration.hpp 保存算法配置，history.hpp 保存运行历史，step.hpp 保存 State、Diagnostics、StepStatus、StepInput、Candidate 和 CoreError；solver/contracts 的 input.hpp 保存 Ports/InitialState，result.hpp 保存 Status/Result，error.hpp 保存 Error。CoreError 报告单拍成功、数值失败或跟踪配平不可达，由 PID 映射为对应的受检调用错误；StepStatus 不含 dt 策略标志，PID 将算法标志与本拍 dt 判断合成为 Status，core 不依赖 solver；小型数学与检查优先仅头，完整计算和编排保留两份 .cpp。
 既有调用签名、配置/端口/观测字段的兼容范围见 PID 契约；内部运行历史由 History 集中持有，不承诺私有对象布局或 ABI。
@@ -102,6 +103,17 @@ PID/梯形的既有 nodiscard 保持；LPF/Ramp/SmoothPlanner 的 calc 允许仅
 仅 PID 与梯形生成静态归档，纯头组件及 signal/planning 聚合目标均不生成静态归档；使用 CMake 的既有模块目标无需改链接名，手工链接归档的调用方须更新列表。
 单组件目标包含该组件的 core 与独立检查，不提供分层构建目标。构建了对象不等于最终固件链接了对象，链接体积仍取决于链接器策略。
 消费验证位于 tests/test_module_build.py：检查真实消费程序编译、链接、运行、直接目标依赖与实际构建对象集合；同一组消费头跨两个翻译单元链接验证 inline 定义，并以错误扩大 PID 依赖的变异确认裁剪门禁有效。
+它同时检查只有库实现文件的编译命令带 `-ffp-contract=off`，下游自己的翻译单元不带。
+
+### 浮点收缩政策
+
+编译器把 `a*b + c` 隐式融合成一条乘加指令时只舍入一次，结果可能和逐步舍入差最后一位；Cortex-M4F、启用 FMA 指令集的 x86（如 `-march=native`）都会这样做，GCC 的 C++ 默认允许这种融合。
+是否融合取决于编译器怎样内联和排布每个公式，所以同一段运算出现在两条调用路径里时，可能在最后一位上不同。
+
+- PID 与梯形两个静态目标用 GCC/Clang 编译自身实现文件时，私有地加 `-ffp-contract=off`，库实现按逐步舍入的 binary32 运算执行，不随内联变化。源码中显式调用的 `std::fma` 不受影响。
+- 这个选项不传给下游。纯头组件（LPF、Ramp、Deadzone、SmoothPlanner）在下游的翻译单元里编译，按下游自己的浮点选项执行。
+- 黄金向量按推导出的容差比对，不要求逐位相同；隐式融合造成的末位差异在容差之内。
+- 不经 CMake 手工编译 PID 或梯形实现文件，或使用 GCC/Clang 以外的编译器时，下游可以自行加等效选项；不加时库仍满足契约，只是实现内部的舍入随内联变化。
 
 ## Signal 独立检查
 

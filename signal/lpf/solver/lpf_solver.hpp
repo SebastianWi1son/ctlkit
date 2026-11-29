@@ -18,18 +18,25 @@ public:
         : filter_(time_constant),
           error_configuration_(check::validate_configuration(time_constant)) {}
 
+    // Same order and error categories as check::validate_step, but each value is computed once:
+    // the configuration was checked at construction, the weights are kept while dt stays the same,
+    // and the step runs directly on the state. The state needs no check of its own: construction,
+    // reset, set_state and solve only ever store finite values.
     [[nodiscard]] Result solve(float raw, float dt) {
         if (error_configuration_ != SignalError::none) { return failure(error_configuration_); }
-
-        const auto error = check::validate_step(filter_.get_time_constant(), raw,
-                                                    filter_.get_state(), dt);
-        if (error != SignalError::none) { return failure(error); }
-
-        auto candidate = filter_;
-        const float value = candidate.calc(raw, dt);
+        if (!std::isfinite(raw)) { return failure(SignalError::invalid_input); }
+        if (!std::isfinite(dt) || dt <= 0.0f) { return failure(SignalError::invalid_dt); }
+        if (dt != coefficient_dt_) {
+            // An overflowing Tf + dt would give the finite weights 0 and 1; nothing later would see it.
+            if (!std::isfinite(filter_.get_time_constant() + dt)) { return failure(SignalError::numerical_failure); }
+            coefficients_ = detail::coefficients(filter_.get_time_constant(), dt);
+            coefficient_dt_ = dt;
+        }
+        const float value = detail::step(coefficients_, raw, filter_.get_state());
+        // No finite input is known to reach this, but a non-finite value must never be stored.
         if (!std::isfinite(value)) { return failure(SignalError::numerical_failure); }
 
-        filter_ = candidate;
+        filter_.set_state(value);
         return {value, SignalError::none};
     }
 
@@ -52,6 +59,9 @@ private:
 
     LPF filter_;
     SignalError error_configuration_;
+    // The weights for coefficient_dt_; 0 marks them unprepared, since an accepted dt is positive.
+    float coefficient_dt_ = 0.0f;
+    detail::Coefficients coefficients_;
 };
 
 } // namespace ctl::signal::lpf

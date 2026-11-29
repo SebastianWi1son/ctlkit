@@ -58,7 +58,7 @@ target_link_libraries(controller PRIVATE ctlkit::pid ctlkit::trapezoid)
 
 ### 手工构建
 
-将 ctlkit 仓库根加入 include 路径，并使用 C++17。LPF/Ramp/Deadzone/SmoothPlanner 无需编译自身 cpp；PID 与梯形需要以下实现文件，保留仓库相对路径：
+将 ctlkit 仓库根加入 include 路径，并使用 C++17。LPF/Ramp/Deadzone/SmoothPlanner 无需编译自身 cpp；PID 与梯形需要以下实现文件，保留仓库相对路径；CMake 为这些文件加的浮点选项见 [浮点收缩政策](spec/README.md#浮点收缩政策)：
 
 | 组件 | 实现文件 |
 |---|---|

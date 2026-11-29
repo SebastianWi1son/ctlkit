@@ -93,21 +93,43 @@ void replay(const char *path) {
         // never from the DUT. Fraction validation proves every operation below
         // exact for these fixtures; no guessed tolerance or DUT-generated input.
         const float dt = r[44] != 0 ? PeriodPolicy{}.dt_fallback_ : r[21];
-        CHECK(d.dt_used_ == dt && d.integral_next_ == r[29]);
-        if (r[46] != 0) {
-            CHECK(std::isnan(d.output_requested_) && std::isnan(d.output_limited_));
-            CHECK(d.integral_feedback_ == 0 && !d.feedback_saturated_);
-        } else {
-            const float request = ((r[36] + r[37]) + r[40]) + r[38];
-            const float limited = c.limits_.out_range_.enabled_
-                ? std::max(get("out_lower"), std::min(get("out_upper"), request)) : request;
-            const float feedback = get("back_calculation_Tt") > 0 && r[39] != request
-                ? (dt / (get("back_calculation_Tt") + dt)) * (r[39] - request) : 0.0f;
-            CHECK(d.output_requested_ == request && d.output_limited_ == limited);
-            CHECK(r[39] == limited); // The output stage only applies the amplitude range.
-            CHECK(d.integral_feedback_ == feedback);
-            CHECK(d.feedback_saturated_ == (r[29] != r[38] + feedback));
-        }
+        const auto check_diagnostics = [&](const Diagnostics &delivered) {
+            CHECK(delivered.dt_used_ == dt && delivered.integral_next_ == r[29]);
+            if (r[46] != 0) {
+                CHECK(std::isnan(delivered.output_requested_) && std::isnan(delivered.output_limited_));
+                CHECK(delivered.integral_feedback_ == 0 && !delivered.feedback_saturated_);
+            } else {
+                const float request = ((r[36] + r[37]) + r[40]) + r[38];
+                const float limited = c.limits_.out_range_.enabled_
+                    ? std::max(get("out_lower"), std::min(get("out_upper"), request)) : request;
+                const float feedback = get("back_calculation_Tt") > 0 && r[39] != request
+                    ? (dt / (get("back_calculation_Tt") + dt)) * (r[39] - request) : 0.0f;
+                CHECK(delivered.output_requested_ == request && delivered.output_limited_ == limited);
+                CHECK(r[39] == limited); // The output stage only applies the amplitude range.
+                CHECK(delivered.integral_feedback_ == feedback);
+                CHECK(delivered.feedback_saturated_ == (r[29] != r[38] + feedback));
+            }
+        };
+        check_diagnostics(d);
+        // Core's diagnostic entry no longer sits on the PID path, so replay the same row
+        // through it against the same CSV expectations, starting from a poisoned object.
+        StepInput input{r[19], r[20], dt, r[23] != 0 ? r[22] : 0.0f, r[23] != 0, r[24] != 0, r[25] != 0,
+                        r[26], r[27] != 0, r[27] != 0 ? r[28] : 0.0f};
+        Diagnostics core = {1, 2, 3, 4, 5, true};
+        const auto candidate = Core::calc_with_diagnostics(c, before.history_, input, core);
+        CHECK(candidate.error_ == CoreError::none);
+        const auto &h = candidate.history_;
+        const auto &v = candidate.observation_;
+        const auto &b = candidate.status_;
+        const std::array<float, 17> stepped = {h.integral_, h.error_previous_, h.measure_previous_,
+            h.output_derivative_, h.output_previous_, static_cast<float>(h.integral_frozen_),
+            v.error_, v.p_term_, v.d_term_, v.integral_, v.output_, v.ff_term_,
+            static_cast<float>(b.out_saturated_), static_cast<float>(b.i_saturated_),
+            static_cast<float>(b.i_frozen_), static_cast<float>(b.i_blocked_), static_cast<float>(b.tracking_)};
+        const std::array<float, 17> recorded = {r[29], r[30], r[31], r[32], r[33], r[34], r[35], r[36], r[37],
+            r[38], r[39], r[40], r[41], r[42], r[43], r[45], r[46]};
+        CHECK(stepped == recorded);
+        check_diagnostics(core);
         ++rows;
     }
     CHECK(rows > 0);
@@ -174,6 +196,15 @@ void lifecycle() {
     const Config c = Config{}.kp(largest);
     d = {1, 2, 3, 4, 5, true};
     CHECK(Core::calc_with_diagnostics(c, History{}, StepInput{2, 0, 0.125f}, d).error_ == CoreError::numerical_failure);
+    empty(d);
+    // Scenario 6 through Core: the output stage has already written its fields when the
+    // feedback candidate overflows (derivation above), and none of them may leak.
+    const Config late = Config{}.kp(1).out_range(LimitMode::zero).back_calculation_Tt(std::ldexp(1.0f, -30));
+    History seeded;
+    seeded.integral_ = std::ldexp(8388611.0f, 103);
+    d = {1, 2, 3, 4, 5, true};
+    CHECK(Core::calc_with_diagnostics(late, seeded, StepInput{-largest, 0, 0.125f}, d).error_
+          == CoreError::numerical_failure);
     empty(d);
 }
 

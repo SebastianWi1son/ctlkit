@@ -143,6 +143,18 @@ bool parse_file(const std::string &path, Case &c) {
                   "expected error p_term integral d_term out_sat i_sat i_frozen dt_rejected i_blocked";
         allowed = {"kp", "ki", "kd", "out_enabled", "out_lower", "out_upper", "i_enabled", "i_lower", "i_upper", "thresh_i_sep",
                    "d_filter_Tf", "conditional_integration", "thresh_i_resume", "i_sep_hysteresis", "back_calculation_Tt"};
+        if (c.component == "pid") {
+            // Optional online retune: set_gains(retune_kp, retune_ki, retune_kd) before row retune_step.
+            allowed.insert({"retune_step", "retune_kp", "retune_ki", "retune_kd"});
+            const int retune = static_cast<int>(c.params.count("retune_step")) + static_cast<int>(c.params.count("retune_kp"))
+                + static_cast<int>(c.params.count("retune_ki")) + static_cast<int>(c.params.count("retune_kd"));
+            if (retune != 0 && retune != 4) return invalid("在线改增益参数不完整");
+            if (retune == 4) {
+                const float step = c.params.at("retune_step");
+                if (step < 1.0f || std::floor(step) != step
+                    || step >= static_cast<float>(c.rows.size())) return invalid("改增益的拍号非法");
+            }
+        }
         if (c.component == "pid_feedforward" || c.component == "pid_tracking") {
             expected_columns = "cmd measure dt measure_dot use_measure_dot limit_pos limit_neg feedforward "
                                "expected error p_term integral d_term ff_term out_sat i_sat i_frozen dt_rejected i_blocked";
@@ -312,8 +324,12 @@ bool run_case(const Case &c, Outcome &o, bool normalized_separation = false) {
     std::size_t i;
     if (c.component == "pid") {
         ctl::pid::PID inst = make_pid(c, normalized_separation);
+        const bool retune = c.params.count("retune_step") != 0;
         for (i = 0; i < c.rows.size(); ++i) {
             if (c.rows[i].size() != 4) return false;
+            if (retune && static_cast<float>(i) == param(c, "retune_step")) {
+                inst.set_gains(ctl::pid::Gains{param(c, "retune_kp"), param(c, "retune_ki"), param(c, "retune_kd")});
+            }
             check_row(inst.calc(c.rows[i][0], c.rows[i][1], c.rows[i][2]), c.rows[i][3], c.tol, o);
             check_row(inst.get_state().output_, c.rows[i][3], c.tol, o);
         }

@@ -17,3 +17,10 @@ target_sources(ctl_pid PRIVATE ${ctl_pid_headers})
 target_include_directories(ctl_pid PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_features(ctl_pid PUBLIC cxx_std_17)
 target_link_libraries(ctl_pid PUBLIC ctlkit::lpf ctlkit::common)
+
+# Implicit multiply-add fusion makes rounding depend on how the compiler inlines each formula,
+# so the same arithmetic could round differently in two call paths. Keep this library's own
+# translation units on step-by-step binary32 rounding; consumers keep their own settings.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(ctl_pid PRIVATE -ffp-contract=off)
+endif()

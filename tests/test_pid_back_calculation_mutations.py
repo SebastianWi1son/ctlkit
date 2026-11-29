@@ -5,21 +5,23 @@ C='pid/core/contracts/configuration.hpp'
 K='pid/solver/check/configuration.hpp'
 I='pid/core/terms/integral.hpp'
 P='pid/core/pid.cpp'
+E='pid/core/kernel_impl.hpp'
 S='pid/solver/pid_solver.cpp'
-SOURCES=[C,K,I,P,S]
+SOURCES=[C,K,I,P,E,S]
 MUTATIONS=[
 ('negative time constant accepted',K,'&& tunings.back_calculation_Tt_ >= 0.0f','&& true'),
 ('nonfinite time constant accepted',K,'&& std::isfinite(tunings.back_calculation_Tt_)','&& true'),
-('disabled feedback still runs',I,'time_constant <= 0.0f || output == output_requested','output == output_requested'),
+# With Tt <= 0 the cached factor is zero, so skipping the kernel's Tt guard alone is an equivalent mutant.
+('enabled feedback factor missing',E,'? dt / (tunings.back_calculation_Tt_ + dt) : 0.0f;','? 0.0f : 0.0f;'),
 ('feedback reversed',I,'const float difference = output - output_requested;', 'const float difference = output_requested - output;'),
-('instant feedback instead of finite time',I,'const float alpha = input.dt_ / denominator;', 'const float alpha = denominator / denominator;'),
-('correction not committed',P,'candidate.history_ = {integral_next, error,', 'candidate.history_ = {(static_cast<void>(integral_next), integral.value_), error,'),
-('invalid feedback allowed',I,'if (!std::isfinite(difference) || !std::isfinite(denominator) || !std::isfinite(alpha)\n        || !std::isfinite(correction) || !std::isfinite(candidate))', 'if (false)'),
+('instant feedback instead of finite time',E,'? dt / (tunings.back_calculation_Tt_ + dt) : 0.0f;','? 1.0f : 0.0f;'),
+('correction not committed',E,'history_next = {integral_next, error,', 'history_next = {(static_cast<void>(integral_next), integral.value_), error,'),
+('invalid feedback allowed',I,'if (!std::isfinite(candidate)) { return false; }', 'if (false) { return false; }'),
 ]
 GOLDEN=[
-('wrong time coefficient',I,'const float alpha = input.dt_ / denominator;', 'const float alpha = input.dt_ / (2.0f * denominator);'),
-('next integral displayed as current contribution',P,'error, term_proportional, term_derivative, integral.value_, output, input.feedforward_', 'error, term_proportional, term_derivative, integral_next, output, input.feedforward_'),
-('corrected integral not clamped',I,'integral_next = detail::clamp_value(candidate, configuration.limits_.i_range_);', 'integral_next = candidate;'),
+('wrong time coefficient',E,'? dt / (tunings.back_calculation_Tt_ + dt) : 0.0f;','? dt / (2.0f * (tunings.back_calculation_Tt_ + dt)) : 0.0f;'),
+('next integral displayed as current contribution',E,'error, term_proportional, term_derivative, integral.value_, output, input.feedforward_', 'error, term_proportional, term_derivative, integral_next, output, input.feedforward_'),
+('corrected integral not clamped',I,'integral_next = clamp_if<Features::integral_limit>(candidate, configuration.limits_.i_range_);', 'integral_next = candidate;'),
 ]
 if __name__=='__main__':
     verify_suite('pid_back_calculation',SOURCES,['tests/pid_back_calculation_test.cpp'],[],MUTATIONS,[],
