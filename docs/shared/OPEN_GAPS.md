@@ -33,7 +33,8 @@
 
 - 固定 SHA，用 [接入指南](../public/README.md#固定副本与升级) 的干净导出与副本比对。
 - 不用 fast-math / finite-math-only（库在编译期拒绝）。
-- 手工构建时为 PID 与梯形的实现文件加 `-ffp-contract=off`，见 [浮点收缩政策](../public/spec/README.md#浮点收缩政策)；CMake 接入自动处理。
+- 手工构建时为 PID 与梯形的实现文件加 `-ffp-contract=off`，PID 实现文件再加 `-fsigned-zeros`（Clang 下源码无法识别 `-fno-signed-zeros`），
+  见 [浮点收缩政策](../public/spec/README.md#浮点收缩政策)；CMake 接入自动处理。
 - 梯形不支持 FTZ/DAZ：目标板 FPU 须保持非规格化数（Cortex-M 的 FPSCR.FZ = 0），见 [梯形浮点前提](../public/spec/trapezoid.md#内部浮点数值机制)。
 - 板上周期、栈和代码体积须在目标平台实测；本库只有静态画像。
 

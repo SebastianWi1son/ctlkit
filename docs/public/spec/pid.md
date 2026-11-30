@@ -502,7 +502,9 @@ Ports 与 State 仅尾部追加字段，calc 签名不变；下游须重编译�
   构造配置非法时尚无成功拍，保持输出 0；该值由初始状态定义，故障同时可见。
 - 有限越界 dt 按「周期策略」替换或拒绝；若替换后的运算失败，瞬态标志也不写回。
 - 编译 PID 时禁止 `-ffast-math` / `-ffinite-math-only`，编译期报错；这些假设会删除非有限检查，不能承诺本契约。
-  PID 内核还禁止 `-fno-signed-zeros`，编译期报错；它会删掉以 +0.0f 参与的加法，改变带符号零。
+  PID 内核还要求带符号零：`-fno-signed-zeros` 会删掉以 +0.0f 参与的加法，改变带符号零。GCC 把该模式暴露为宏，内核编译期报错；
+  Clang 不暴露，源码无法识别，因此 CMake 目标为 PID 实现文件私有地加 `-fsigned-zeros`（排在下游选项之后，覆盖下游的 `-fno-signed-zeros`），
+  手工用 Clang 编译时须自行保证不带 `-fno-signed-zeros`。验证见 `tests/test_pid_numeric_mutations.py`。
 
 性质回归见 `tests/pid_numeric_test.cpp`：配置各字段、非法注入、限幅前溢出、冻结/阻止候选溢出、隐藏历史保持与恢复。
 后段拒绝用例先形成饱和/分离/条件阻止及 dt 拒绝标志，再分别触发 P 或积分候选失败；
