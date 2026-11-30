@@ -21,6 +21,9 @@ target_link_libraries(ctl_pid PUBLIC ctlkit::lpf ctlkit::common)
 # Implicit multiply-add fusion makes rounding depend on how the compiler inlines each formula,
 # so the same arithmetic could round differently in two call paths. Keep this library's own
 # translation units on step-by-step binary32 rounding; consumers keep their own settings.
+# The kernel also needs signed zeros. GCC reports -fno-signed-zeros through __NO_SIGNED_ZEROS__ and
+# the kernel rejects it, but Clang defines no such macro, so restore signed zeros explicitly; this
+# private option comes after the consumer's CMAKE_CXX_FLAGS and therefore wins.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(ctl_pid PRIVATE -ffp-contract=off)
+    target_compile_options(ctl_pid PRIVATE -ffp-contract=off -fsigned-zeros)
 endif()

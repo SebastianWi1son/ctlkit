@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Mutate actual PID units/headers; compilation failure is never detection."""
 import argparse
+import json
+from pathlib import Path
+import shlex
 import subprocess
+import tempfile
 
 from check_mutation_support import ROOT, verify_suite
 
@@ -184,17 +188,60 @@ PERIOD_MUTATIONS = [
 SIGNED_ZEROS = 'ctlkit PID kernel requires signed zeros'
 
 
+def compiler_reports_no_signed_zeros(cxx):
+    """Whether the compiler exposes -fno-signed-zeros to the preprocessor (GCC does, Clang does not)."""
+    result = subprocess.run([cxx, '-x', 'c++', '-std=c++17', '-fno-signed-zeros', '-dM', '-E', '-'],
+                            input='', capture_output=True, text=True, check=True)
+    return '__NO_SIGNED_ZEROS__' in result.stdout
+
+
+def last_signed_zero_flag(arguments):
+    flags = [a for a in arguments if a in ('-fsigned-zeros', '-fno-signed-zeros')]
+    return flags[-1] if flags else None
+
+
+def verify_cmake_restores_signed_zeros(cxx):
+    """A consumer building with -fno-signed-zeros still gets signed zeros in the PID units: the
+    target's private -fsigned-zeros must come after the consumer's flags. This is the only guard
+    Clang has, because the source cannot see that mode there."""
+    with tempfile.TemporaryDirectory(prefix='ctlkit_signed_zeros_') as temporary:
+        consumer = Path(temporary) / 'consumer'
+        consumer.mkdir()
+        (consumer / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.16)\nproject(consumer LANGUAGES CXX)\n'
+            f'add_subdirectory("{ROOT / "pid"}" "ctlkit_pid")\n')
+        build = Path(temporary) / 'build'
+        subprocess.run(['cmake', '-S', str(consumer), '-B', str(build), '-DCMAKE_CXX_COMPILER=' + cxx,
+                        '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DCMAKE_CXX_FLAGS=-fno-signed-zeros'],
+                       capture_output=True, text=True, check=True)
+        commands = {Path(e['file']).resolve().relative_to(ROOT).as_posix(): e
+                    for e in json.loads((build / 'compile_commands.json').read_text())
+                    if Path(e['file']).resolve().is_relative_to(ROOT / 'pid')}
+        for unit in (CORE, SOLVER):
+            entry = commands.get(unit)
+            if entry is None:
+                raise RuntimeError(f'{unit}: no compile command from the PID target')
+            arguments = entry.get('arguments') or shlex.split(entry['command'])
+            if last_signed_zero_flag(arguments) != '-fsigned-zeros':
+                raise RuntimeError(f'{unit}: consumer -fno-signed-zeros is not overridden by the PID target')
+
+
 def verify_signed_zero_guard():
     """A disabled feature's term is added as +0.0f; -fno-signed-zeros would fold that away, so the kernel refuses it."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--cxx', default='g++')
     cxx = parser.parse_known_args()[0].cxx
-    for unit in (CORE, SOLVER):
-        result = subprocess.run([cxx, '-std=c++17', '-fno-signed-zeros', '-fsyntax-only', '-I', str(ROOT),
-                                 str(ROOT / unit)], capture_output=True, text=True)
-        if result.returncode == 0 or SIGNED_ZEROS not in result.stderr:
-            raise RuntimeError(f'{unit}: -fno-signed-zeros not explicitly rejected\n{result.stderr}')
-    print('kernel signed-zero guard passed', flush=True)
+    if compiler_reports_no_signed_zeros(cxx):
+        for unit in (CORE, SOLVER):
+            result = subprocess.run([cxx, '-std=c++17', '-fno-signed-zeros', '-fsyntax-only', '-I', str(ROOT),
+                                     str(ROOT / unit)], capture_output=True, text=True)
+            if result.returncode == 0 or SIGNED_ZEROS not in result.stderr:
+                raise RuntimeError(f'{unit}: -fno-signed-zeros not explicitly rejected\n{result.stderr}')
+        source_guard = 'source guard rejects -fno-signed-zeros'
+    else:
+        source_guard = 'compiler hides -fno-signed-zeros from the source, CMake guard only'
+    verify_cmake_restores_signed_zeros(cxx)
+    print(f'kernel signed-zero guard passed ({source_guard}; CMake restores signed zeros)', flush=True)
 
 
 if __name__ == '__main__':

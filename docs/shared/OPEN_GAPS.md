@@ -27,13 +27,14 @@
 |---|---|---|
 | N6 | 条件积分与方向端口：接通母线、矢量或 SVPWM 等最终限幅反馈 | 真实工况下验收饱和后的恢复 |
 | N7 | 完整初始化、持续跟踪、运行快照：下游确定保留/重置策略与调用时序 | 验收启停与手动/自动接管 |
-| N9 | 下游迁移：KND、lunokhod、cyclotron 仍有 `max_rate_out` 调用或校验，头路径、命名空间、限幅配置均已变化 | 更新下游、重跑 `scripts/downstream_diff.py`、下游构建与相关实机验收 |
+| N9 | 下游迁移：KND、lunokhod、cyclotron 仍有 `max_rate_out` 调用或校验，头路径、命名空间、限幅配置均已变化 | 更新下游；vendor 副本重跑 `scripts/downstream_diff.py`，直接引用上游源码的确认所固定的 SHA 已推送、可拉取；下游构建与相关实机验收 |
 
 ## 下游接入前的目标环境核对
 
 - 固定 SHA，用 [接入指南](../public/README.md#固定副本与升级) 的干净导出与副本比对。
 - 不用 fast-math / finite-math-only（库在编译期拒绝）。
-- 手工构建时为 PID 与梯形的实现文件加 `-ffp-contract=off`，见 [浮点收缩政策](../public/spec/README.md#浮点收缩政策)；CMake 接入自动处理。
+- 手工构建时为 PID 与梯形的实现文件加 `-ffp-contract=off`，PID 实现文件再加 `-fsigned-zeros`（Clang 下源码无法识别 `-fno-signed-zeros`），
+  见 [浮点收缩政策](../public/spec/README.md#浮点收缩政策)；CMake 接入自动处理。
 - 梯形不支持 FTZ/DAZ：目标板 FPU 须保持非规格化数（Cortex-M 的 FPSCR.FZ = 0），见 [梯形浮点前提](../public/spec/trapezoid.md#内部浮点数值机制)。
 - 板上周期、栈和代码体积须在目标平台实测；本库只有静态画像。
 

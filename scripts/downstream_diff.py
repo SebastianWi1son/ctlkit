@@ -28,9 +28,11 @@ import argparse
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
+MODULES = ("pid", "signal", "planning", "common")
 STAMP = re.compile(r"^\s*//\s*from ctlkit\b")
 FORWARDER = re.compile(r"^\s*//.*ctlkit-forwarder")
 # 转发头必须包含新的模块公开头或版本头。
@@ -45,13 +47,56 @@ def norm_lines(path: pathlib.Path):
     return [ln.rstrip() for ln in text.splitlines() if not STAMP.match(ln)]
 
 
+def is_skipped_dir(name: str) -> bool:
+    """构建目录与以 . 开头的目录（版本库、编辑器、同步快照）不是源码，两侧都不比对。"""
+    return name in SKIP_DIRS or name.startswith(("build-", "cmake-build", "."))
+
+
+def git_tracked(lib: pathlib.Path):
+    """lib 是 git 工作树根时返回已跟踪文件的相对路径集合，否则 None。"""
+    try:
+        top = subprocess.run(["git", "-C", str(lib), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        if pathlib.Path(top).resolve() != lib.resolve():
+            return None
+        out = subprocess.run(["git", "-c", "core.quotePath=false", "-C", str(lib), "ls-files", "-z",
+                              "--", "version.hpp", *MODULES],
+                             capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {p for p in out.split("\0") if p}
+
+
 def library_files(lib: pathlib.Path):
-    """Module headers/sources and the shared version metadata."""
+    """上游的模块头/实现与版本头，即 `git archive` 导出的那一份。
+
+    lib 是 git 工作树根时只取已跟踪文件（本地构建目录、草稿不算上游）；
+    否则（干净导出、自测夹具）扫盘并跳过构建目录。
+    """
+    tracked = git_tracked(lib)
     rels = [lib / "version.hpp"] if (lib / "version.hpp").is_file() else []
-    for module in ("pid", "signal", "planning", "common"):
-        rels.extend(sorted((lib / module).rglob("*.hpp")))
-        rels.extend(sorted((lib / module).rglob("*.cpp")))
-    return {p.relative_to(lib).as_posix(): p for p in rels}
+    for module in MODULES:
+        for path in sorted((lib / module).rglob("*")):
+            if path.suffix not in (".hpp", ".cpp") or not path.is_file():
+                continue
+            if any(is_skipped_dir(part) for part in path.relative_to(lib).parts[:-1]):
+                continue
+            rels.append(path)
+    files = {p.relative_to(lib).as_posix(): p for p in rels}
+    if tracked is not None:
+        files = {rel: p for rel, p in files.items() if rel in tracked}
+    return files
+
+
+def upstream_problem(lib: pathlib.Path):
+    """上游目录不可用时返回原因，可用时返回 None。不绑定具体头文件路径，布局调整后仍然成立。"""
+    files = library_files(lib)
+    if "version.hpp" not in files:
+        return f"❌ 上游路径不对（找不到已跟踪的 version.hpp）：{lib}"
+    empty = [m for m in MODULES if not any(rel.startswith(m + "/") for rel in files)]
+    if empty:
+        return f"❌ 上游路径不对（模块 {'、'.join(empty)} 下没有头文件或实现）：{lib}"
+    return None
 
 
 def is_forwarder(path: pathlib.Path):
@@ -69,7 +114,7 @@ def iter_files(root: pathlib.Path):
     for p in root.rglob("*"):
         if not p.is_file():
             continue
-        if any(part in SKIP_DIRS for part in p.relative_to(root).parts):
+        if any(is_skipped_dir(part) for part in p.relative_to(root).parts[:-1]):
             continue
         yield p
 
@@ -125,7 +170,11 @@ def compare(target: pathlib.Path, lib: pathlib.Path, vendor_rel: str, quiet: boo
         # ── 布局②：全树按文件名比对（旧散拷贝）──
         names = [pathlib.Path(rel).name for rel in libs]
         if len(names) != len(set(names)):
-            return 1, ["❌ 上游存在同名组件文件，散拷贝无法确定归属；请保留 vendor 相对路径。"]
+            return 1, [
+                f"❌ 下游未找到 vendor 目录（已探测 {'、'.join(VENDOR_CANDIDATES)}），且上游有同名文件，无法按散拷贝比对。",
+                "   · vendor 副本在别处：用 --vendor <相对路径> 指定；",
+                "   · 下游通过 add_subdirectory、FetchContent 或子模块直接使用上游源码：本工具不适用，改为核对所固定的 SHA。",
+            ]
         hits = {name: [] for name in names}
         for p in iter_files(target):
             if p.name in hits:
@@ -233,6 +282,57 @@ def selftest() -> int:
         case("⑫ 旧散拷贝改一行 → 变红",
              lambda d, v, l: (scatter(d, v, l), (d / "legacy/ramp.cpp").write_text(
                  "// modified legacy implementation\n", encoding="utf-8")), 1, reference=old)
+
+    def expect(name, ok, detail=""):
+        nonlocal fails
+        print(f"  {'✅' if ok else '❌'} {name}" + ("" if ok else f"：{detail}"))
+        fails += 0 if ok else 1
+
+    base = library_files(lib)
+    junk = ("signal/cmake-build-debug/CMakeFiles/CompilerIdCXX/CMakeCXXCompilerId.cpp",
+            "planning/build-g431/CMakeFiles/CompilerIdCXX/CMakeCXXCompilerId.cpp",
+            "pid/build/generated.hpp", "pid/.cache/draft.hpp")
+    with tempfile.TemporaryDirectory() as td:
+        copy = pathlib.Path(td) / "export"
+        for rel, path in base.items():
+            (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, copy / rel)
+        for rel in junk:
+            (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+            (copy / rel).write_text("// build output\n", encoding="utf-8")
+        got = set(library_files(copy))
+        expect("⑬ 非 git 上游：构建目录与 . 目录不算上游文件", got == set(base),
+               f"多出 {sorted(got - set(base))}，缺少 {sorted(set(base) - got)}")
+
+        git = ["git", "-C", str(copy), "-c", "user.name=selftest", "-c", "user.email=selftest@invalid"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "--", *base], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "fixture"], check=True)
+        (copy / "pid/scratch.hpp").write_text("// untracked draft\n", encoding="utf-8")
+        got = set(library_files(copy))
+        expect("⑭ git 上游：只取已跟踪文件（未跟踪草稿与构建目录不算）", got == set(base),
+               f"多出 {sorted(got - set(base))}，缺少 {sorted(set(base) - got)}")
+
+    expect("⑮ 当前仓库布局被认作合法上游", upstream_problem(lib) is None, str(upstream_problem(lib)))
+    with tempfile.TemporaryDirectory() as td:
+        bare = pathlib.Path(td)
+        (bare / "version.hpp").write_text("#pragma once\n", encoding="utf-8")
+        expect("⑯ 只有 version.hpp 的目录被拒为上游", upstream_problem(bare) is not None)
+        for module in MODULES:
+            (bare / module).mkdir()
+            (bare / module / "x.hpp").write_text("#pragma once\n", encoding="utf-8")
+        (bare / "version.hpp").unlink()
+        expect("⑰ 缺 version.hpp 的目录被拒为上游", upstream_problem(bare) is not None)
+
+    case("⑱ 下游 . 目录里的旧快照不参与同名检查 → 通过",
+         lambda d, v, l: ((d / ".stversions").mkdir(), (d / ".stversions/pid_solver.cpp").write_text(
+             "// stale snapshot\n", encoding="utf-8")), 0)
+    with tempfile.TemporaryDirectory() as td:
+        down = pathlib.Path(td)
+        (down / "src").mkdir()
+        rc, lines = compare(down, lib, "", quiet=True)
+        expect("⑲ 无 vendor 的下游：失败并说明直接引用上游时改核对 SHA",
+               rc == 1 and any("本工具不适用" in ln for ln in lines), f"rc={rc} {lines}")
     print("自测通过 ✅" if fails == 0 else f"自测失败 ❌（{fails} 例）")
     return 0 if fails == 0 else 1
 
@@ -251,8 +351,9 @@ def main() -> int:
 
     lib = pathlib.Path(args.lib).resolve()
     target = pathlib.Path(args.target or ".").resolve()
-    if not (lib / "pid" / "inc" / "pid").is_dir() or not (lib / "version.hpp").is_file():
-        sys.exit(f"❌ 上游路径不对（找不到模块公开头或 version.hpp）：{lib}")
+    problem = upstream_problem(lib)
+    if problem:
+        sys.exit(problem)
     if not target.is_dir():
         sys.exit(f"❌ 下游路径不存在：{target}")
 
