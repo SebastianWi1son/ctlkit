@@ -36,7 +36,7 @@
 - **PID 状态管理**：`initialize()` 完整初始化；`snapshot()` / `restore()` 完整运行快照与精确恢复；
   只含运行状态的 `checkpoint()` / `rollback()`，供同一实例的每拍事务回滚；`status()` 新增 `i_blocked_`、`tracking_`。
 - **验证**：区间限幅、条件积分、跟踪、快照、诊断与梯形规划的独立黄金序列与 Fraction 自验；源码与头文件变异测试；
-  文档门禁、本地 CI、黄金格式反例接入 CI；PID 目标平台代价画像（仅本地）。
+  文档门禁、本地 CI、黄金格式反例与 Debug ASan+UBSan 接入 CI；PID 目标平台代价画像（仅本地）。
 
 ### Changed
 - **PID 热路径**（结果、错误码与诊断逐位不变）：配置校验只在构造、`set_gains`、`restore` 时计算并保存；dt 相关系数

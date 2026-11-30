@@ -1,4 +1,4 @@
-# ctlkit CI：三件事 —— 文档门禁 · 构建+测试（C++17 × gcc/clang）· 黄金向量↔oracle 一致性
+# ctlkit CI：四件事 —— 文档门禁 · 构建+测试（C++17 × gcc/clang）· ASan+UBSan · 黄金向量↔oracle 一致性
 #
 # 改这个文件后，本地先跑 `scripts/ci_local.py`（等价于 GitHub 上的结果）。
 
@@ -112,6 +112,26 @@ jobs:
         run: python3 tests/test_golden_cli.py build/tests/golden_test
       - name: 单模块与单组件消费构建及依赖反例
         run: python3 tests/test_module_build.py --cxx ${{ matrix.cxx }} --std ${{ matrix.std }} --selftest
+
+  # ── 内存与未定义行为检查 ─────────────────────────────────────
+  # Debug + ASan/UBSan 跑全部测试；任何报告都终止进程，不允许恢复继续。
+  sanitizers:
+    name: ASan + UBSan（Debug · g++）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 配置
+        run: >
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=g++
+          -DCMAKE_CXX_STANDARD=17
+          -DCMAKE_CXX_STANDARD_REQUIRED=ON
+          -DCMAKE_CXX_EXTENSIONS=OFF
+          -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+      - name: 构建
+        run: cmake --build build-sanitize -j
+      - name: 测试
+        run: ctest --test-dir build-sanitize --output-on-failure
 
   # ── 黄金向量 ↔ oracle 一致性 ────────────────────────────────
   # 改了 oracle（refctl.py）忘了重生成黄金向量 → 这里会红。
